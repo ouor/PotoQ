@@ -1,0 +1,51 @@
+package app.potoq.core.model
+
+/** 네트워크 사용 목적. 1차는 모델 다운로드 하나뿐이다(이 외 항목이 보이면 결함, X-09). */
+enum class NetworkPurpose { MODEL_DOWNLOAD }
+
+enum class NetworkResult { COMPLETED, FAILED, CANCELLED, RESUMED }
+
+/**
+ * 네트워크 사용 기록 한 줄(X-09): "12월 25일 21:04 · github.com · 받음 370MB · 보냄 0바이트 · 완료".
+ * [bytesSent] 는 요청 헤더 크기(본문 업로드는 없다).
+ */
+data class NetworkLogEntry(
+    val id: Long,
+    val timestamp: Long,
+    val purpose: NetworkPurpose,
+    val host: String,
+    val path: String,
+    val bytesReceived: Long,
+    val bytesSent: Long,
+    val httpStatus: Int?,
+    val result: NetworkResult,
+    val durationMs: Long,
+)
+
+/**
+ * 앱 설정(SC-14). 분석 조건은 [AnalysisStatus.policy] 로 보고 `AnalysisRepository.setPolicy` 로 바꾼다.
+ *
+ * @property largeScreen X-05 "큰 화면": 기본 3열, 버튼 56dp, 동작 막대 글자.
+ * @property photosOnly 사진 탭 "전체 / 사진만" 마지막 선택(L-15, 유지됨).
+ * @property stripLocationByDefault 바구니·공유 "위치 정보 빼기" 기본값(B-04).
+ * @property gridColumns 사진 탭 마지막 핀치 단계(3/4/6, 월별은 [monthlyGrid]).
+ */
+data class Settings(
+    val largeScreen: Boolean = false,
+    val photosOnly: Boolean = false,
+    val stripLocationByDefault: Boolean = false,
+    val gridColumns: Int = 4,
+    val monthlyGrid: Boolean = false,
+    val defaultGalleryPromptShown: Boolean = false,
+    val manageMediaPromptShown: Boolean = false,
+)
+
+/** 저장 공간(X-07). */
+data class StorageUsage(
+    val analysisDataBytes: Long,
+    val thumbnailCacheBytes: Long,
+    val modelBytes: Long,
+    val preparedCacheBytes: Long,
+    val deviceFreeBytes: Long,
+    val deviceTotalBytes: Long,
+)
