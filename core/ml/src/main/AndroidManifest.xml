@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application>
+        <!-- ARCHITECTURE 2.1: targetSdk 31+ 앱이 벤더 FastRPC 라이브러리를 열려면 필요(없으면 NPU 가 조용히 실패). -->
+        <uses-native-library android:name="libcdsprpc.so" android:required="false" />
+    </application>
+</manifest>

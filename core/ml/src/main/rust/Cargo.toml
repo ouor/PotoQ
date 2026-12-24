@@ -1,0 +1,21 @@
+[package]
+name = "potoq_tok"
+version = "1.0.0"
+edition = "2021"
+publish = false
+description = "SigLIP2 tokenizer JNI for Potoq (HF tokenizers, ADR-0003)"
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+# onig(C) 대신 순수 Rust 정규식 → 교차 빌드 단순(스파이크 tokcheck 와 같은 구성)
+tokenizers = { version = "=0.23.2", default-features = false, features = ["fancy-regex"] }
+jni = { version = "0.21", default-features = false }
+
+[profile.release]
+opt-level = 3
+lto = true
+strip = true
+codegen-units = 1
+panic = "abort"
