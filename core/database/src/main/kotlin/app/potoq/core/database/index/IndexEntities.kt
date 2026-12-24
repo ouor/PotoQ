@@ -47,7 +47,8 @@ data class OcrTextEntity(
 /**
  * 글자 색인(2글자 조각, ARCHITECTURE 2.5). [grams] = 정규화 문자열의 연속 2글자를 공백으로 이은 것.
  * [kind] = 1 OCR(지금은 OCR 만 색인한다. 메모·파일명은 짧아서 정규화 문자열을 바로 훑는다).
- * FTS 표는 외래 키가 없으므로 사진이 지워지면 분석 단계 forget() 이 지운다.
+ * rowid = media_id·8 + kind([IndexDao.ftsRowId]) → rowid 로 지운다. FTS 표는 외래 키가 없으므로
+ * 사진이 지워지면 분석 단계 forget()(MediaChangeEvents 지운 id)이 지운다.
  */
 @Fts4(tokenizer = FtsOptions.TOKENIZER_UNICODE61, notIndexed = ["media_id", "kind"])
 @Entity(tableName = "search_fts")

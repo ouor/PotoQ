@@ -27,6 +27,12 @@ interface IndexDao {
     @Query("DELETE FROM vector_slot WHERE media_id IN (:mediaIds)")
     suspend fun deleteSlotsOf(mediaIds: List<Long>)
 
+    @Transaction
+    suspend fun replaceSlots(mediaId: Long, rows: List<VectorSlotEntity>) {
+        deleteSlotsOf(listOf(mediaId))
+        upsertSlots(rows)
+    }
+
     @Query("SELECT COUNT(DISTINCT media_id) FROM vector_slot")
     fun observeEmbeddedCount(): Flow<Int>
 
@@ -74,7 +80,7 @@ interface IndexDao {
     @Query("SELECT media_id, norm FROM ocr_text WHERE media_id IN (:mediaIds)")
     suspend fun ocrNorms(mediaIds: List<Long>): List<IdText>
 
-    @Query("SELECT media_id, norm FROM ocr_text WHERE norm LIKE '%' || :needle || '%' LIMIT :limit")
+    @Query("SELECT o.media_id, o.norm FROM ocr_text o JOIN media m ON m.id = o.media_id WHERE o.norm LIKE '%' || :needle || '%' AND m.volume_present = 1 AND m.is_trashed = 0 LIMIT :limit")
     suspend fun ocrLike(needle: String, limit: Int): List<IdText>
 
     @Query("DELETE FROM ocr_text WHERE media_id IN (:mediaIds)")
@@ -83,18 +89,28 @@ interface IndexDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertFts(row: SearchFtsEntity)
 
-    @Query("DELETE FROM search_fts WHERE media_id IN (:mediaIds)")
-    suspend fun deleteFts(mediaIds: List<Long>)
+    /** rowid 는 [ftsRowId] 규칙이라 media_id(색인 없음) 대신 rowid 로 지운다(전체 훑기 없음). */
+    @Query("DELETE FROM search_fts WHERE rowid IN (:rowIds)")
+    suspend fun deleteFtsRows(rowIds: List<Long>)
 
-    /** [match] 는 FTS MATCH 식(호출 쪽이 따옴표로 감싼 조각들). */
-    @Query("SELECT DISTINCT media_id FROM search_fts WHERE grams MATCH :match LIMIT :limit")
+    suspend fun deleteFts(mediaIds: List<Long>) {
+        mediaIds.chunked(SQL_CHUNK / FTS_KINDS.size).forEach { chunk ->
+            deleteFtsRows(chunk.flatMap { id -> FTS_KINDS.map { ftsRowId(id, it) } })
+        }
+    }
+
+    /** [match] 는 FTS MATCH 식(호출 쪽이 따옴표로 감싼 조각들). 휴지통·빠진 볼륨 사진은 거른다. */
+    @Query(
+        "SELECT DISTINCT f.media_id FROM search_fts f JOIN media m ON m.id = f.media_id " +
+            "WHERE f.grams MATCH :match AND m.volume_present = 1 AND m.is_trashed = 0 LIMIT :limit",
+    )
     suspend fun ftsMatch(match: String, limit: Int): List<Long>
 
     @Transaction
     suspend fun putOcr(row: OcrTextEntity, grams: String) {
         deleteFts(listOf(row.mediaId))
         upsertOcr(row)
-        if (grams.isNotEmpty()) insertFts(SearchFtsEntity(rowId = row.mediaId, grams = grams, mediaId = row.mediaId, kind = FTS_KIND_OCR))
+        if (grams.isNotEmpty()) insertFts(SearchFtsEntity(rowId = ftsRowId(row.mediaId, FTS_KIND_OCR), grams = grams, mediaId = row.mediaId, kind = FTS_KIND_OCR))
     }
 
     @Transaction
@@ -136,6 +152,16 @@ interface IndexDao {
 
     companion object {
         const val FTS_KIND_OCR = 1
+
+        /** 지금 쓰는 FTS kind 전부(지울 때 rowid 를 만든다). 0..7 안에서 늘린다. */
+        val FTS_KINDS = listOf(FTS_KIND_OCR)
+        private const val SQL_CHUNK = 900
+
+        /** search_fts rowid = media_id·8 + kind(코어 B 리뷰: rowid 로 지우기). */
+        fun ftsRowId(mediaId: Long, kind: Int): Long {
+            require(kind in 0..7)
+            return mediaId * 8 + kind
+        }
         const val GROUP_BURST = 1
         const val GROUP_DUPLICATE = 2
         const val BACKEND_NPU = 1
