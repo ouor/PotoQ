@@ -79,6 +79,15 @@ object MediaThumbnails {
             .diskCache(null)
             .fetcherCoroutineContext(gridDispatcher)
             .build()
+            .also { loaders += java.lang.ref.WeakReference(it) }
+    }
+
+    private val loaders = java.util.concurrent.CopyOnWriteArrayList<java.lang.ref.WeakReference<ImageLoader>>()
+
+    /** 이 객체가 만든 로더들의 메모리 캐시를 비운다(설정 > 저장 공간 "썸네일 캐시 비우기"). */
+    fun clearMemoryCaches() {
+        loaders.removeAll { it.get() == null }
+        loaders.forEach { it.get()?.memoryCache?.clear() }
     }
 }
 

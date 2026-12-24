@@ -25,11 +25,16 @@ class MediaAccess @Inject constructor(@ApplicationContext private val context: C
     private val _manageMedia = MutableStateFlow(computeManageMedia())
     val manageMediaFlow: StateFlow<Boolean> = _manageMedia.asStateFlow()
 
+    private val _notifications = MutableStateFlow(granted(Manifest.permission.POST_NOTIFICATIONS))
+    /** 알림(분석·모델 받기 진행). 같은 [refresh] 로 갱신. */
+    val notificationsFlow: StateFlow<Boolean> = _notifications.asStateFlow()
+
     fun level(): AccessLevel = compute().also { _level.value = it }
 
     fun refresh() {
         _level.value = compute()
         _manageMedia.value = computeManageMedia()
+        _notifications.value = granted(Manifest.permission.POST_NOTIFICATIONS)
     }
 
     /** "미디어 관리" 특별 권한: 있으면 휴지통·즐겨찾기 요청이 대화상자 없이 끝난다. */

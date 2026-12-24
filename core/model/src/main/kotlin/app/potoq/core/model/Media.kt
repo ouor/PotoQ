@@ -23,6 +23,12 @@ enum class MediaSource { CAMERA, KAKAO, SCREENSHOT, DOWNLOAD, OTHER }
 enum class MotionKind { NONE, JPEG_XMP, HEIC_SEFD }
 
 /**
+ * 움직이는 사진 안 동영상 구간(V-06). 원본 content uri 의 [offset] 바이트부터 [length] 바이트가 [mime] 동영상이다.
+ * 뷰어는 이 구간만 읽는 로컬 DataSource 로 재생한다(파일 복사·추출 없음).
+ */
+data class MotionVideo(val offset: Long, val length: Long, val mime: String = "video/mp4")
+
+/**
  * 그리드·목록·뷰어가 쓰는 사진 요약. 목록마다 수만 개가 만들어지므로 가볍게 유지한다.
  *
  * @property takenAt 찍은 시각(없으면 추가된 시각), epoch ms UTC. 정렬 키.

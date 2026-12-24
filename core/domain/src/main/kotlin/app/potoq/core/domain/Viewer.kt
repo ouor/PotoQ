@@ -4,6 +4,7 @@ import androidx.paging.PagingData
 import app.potoq.core.model.ActionResult
 import app.potoq.core.model.MediaItem
 import app.potoq.core.model.MediaRef
+import app.potoq.core.model.MotionVideo
 import app.potoq.core.model.OcrBlocks
 import app.potoq.core.model.SentRecord
 import app.potoq.core.model.ViewerContext
@@ -28,6 +29,9 @@ interface ViewerRepository {
 
     /** 인식된 글자(뷰어 "글자" 버튼). 글자가 없거나 아직 인식 전이면 null. */
     suspend fun textBlocks(ref: MediaRef): OcrBlocks?
+
+    /** 움직이는 사진의 동영상 구간(V-06). 움직이는 사진이 아니거나 읽을 수 없으면 null. 아직 판별 전이면 이때 판별한다. */
+    suspend fun motionVideo(ref: MediaRef): MotionVideo?
 
     /** 메모(L-18). 없으면 null. */
     fun memo(ref: MediaRef): Flow<String?>

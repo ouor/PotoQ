@@ -28,6 +28,11 @@ import app.potoq.core.model.MediaFilter
 import app.potoq.core.model.MediaItem
 import app.potoq.core.model.MediaKind
 import app.potoq.core.model.MediaRef
+import app.potoq.core.model.MotionVideo
+import app.potoq.core.media.motion.MotionPhotos
+import app.potoq.core.media.store.MediaStoreScanner
+import app.potoq.core.database.media.MediaTypes
+import app.potoq.core.database.media.MotionCodes
 import app.potoq.core.model.OcrBlocks
 import app.potoq.core.model.SearchPhase
 import app.potoq.core.model.SentRecord
@@ -65,6 +70,7 @@ class RealViewerRepository @Inject constructor(
     private val syncer: MediaSyncer,
     private val search: Provider<SearchRepository>,
     private val clock: Clock,
+    private val motionPhotos: MotionPhotos,
 ) : ViewerRepository {
 
     private val queries = TimelineQueries(dao)
@@ -187,6 +193,20 @@ class RealViewerRepository @Inject constructor(
     }
 
     override suspend fun textBlocks(ref: MediaRef): OcrBlocks? = null
+
+    override suspend fun motionVideo(ref: MediaRef): MotionVideo? = withContext(Dispatchers.IO) {
+        if (ref.kind != MediaKind.IMAGE) return@withContext null
+        val m = dao.byId(ref.id) ?: return@withContext null
+        if (m.motionKind == null) {
+            // 동기화 뒤 배치가 아직 못 본 사진: 지금 판별해 남긴다(파일 앞·끝 몇 KB).
+            val r = runCatching { motionPhotos.probe(MediaStoreScanner.contentUri(ref.id, MediaTypes.IMAGE)) }.getOrNull()
+            dao.setMotion(ref.id, r?.kind ?: MotionCodes.NONE, r?.offset, r?.length)
+            return@withContext r?.let { MotionVideo(it.offset, it.length) }
+        }
+        val offset = m.motionOffset
+        val length = m.motionLength
+        if (m.motionKind == MotionCodes.NONE || offset == null || length == null || length <= 0) null else MotionVideo(offset, length)
+    }
 
     override fun memo(ref: MediaRef): Flow<String?> = flags.observeMemo(ref.id).distinctUntilChanged().flowOn(Dispatchers.IO)
 

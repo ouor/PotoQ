@@ -5,6 +5,10 @@ import app.potoq.core.data.album.RealAlbumRepository
 import app.potoq.core.data.basket.RealBasketRepository
 import app.potoq.core.domain.AlbumRepository
 import app.potoq.core.domain.BasketRepository
+import app.potoq.core.domain.PermissionState
+import app.potoq.core.domain.StorageRepository
+import app.potoq.core.data.system.RealPermissionState
+import app.potoq.core.data.system.RealStorageRepository
 import app.potoq.core.data.library.RealLibraryRepository
 import app.potoq.core.data.media.RealMediaActions
 import app.potoq.core.data.media.RealTrashRepository
@@ -28,4 +32,6 @@ interface MediaLibraryBindings {
     @Binds @RealImpl fun viewer(impl: RealViewerRepository): ViewerRepository
     @Binds @RealImpl fun albums(impl: RealAlbumRepository): AlbumRepository
     @Binds @RealImpl fun basket(impl: RealBasketRepository): BasketRepository
+    @Binds @RealImpl fun permissions(impl: RealPermissionState): PermissionState
+    @Binds @RealImpl fun storage(impl: RealStorageRepository): StorageRepository
 }
