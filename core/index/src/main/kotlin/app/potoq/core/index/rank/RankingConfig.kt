@@ -1,0 +1,36 @@
+package app.potoq.core.index.rank
+
+import kotlin.math.exp
+import kotlin.math.ln
+
+/**
+ * 검색 순위 상수(ARCHITECTURE 2.5). 모두 QA 측정(PRD 8장)으로 조정한다. 순수 Kotlin(PC 재현용).
+ *
+ * - 의미 점수 p = sigmoid(logitScale·cos + logitBias) — SigLIP2 자체 상수.
+ * - 결합 score = max(p, 글자 가산). 글자 가산 = 연속 일치 [contiguousBoost], 부분 일치 [partialBoost]·조각 일치율.
+ * - [foldBelow] 미만은 "그 밖의 결과"(S-03). [minPartialRatio] 미만의 부분 일치는 버린다.
+ * - [promptTemplates]: 질의를 넣을 문장 틀. 여러 개면 벡터 평균(앙상블). `{q}` 자리에 질의.
+ */
+data class RankingConfig(
+    val logitScale: Float = 112.669f,
+    val logitBias: Float = -16.7717f,
+    val contiguousBoost: Float = 0.9f,
+    val partialBoost: Float = 0.6f,
+    val memoBoost: Float = 0.9f,
+    val minPartialRatio: Float = 0.5f,
+    val foldBelow: Float = 0.05f,
+    val semanticTopK: Int = 500,
+    val textLimit: Int = 2000,
+    val promptTemplates: List<String> = listOf("{q}"),
+) {
+    fun probability(cos: Float): Float = (1.0 / (1.0 + exp(-(logitScale * cos + logitBias).toDouble()))).toFloat()
+
+    /** p 가 [foldBelow] 가 되는 코사인(브루트포스 최소 점수로 쓴다 — 그 밖의 결과 아래쪽 끝). */
+    fun cosineAt(p: Float): Float = ((ln(p / (1 - p)) - logitBias) / logitScale)
+
+    fun prompts(query: String): List<String> = promptTemplates.map { it.replace("{q}", query) }
+
+    companion object {
+        val DEFAULT = RankingConfig()
+    }
+}

@@ -11,13 +11,13 @@ import org.junit.Test
 
 /**
  * M1 최우선 검증: 앱 프로세스(targetSdk 36, untrusted_app)에서 S23U NPU 가 실제로 잡히는가, ADSP_LIBRARY_PATH 가 필요한가.
- * 인자: adsp=0|1 (기본 1), clearCache=0|1 (기본 0), kinds=IMAGE,TEXT,...
+ * 인자: adsp=0|1 (기본 0), clearCache=0|1 (기본 0), kinds=IMAGE,TEXT,...
  */
 class NpuProbeTest {
     @Test
     fun npuInAppProcess() {
         val root = TestBundle.requireBundle()
-        val adsp = TestBundle.flag("adsp", true)
+        val adsp = TestBundle.flag("adsp", false)
         val env = QnnEnvironment.from(TestBundle.context, setAdspLibraryPath = adsp)
         if (TestBundle.flag("clearCache", false)) env.cacheRoot.deleteRecursively()
         measure("soc", env.socModel)

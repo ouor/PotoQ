@@ -3,7 +3,13 @@ package app.potoq.core.database
 import androidx.room.Database
 import androidx.room.RoomDatabase
 import app.potoq.core.database.analysis.AnalysisEntity
+import app.potoq.core.database.index.IndexDao
 import app.potoq.core.database.index.MediaFeaturesEntity
+import app.potoq.core.database.index.OcrTextEntity
+import app.potoq.core.database.index.SearchFtsEntity
+import app.potoq.core.database.index.SimilarGroupEntity
+import app.potoq.core.database.index.SimilarMemberEntity
+import app.potoq.core.database.index.VectorSlotEntity
 import app.potoq.core.database.media.MediaDao
 import app.potoq.core.database.media.MediaEntity
 import app.potoq.core.database.media.SyncStateEntity
@@ -37,6 +43,12 @@ import app.potoq.core.database.user.SentRecordEntity
         // 파생: 분석 장부 (C), 분석 결과 (A)
         AnalysisEntity::class,
         MediaFeaturesEntity::class,
+        // 파생: 색인 (A)
+        VectorSlotEntity::class,
+        OcrTextEntity::class,
+        SearchFtsEntity::class,
+        SimilarGroupEntity::class,
+        SimilarMemberEntity::class,
         // 사용자 데이터 (B)
         AlbumEntity::class,
         AlbumItemEntity::class,
@@ -57,6 +69,7 @@ abstract class PotoqDatabase : RoomDatabase() {
     abstract fun basketDao(): BasketDao
     abstract fun sentRecordDao(): SentRecordDao
     abstract fun relinkDao(): RelinkDao
+    abstract fun indexDao(): IndexDao
 
     companion object {
         const val NAME = "potoq.db"
