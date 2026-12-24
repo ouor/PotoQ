@@ -17,4 +17,5 @@ internal abstract class StageModule {
     @Binds @IntoSet abstract fun ocr(s: OcrStage): AnalysisStage
     @Binds @IntoSet abstract fun classify(s: ClassifyStage): AnalysisStage
     @Binds @IntoSet abstract fun cleanupGroups(s: CleanupGroupsStage): PostBatchStage
+    @Binds @IntoSet abstract fun placeClusters(s: PlaceClusterStage): PostBatchStage
 }

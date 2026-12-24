@@ -45,6 +45,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import javax.inject.Inject
@@ -99,7 +100,7 @@ class FakeCleanupRepository @Inject constructor(
         val analyzed = world.analyzedIds(s)
         val coverage = AnalysisCoverage(analyzed.size, s.visible.count { world.accessible(s, it) })
         val ready = world.modelReady()
-        val cards = CleanupKind.entries.map { kind ->
+        val cards = CleanupKind.entries.filter { it.isCard }.map { kind ->
             if (kind.isGrouped) {
                 val groups = if (ready) groupsOf(s, kind) else emptyList()
                 // 묶음은 남길 1장(추천)을 뺀 나머지가 정리 대상.
@@ -120,7 +121,8 @@ class FakeCleanupRepository @Inject constructor(
     }
 
     override fun groupIds(kind: CleanupKind): Flow<List<Long>> =
-        world.both.map { (s, _) -> groupsOf(s, kind).map { it.id } }.distinctUntilChanged()
+        if (kind == CleanupKind.DAY_PICK) flowOf(emptyList())
+        else world.both.map { (s, _) -> groupsOf(s, kind).map { it.id } }.distinctUntilChanged()
 
     override fun group(id: Long): Flow<CleanupGroup?> = world.both.map { (s, _) -> anyGroup(s, id) }.distinctUntilChanged()
 
@@ -142,7 +144,7 @@ class FakeCleanupRepository @Inject constructor(
         val list = s.visible.filter { eligible(s, it) && it.item.dayKey == dayKey && it.item.kind == MediaKind.IMAGE }
         if (list.size < 2) return null
         val best = list.maxBy { it.sharpness }
-        return CleanupGroup(DAY_GROUP_BASE + dayKey, CleanupKind.SIMILAR_BURST, list.minOf { it.item.takenAt }, list.maxOf { it.item.takenAt },
+        return CleanupGroup(DAY_GROUP_BASE + dayKey, CleanupKind.DAY_PICK, list.minOf { it.item.takenAt }, list.maxOf { it.item.takenAt },
             list.map { CleanupMember(world.item(s, it), it.sharpness, it == best, false) }, list.sumOf { it.item.sizeBytes })
     }
 

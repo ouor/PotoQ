@@ -39,6 +39,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
@@ -66,7 +67,7 @@ class RealCleanupRepository @Inject constructor(
     override fun summary(params: CandidateParams): Flow<CleanupSummary> = changes().map {
         val cov = queries.coverageNow().let { AnalysisCoverage(it.analyzed, it.total) }
         val ready = core.runtimeReady()
-        val cards = CleanupKind.entries.map { kind ->
+        val cards = CleanupKind.entries.filter { it.isCard }.map { kind ->
             if (kind.isGrouped) {
                 val gs = if (ready) groupsOf(kind) else emptyList()
                 val reclaim = gs.flatMap { g -> g.members.filterNot { it.isRecommended } }
@@ -92,6 +93,7 @@ class RealCleanupRepository @Inject constructor(
     }
 
     override fun groupIds(kind: CleanupKind): Flow<List<Long>> {
+        if (kind == CleanupKind.DAY_PICK) return flowOf(emptyList())
         require(kind.isGrouped) { "$kind is not grouped" }
         return changes().map { groupsOf(kind).map { it.id } }.distinctUntilChanged().flowOn(Dispatchers.IO)
     }
@@ -170,7 +172,11 @@ class RealCleanupRepository @Inject constructor(
                 ?: ms.maxBy { feats[it.ref.id]?.sharpness ?: 0f }.ref.id
             CleanupGroup(
                 id = g.id,
-                kind = if (g.kind == IndexDao.GROUP_DUPLICATE) CleanupKind.DUPLICATE else CleanupKind.SIMILAR_BURST,
+                kind = when (g.kind) {
+                    IndexDao.GROUP_DUPLICATE -> CleanupKind.DUPLICATE
+                    IndexDao.GROUP_DAY -> CleanupKind.DAY_PICK
+                    else -> CleanupKind.SIMILAR_BURST
+                },
                 startMs = ms.minOf { it.takenAt },
                 endMs = ms.maxOf { it.takenAt },
                 members = ms.map { CleanupMember(it, feats[it.ref.id]?.sharpness, it.ref.id == best, it.ref.id in inUser) },

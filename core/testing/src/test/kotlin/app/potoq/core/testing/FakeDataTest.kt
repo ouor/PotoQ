@@ -30,7 +30,7 @@ class FakeDataTest {
         assertTrue("several months", layout.months.size >= 6)
 
         val cleanup = f.cleanup.summary().first()
-        CleanupKind.entries.forEach { kind ->
+        CleanupKind.entries.filter { it.isCard }.forEach { kind ->
             assertTrue("cleanup card $kind has items", cleanup.cards.first { it.kind == kind }.count > 0)
         }
         val overview = f.albums.albums().first()

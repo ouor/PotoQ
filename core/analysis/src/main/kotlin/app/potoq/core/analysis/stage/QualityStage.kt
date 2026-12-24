@@ -45,9 +45,15 @@ class QualityStage @Inject constructor(
         val bmp: Bitmap = input.image?.detail
             ?: input.frames.getOrNull(input.frames.size / 2)?.image?.detail
             ?: return@stageCatching StageOutcome.Failed(false, "NO_BITMAP")
-        val px = IntArray(bmp.width * bmp.height)
-        bmp.getPixels(px, 0, bmp.width, 0, 0, bmp.width, bmp.height)
-        val q = ImageQuality.compute(px, bmp.width, bmp.height)
+        // OCR 단계가 긴 캡처를 더 크게 받아 가면(최대값으로 합쳐 디코딩) 품질 값이 달라지지 않게 960 으로 맞춘다.
+        val long = maxOf(bmp.width, bmp.height)
+        val src = if (long <= DETAIL_SIDE) bmp else Bitmap.createScaledBitmap(
+            bmp, (bmp.width * DETAIL_SIDE / long).coerceAtLeast(1), (bmp.height * DETAIL_SIDE / long).coerceAtLeast(1), true,
+        )
+        val px = IntArray(src.width * src.height)
+        src.getPixels(px, 0, src.width, 0, 0, src.width, src.height)
+        val q = ImageQuality.compute(px, src.width, src.height)
+        if (src !== bmp) src.recycle()
         val textScore = if (input.image != null) {
             val v = index.vectors(input.media.ref.id).firstOrNull()
             val bank = prompts.get()

@@ -2,7 +2,7 @@
   "formatVersion": 1,
   "database": {
     "version": 1,
-    "identityHash": "832c30ebcd42150e77ecbc7142ecc812",
+    "identityHash": "7df21e9d38559c2ed60fc211754bf7a5",
     "entities": [
       {
         "tableName": "media",
@@ -447,7 +447,7 @@
       },
       {
         "tableName": "media_features",
-        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`media_id` INTEGER NOT NULL, `dhash` INTEGER, `sharpness` REAL, `luma_mean` REAL, `luma_std` REAL, `text_score` REAL, `category` INTEGER, `category_score` REAL, PRIMARY KEY(`media_id`), FOREIGN KEY(`media_id`) REFERENCES `media`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`media_id` INTEGER NOT NULL, `dhash` INTEGER, `sharpness` REAL, `luma_mean` REAL, `luma_std` REAL, `text_score` REAL, `category` INTEGER, `category_score` REAL, `geo_ver` INTEGER, `geo_lat_e7` INTEGER, `geo_lon_e7` INTEGER, PRIMARY KEY(`media_id`), FOREIGN KEY(`media_id`) REFERENCES `media`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
         "fields": [
           {
             "fieldPath": "mediaId",
@@ -489,6 +489,21 @@
             "fieldPath": "categoryScore",
             "columnName": "category_score",
             "affinity": "REAL"
+          },
+          {
+            "fieldPath": "geoVer",
+            "columnName": "geo_ver",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "geoLatE7",
+            "columnName": "geo_lat_e7",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "geoLonE7",
+            "columnName": "geo_lon_e7",
+            "affinity": "INTEGER"
           }
         ],
         "primaryKey": {
@@ -833,6 +848,71 @@
             ]
           }
         ]
+      },
+      {
+        "tableName": "place_cluster",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `lat_e7` INTEGER NOT NULL, `lon_e7` INTEGER NOT NULL, `radius_m` INTEGER NOT NULL, `count` INTEGER NOT NULL, `start_ms` INTEGER NOT NULL, `end_ms` INTEGER NOT NULL, `state` INTEGER NOT NULL, `album_id` INTEGER)",
+        "fields": [
+          {
+            "fieldPath": "id",
+            "columnName": "id",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "latE7",
+            "columnName": "lat_e7",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "lonE7",
+            "columnName": "lon_e7",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "radiusM",
+            "columnName": "radius_m",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "count",
+            "columnName": "count",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "startMs",
+            "columnName": "start_ms",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "endMs",
+            "columnName": "end_ms",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "state",
+            "columnName": "state",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "albumId",
+            "columnName": "album_id",
+            "affinity": "INTEGER"
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": true,
+          "columnNames": [
+            "id"
+          ]
+        }
       },
       {
         "tableName": "album",
@@ -1364,7 +1444,7 @@
     ],
     "setupQueries": [
       "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
-      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '832c30ebcd42150e77ecbc7142ecc812')"
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '7df21e9d38559c2ed60fc211754bf7a5')"
     ]
   }
 }

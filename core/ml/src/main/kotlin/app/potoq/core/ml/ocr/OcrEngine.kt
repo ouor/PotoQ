@@ -33,14 +33,25 @@ class OcrEngine internal constructor(
     private val recOut = recs.keys.associateWith { directBuffer(4 * OcrPreprocess.REC_CLASSES * (it / 8 + 8)) }
     private val buckets = recs.keys.sorted()
 
-    /** [image] = 비율 유지 디코딩 결과(긴 변 ≤ 960). */
+    /**
+     * [image] = 비율 유지 디코딩 결과(보통 긴 변 ≤ 960). 긴 캡처(세로 > 가로 × 1.5)는 세로 조각으로 나눠 검출한다([OcrTiling]).
+     */
     fun read(image: Bitmap, runConfig: Map<String, String> = emptyMap()): List<OcrLine> {
-        val input = OcrPreprocess.detInputScaled(image)
-        det.session.run(listOf(input.tensor), detOut, runConfig)
-        val prob = detOut.asFloatBuffer().toArray()
-        val w = (image.width * input.scale).roundToInt().coerceIn(1, OcrPreprocess.DET_SIZE)
-        val h = (image.height * input.scale).roundToInt().coerceIn(1, OcrPreprocess.DET_SIZE)
-        val quads = DbPostprocess.boxes(prob, OcrPreprocess.DET_SIZE, w, h).map { it.scaled(input.scale) }
+        val tiles = OcrTiling.tiles(image.width, image.height)
+        val quads = if (tiles.size == 1) {
+            detect(image, runConfig)
+        } else {
+            val all = ArrayList<DbPostprocess.Quad>()
+            for (t in tiles) {
+                val part = Bitmap.createBitmap(image, 0, t.y0, image.width, t.y1 - t.y0)
+                try {
+                    detect(part, runConfig).map { OcrTiling.shifted(it, t.y0) }.filterTo(all) { OcrTiling.owns(t, it) }
+                } finally {
+                    if (part !== image) part.recycle()
+                }
+            }
+            DbPostprocess.readingOrder(all)
+        }
         val lines = ArrayList<OcrLine>(quads.size)
         for (q in quads) {
             val crop = crop(image, q) ?: continue
@@ -48,6 +59,16 @@ class OcrEngine internal constructor(
             if (line.text.isNotBlank() && line.confidence >= DROP_SCORE) lines += OcrLine(line.text, line.confidence, q.pts)
         }
         return lines
+    }
+
+    /** 한 장 검출 → [image] 좌표 상자(읽는 순서). */
+    private fun detect(image: Bitmap, runConfig: Map<String, String>): List<DbPostprocess.Quad> {
+        val input = OcrPreprocess.detInputScaled(image)
+        det.session.run(listOf(input.tensor), detOut, runConfig)
+        val prob = detOut.asFloatBuffer().toArray()
+        val w = (image.width * input.scale).roundToInt().coerceIn(1, OcrPreprocess.DET_SIZE)
+        val h = (image.height * input.scale).roundToInt().coerceIn(1, OcrPreprocess.DET_SIZE)
+        return DbPostprocess.boxes(prob, OcrPreprocess.DET_SIZE, w, h).map { it.scaled(input.scale) }
     }
 
     private fun recognize(line: Bitmap, runConfig: Map<String, String>): CtcDecoder.Decoded {

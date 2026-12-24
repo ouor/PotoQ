@@ -1,13 +1,21 @@
 package app.potoq.core.index.classify
 
+import android.content.Context
+import android.util.Log
 import app.potoq.core.index.rank.RankingConfig
 import app.potoq.core.ml.runtime.ModelRuntime
 import app.potoq.core.ml.util.Vectors
 import app.potoq.core.model.Category
+import dagger.hilt.android.qualifiers.ApplicationContext
+import java.io.DataInputStream
+import java.io.DataOutputStream
+import java.io.File
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 
 /** 프롬프트 벡터(묶음별 평균 정규화). 묶음이 바뀌면 다시 만든다. */
 class PromptVectors(val textness: List<FloatArray>, val category: Map<Category, FloatArray>) {
@@ -19,26 +27,80 @@ class PromptVectors(val textness: List<FloatArray>, val category: Map<Category, 
 }
 
 /**
- * [Prompts] 를 텍스트 인코더로 한 번 인코딩해 메모리에 둔다(프롬프트 20여 개 × 3 ms).
- * ARCHITECTURE 2.5 의 `index/prompt_vectors.bin` 파일 캐시는 두지 않는다: 텍스트 세션은 검색 때도 열려 있어 다시 만드는 비용이 작다.
+ * [Prompts] 의 텍스트 벡터. 메모리 → 파일(`noBackupFilesDir/index/prompt_vectors.bin`, ARCHITECTURE 2.5) → 텍스트 인코더 순.
+ * 파일이 있으면 분석만 도는 동안 텍스트 세션을 열지 않는다. 열쇠 = 모델 묶음 id + [Prompts.VERSION] + 프롬프트 목록.
  */
 @Singleton
-class PromptBank @Inject constructor(private val runtime: ModelRuntime) {
+class PromptBank(private val runtime: ModelRuntime, private val file: File?) {
+    @Inject constructor(@ApplicationContext context: Context, runtime: ModelRuntime) :
+        this(runtime, File(File(context.noBackupFilesDir, "index"), FILE_NAME))
+
     private val lock = Mutex()
     private var key: String? = null
     private var cached: PromptVectors? = null
 
     suspend fun get(): PromptVectors? = lock.withLock {
         val id = runtime.bundleId ?: return@withLock null
-        cached?.takeIf { key == id }?.let { return@withLock it }
-        val text = runtime.text() ?: return@withLock null
-        val v = runtime.run { Prompts.ALL.associateWith { text.embed(it) } }
-        PromptVectors(
-            textness = Prompts.TEXTNESS.map { v.getValue(it) },
-            category = Prompts.CATEGORY.mapValues { (_, ps) -> Vectors.meanNormalized(ps.map { v.getValue(it) }) },
-        ).also {
+        val want = "$id|${Prompts.VERSION}"
+        cached?.takeIf { key == want }?.let { return@withLock it }
+        val raw = withContext(Dispatchers.IO) { file?.let { read(it, want) } } ?: encode()?.also { v ->
+            file?.let { f -> withContext(Dispatchers.IO) { runCatching { write(f, want, v) }.onFailure { Log.w(TAG, "prompt cache write failed", it) } } }
+        } ?: return@withLock null
+        build(raw).also {
             cached = it
-            key = id
+            key = want
+        }
+    }
+
+    private suspend fun encode(): Map<String, FloatArray>? {
+        val text = runtime.text() ?: return null
+        return runtime.run { Prompts.ALL.associateWith { text.embed(it) } }
+    }
+
+    private fun build(v: Map<String, FloatArray>) = PromptVectors(
+        textness = Prompts.TEXTNESS.map { v.getValue(it) },
+        category = Prompts.CATEGORY.mapValues { (_, ps) -> Vectors.meanNormalized(ps.map { v.getValue(it) }) },
+    )
+
+    companion object {
+        private const val TAG = "Potoq/Prompts"
+        const val FILE_NAME = "prompt_vectors.bin"
+        private const val MAGIC = 0x50565431 // "PVT1"
+
+        /** 열쇠가 다르거나 프롬프트 목록이 다르거나 깨졌으면 null. */
+        internal fun read(f: File, key: String): Map<String, FloatArray>? = runCatching {
+            if (!f.isFile) return null
+            DataInputStream(f.inputStream().buffered()).use { inp ->
+                if (inp.readInt() != MAGIC || inp.readUTF() != key) return null
+                val dim = inp.readInt()
+                val n = inp.readInt()
+                val out = LinkedHashMap<String, FloatArray>(n)
+                repeat(n) {
+                    val p = inp.readUTF()
+                    out[p] = FloatArray(dim) { inp.readFloat() }
+                }
+                out.takeIf { it.keys == Prompts.ALL.toSet() }
+            }
+        }.getOrNull()
+
+        /** 임시 파일에 쓰고 바꿔 단다. */
+        internal fun write(f: File, key: String, v: Map<String, FloatArray>) {
+            f.parentFile?.mkdirs()
+            val tmp = File(f.parentFile, "${f.name}.tmp")
+            DataOutputStream(tmp.outputStream().buffered()).use { out ->
+                out.writeInt(MAGIC)
+                out.writeUTF(key)
+                out.writeInt(v.values.first().size)
+                out.writeInt(v.size)
+                for ((p, vec) in v) {
+                    out.writeUTF(p)
+                    vec.forEach(out::writeFloat)
+                }
+            }
+            if (!tmp.renameTo(f)) {
+                f.delete()
+                check(tmp.renameTo(f)) { "rename failed" }
+            }
         }
     }
 }

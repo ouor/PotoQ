@@ -28,4 +28,11 @@ data class MediaFeaturesEntity(
     @ColumnInfo(name = "text_score") val textScore: Float? = null,
     val category: Int? = null,
     @ColumnInfo(name = "category_score") val categoryScore: Float? = null,
+    /**
+     * 원본 EXIF 위치를 읽은 판(null = 아직). 읽은 값은 [geoLatE7]/[geoLonE7](위치 없음이면 null)에 두고 `media.lat_e7/lon_e7` 에도 쓴다.
+     * 여기 따로 두는 까닭: 미러 동기화가 media 행을 새로 써도 다시 읽지 않고 되살릴 수 있게.
+     */
+    @ColumnInfo(name = "geo_ver") val geoVer: Int? = null,
+    @ColumnInfo(name = "geo_lat_e7") val geoLatE7: Int? = null,
+    @ColumnInfo(name = "geo_lon_e7") val geoLonE7: Int? = null,
 )

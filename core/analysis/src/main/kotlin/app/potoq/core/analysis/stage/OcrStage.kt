@@ -13,6 +13,7 @@ import app.potoq.core.index.text.TextNormalizer
 import app.potoq.core.media.boundary.DecodeRequest
 import app.potoq.core.ml.ocr.OcrLine
 import app.potoq.core.ml.runtime.HtpPerfMode
+import app.potoq.core.ml.ocr.OcrTiling
 import app.potoq.core.ml.runtime.ModelRuntime
 import app.potoq.core.model.MediaKind
 import javax.inject.Inject
@@ -35,7 +36,19 @@ class OcrStage @Inject constructor(
     @Volatile private var mode = HtpPerfMode.POWER_SAVER
 
     override fun decodeNeeds(media: PendingMedia): DecodeRequest? =
-        if (media.ref.kind == MediaKind.VIDEO) null else DecodeRequest(embed = false, detailMaxSide = QualityStage.DETAIL_SIDE)
+        if (media.ref.kind == MediaKind.VIDEO) null else DecodeRequest(embed = false, detailMaxSide = detailSide(media))
+
+    /**
+     * 긴 캡처(세로 > 가로 × 1.5)는 짧은 변이 960 정도 남게 크게 받는다(엔진이 세로 조각으로 나눠 검출). 상한 [OcrTiling.MAX_LONG_SIDE].
+     * 캡처가 아닌 긴 사진은 글자 사진이 드물어 키우지 않는다.
+     */
+    private fun detailSide(media: PendingMedia): Int {
+        val short = minOf(media.width, media.height)
+        val long = maxOf(media.width, media.height)
+        if (!media.isScreenshot || short <= 0 || media.height <= media.width * OcrTiling.TALL) return QualityStage.DETAIL_SIDE
+        val keepShort = minOf(short, QualityStage.DETAIL_SIDE)
+        return (long.toLong() * keepShort / short).toInt().coerceIn(QualityStage.DETAIL_SIDE, OcrTiling.MAX_LONG_SIDE)
+    }
 
     override suspend fun open(profile: PerformanceProfile): StageReadiness {
         mode = profile.perfMode()

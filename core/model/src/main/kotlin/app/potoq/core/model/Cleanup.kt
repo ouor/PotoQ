@@ -16,9 +16,18 @@ enum class CleanupKind {
 
     /** 큰 동영상(O-08). 합계에서 제외(팀장 판정 A5). */
     LARGE_VIDEO,
+
+    /**
+     * "그 날 사진 고르기" 묶음(`CleanupRepository.dayPickGroup`, PickKey.DAY). 정리 카드가 아니다:
+     * `summary().cards` 에 나오지 않고 `groupIds(DAY_PICK)` 는 빈 목록. `group(id).kind` 로만 보인다.
+     */
+    DAY_PICK,
     ;
 
     val isGrouped: Boolean get() = this == SIMILAR_BURST || this == DUPLICATE
+
+    /** 정리 화면 카드로 나오는 종류. */
+    val isCard: Boolean get() = this != DAY_PICK
 }
 
 /**

@@ -180,6 +180,7 @@ class SearchIndexBehaviourTest {
         assertThat(env.cleanup.dayPickGroup(day)).isEqualTo(id)
         val g = env.cleanup.group(id).first()!!
         assertThat(g.members.size).isAtLeast(2)
+        assertThat(g.kind).isEqualTo(CleanupKind.DAY_PICK)
         assertThat(env.cleanup.groupIds(CleanupKind.SIMILAR_BURST).first()).doesNotContain(id)
 
         val keep = setOf(g.members.first().item.ref)
@@ -195,5 +196,6 @@ class SearchIndexBehaviourTest {
         val large = s.cards.single { it.kind == CleanupKind.LARGE_VIDEO }
         assertThat(large.count).isEqualTo(env.cleanup.candidateRefs(CleanupKind.LARGE_VIDEO).size)
         assertThat(s.cards.single { it.kind == CleanupKind.SIMILAR_BURST }.ready).isFalse() // 모델 없음
+        assertThat(s.cards.none { it.kind == CleanupKind.DAY_PICK }).isTrue()
     }
 }

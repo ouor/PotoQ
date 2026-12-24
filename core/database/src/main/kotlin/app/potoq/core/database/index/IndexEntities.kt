@@ -91,3 +91,36 @@ data class SimilarMemberEntity(
     val score: Float,
     val position: Int,
 )
+
+/**
+ * 장소 묶음(A-06 장소 앨범 제안). 위치 있는 사진을 반경 [radiusM] 안으로 묶은 것. 중심 [latE7]/[lonE7].
+ * 다시 계산해도 같은 장소면 [id]·[state]·[albumId] 를 이어 받는다.
+ * [state]: [PlaceStates]. [albumId] = 받아들여 만든 PLACE 앨범(B 의 `album.id`, FK 없음 — 앨범을 지우면 B 가 비운다).
+ * 묶음 사진은 따로 저장하지 않는다: 중심·반경 안의 보이는 사진(장소 앨범 물질화와 같은 규칙).
+ */
+@Entity(tableName = "place_cluster")
+data class PlaceClusterEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    @ColumnInfo(name = "lat_e7") val latE7: Int,
+    @ColumnInfo(name = "lon_e7") val lonE7: Int,
+    @ColumnInfo(name = "radius_m") val radiusM: Int,
+    val count: Int,
+    @ColumnInfo(name = "start_ms") val startMs: Long,
+    @ColumnInfo(name = "end_ms") val endMs: Long,
+    val state: Int,
+    @ColumnInfo(name = "album_id") val albumId: Long? = null,
+)
+
+/** `place_cluster.state`. */
+object PlaceStates {
+    const val NEW = 0
+
+    /** "다시 보지 않기". */
+    const val DISMISSED = 1
+
+    /** 이름 붙여 장소 앨범이 됨. */
+    const val ACCEPTED = 2
+
+    /** "나중에": 다음 계산에서 사진 수가 늘면 NEW 로 돌아온다. */
+    const val LATER = 3
+}

@@ -7,6 +7,8 @@ import app.potoq.core.database.analysis.AnalysisEntity
 import app.potoq.core.database.index.IndexDao
 import app.potoq.core.database.index.IndexQueryDao
 import app.potoq.core.database.index.PickProgressDao
+import app.potoq.core.database.index.PlaceClusterEntity
+import app.potoq.core.database.index.PlaceDao
 import app.potoq.core.database.index.SearchHistoryDao
 import app.potoq.core.database.index.MediaFeaturesEntity
 import app.potoq.core.database.index.OcrTextEntity
@@ -53,6 +55,7 @@ import app.potoq.core.database.user.SentRecordEntity
         SearchFtsEntity::class,
         SimilarGroupEntity::class,
         SimilarMemberEntity::class,
+        PlaceClusterEntity::class,
         // 사용자 데이터 (B)
         AlbumEntity::class,
         AlbumItemEntity::class,
@@ -77,6 +80,7 @@ abstract class PotoqDatabase : RoomDatabase() {
     abstract fun indexQueryDao(): IndexQueryDao
     abstract fun searchHistoryDao(): SearchHistoryDao
     abstract fun pickProgressDao(): PickProgressDao
+    abstract fun placeDao(): PlaceDao
     abstract fun analysisDao(): AnalysisDao
 
     companion object {
