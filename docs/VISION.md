@@ -14,6 +14,14 @@
 - Android 네이티브: Kotlin + Jetpack Compose
 - 모델: Qualcomm AI Hub SigLIP2 (google/siglip2-base-patch16-224), ONNX w8a16
 - 실행: ONNX Runtime QNN EP(NPU), 실패 시 CPU 폴백
-- 모델 배포: 첫 실행 시 다운로드(약 550MB), 개발 중에는 adb push
+- 모델 배포: 첫 실행 시 1회 다운로드(설치 파일은 가볍게). 인터넷은 모델 다운로드에만 쓰고 사진·분석 데이터는 절대 전송하지 않는다. 개발 중에는 adb push
 - 한국어 검색: 1차는 모델 자체 다국어 성능, QA 측정 후 2차에서 보강 검토
-- 대상 기기: Galaxy S25 (Snapdragon 8 Elite)
+- 개발·테스트 기기: Galaxy S23 Ultra (SM8550 Snapdragon 8 Gen 2, Android 16), adb `s23u:42661`
+- 지원 범위: Android 14 이상, S23U 기준으로 품질 보장, 다른 기기는 CPU 폴백으로 동작 확인
+
+## 확정된 제품 결정 (2026-12-25, 오너)
+- 모델은 첫 실행 1회 다운로드 (설치 패키지 포함안 기각: 700MB 설치 부담)
+- 1차 배포는 APK 직접 설치
+- 인물 구분은 1차 제외(2차 리뷰 후 재검토)
+- 1차는 무료, 결제·광고 없음
+- 테스트·리뷰용 사진은 사용권이 확인된 공개 이미지로 별도 구성, 개인 사진 사용 금지
