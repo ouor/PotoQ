@@ -42,6 +42,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
@@ -95,6 +96,9 @@ class PhotosViewModel @Inject constructor(
 
     private val _selection = MutableStateFlow(MediaSelection.EMPTY)
     val selection: StateFlow<MediaSelection> = _selection
+    /** 선택 막대 부제목 용량(DOMAIN_API 7.7). 그날 전체 선택분도 정확히. */
+    val selectionBytes: StateFlow<Long> = _selection.mapLatest { if (it.isEmpty) 0L else library.totalBytes(it.refs) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0L)
     private val _selectionMode = MutableStateFlow(false)
     val selectionMode: StateFlow<Boolean> = _selectionMode
 

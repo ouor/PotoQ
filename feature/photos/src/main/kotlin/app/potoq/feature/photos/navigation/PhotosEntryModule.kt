@@ -16,6 +16,8 @@ import app.potoq.core.navigation.ViewerKey
 import app.potoq.feature.photos.PhotosNav
 import app.potoq.feature.photos.PhotosScreen
 import dagger.Module
+import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.map
 import dagger.Provides
 import dagger.hilt.InstallIn
 import dagger.hilt.android.components.ActivityRetainedComponent
@@ -38,6 +40,7 @@ object PhotosEntryModule {
                     openArchive = { navigator.navigate(AlbumDetailKey(AlbumId.Basic(BasicAlbum.ARCHIVE).encode())) },
                     openSimilar = { navigator.navigate(SimilarKey(MediaRefs.encode(it))) },
                     openCompare = { navigator.navigate(CompareKey(MediaRefs.encode(it))) },
+                    scrollToTop = navigator.tabSignals.filter { it == PhotosKey }.map { },
                 ),
             )
         }

@@ -1,0 +1,167 @@
+package app.potoq.feature.albums
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.paging.compose.collectAsLazyPagingItems
+import app.potoq.core.designsystem.PotoqTheme
+import app.potoq.core.designsystem.component.BarAction
+import app.potoq.core.designsystem.component.ConfirmDialog
+import app.potoq.core.designsystem.component.DateHeader
+import app.potoq.core.designsystem.component.EmptyState
+import app.potoq.core.designsystem.component.MenuAction
+import app.potoq.core.designsystem.component.OverflowMenu
+import app.potoq.core.designsystem.component.PhotoCellFrame
+import app.potoq.core.designsystem.component.PhotoCellState
+import app.potoq.core.designsystem.component.PotoqTopBar
+import app.potoq.core.designsystem.component.SelectionActionBar
+import app.potoq.core.designsystem.component.SelectionTopBar
+import app.potoq.core.designsystem.icon.PotoqIcons
+import app.potoq.core.model.MediaKind
+import app.potoq.core.model.MediaRef
+import app.potoq.core.ui.common.LocalAppChrome
+import app.potoq.core.ui.common.PlatformConfirmationEffect
+import app.potoq.core.ui.format.PotoqFormat
+import app.potoq.core.ui.image.MediaImages
+import app.potoq.core.ui.image.MediaThumbnail
+import kotlinx.coroutines.launch
+
+/** SC-13 휴지통: 남은 일수 머리글("3일 남음 · 12장" 대신 일수만, 장수는 상단 막대) + 4열 그리드. */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+fun TrashScreen(back: () -> Unit, openViewer: (MediaRef) -> Unit, viewModel: TrashViewModel = hiltViewModel()) {
+    val items = viewModel.items.collectAsLazyPagingItems()
+    val summary by viewModel.summary.collectAsStateWithLifecycle()
+    val selected by viewModel.selected.collectAsStateWithLifecycle()
+    val selectionMode by viewModel.selectionMode.collectAsStateWithLifecycle()
+    val pending by viewModel.pending.collectAsStateWithLifecycle()
+    val chrome = LocalAppChrome.current
+    var confirm by remember { mutableStateOf<List<MediaRef>?>(null) }
+    PlatformConfirmationEffect(pending) { viewModel.onConfirmed(it) }
+    BackHandler(selectionMode) { viewModel.clearSelection() }
+
+    val restoredFmt = stringResource(R.string.trash_restored, "%s")
+    LaunchedEffect(Unit) {
+        viewModel.eventFlow.collect { e ->
+            when (e) {
+                is TrashEvent.Restored -> launch { chrome.snackbar.showSnackbar(restoredFmt.format(PotoqFormat.photos(e.count))) }
+                is TrashEvent.Message -> launch { chrome.snackbar.showSnackbar(e.text) }
+            }
+        }
+    }
+
+    Column(Modifier.fillMaxSize()) {
+        if (selectionMode) {
+            SelectionTopBar(countText = PotoqFormat.photos(selected.size), onClose = viewModel::clearSelection)
+        } else {
+            PotoqTopBar(
+                title = stringResource(R.string.al_trash),
+                subtitle = if (summary.count > 0) "${PotoqFormat.photos(summary.count)} · ${PotoqFormat.bytes(summary.totalBytes)}" else null,
+                onBack = back,
+                actions = {
+                    if (summary.count > 0) {
+                        TextButton(onClick = viewModel::startSelection) { Text(stringResource(R.string.al_select)) }
+                        OverflowMenu(
+                            listOf(
+                                MenuAction(stringResource(R.string.trash_empty_all), {
+                                    confirm = (0 until items.itemCount).mapNotNull { items.peek(it)?.item?.ref }
+                                }, PotoqIcons.DeleteForever, danger = true),
+                            ),
+                        )
+                    }
+                },
+            )
+        }
+        Box(Modifier.weight(1f)) {
+            if (summary.count == 0 && items.itemCount == 0) {
+                EmptyState(PotoqIcons.Delete, stringResource(R.string.trash_is_empty))
+            } else {
+                LazyVerticalGrid(
+                    columns = GridCells.Fixed(4),
+                    horizontalArrangement = Arrangement.spacedBy(2.dp),
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                    contentPadding = PaddingValues(bottom = 96.dp),
+                    modifier = Modifier.fillMaxSize(),
+                ) {
+                    for (i in 0 until items.itemCount) {
+                        val prev = if (i > 0) items.peek(i - 1)?.daysLeft else null
+                        val days = items.peek(i)?.daysLeft
+                        if (days != null && days != prev) {
+                            item(key = "h_${days}_$i", span = { GridItemSpan(maxLineSpan) }, contentType = "header") {
+                                DateHeader(
+                                    lead = if (days <= 0) stringResource(R.string.trash_today) else stringResource(R.string.trash_days_left, days),
+                                    rest = null,
+                                )
+                            }
+                        }
+                        item(key = items.peek(i)?.item?.ref?.let { "${it.kind}:${it.id}" } ?: "p_$i", contentType = "cell") {
+                            val t = items[i]
+                            Box(
+                                Modifier.aspectRatio(1f).background(PotoqTheme.colors.photoPlaceholder).combinedClickable(
+                                    onClick = {
+                                        val ref = t?.item?.ref ?: return@combinedClickable
+                                        if (selectionMode) viewModel.toggle(ref) else openViewer(ref)
+                                    },
+                                    onLongClick = { t?.item?.ref?.let(viewModel::toggle) },
+                                ),
+                            ) {
+                                if (t != null) {
+                                    PhotoCellFrame(
+                                        PhotoCellState(
+                                            selectionMode = selectionMode,
+                                            selected = t.item.ref in selected,
+                                            durationText = t.item.durationMs?.takeIf { t.item.kind == MediaKind.VIDEO }?.let(PotoqFormat::duration),
+                                        ),
+                                    ) { MediaThumbnail(t.item.ref, sizePx = MediaImages.SMALL) }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        if (selectionMode) {
+            val n = selected.isNotEmpty()
+            SelectionActionBar(
+                actions = listOf(
+                    BarAction(stringResource(R.string.trash_restore), PotoqIcons.Restore, viewModel::restoreSelected, enabled = n),
+                    BarAction(stringResource(R.string.trash_delete_forever), PotoqIcons.DeleteForever, { confirm = selected.toList() }, enabled = n, danger = true),
+                ),
+            )
+        }
+    }
+
+    confirm?.let { refs ->
+        ConfirmDialog(
+            title = stringResource(R.string.trash_forever_q, PotoqFormat.photos(refs.size)),
+            text = stringResource(R.string.trash_cannot_undo),
+            confirmLabel = stringResource(R.string.trash_delete_forever),
+            destructive = true,
+            onConfirm = { confirm = null; viewModel.deleteForever(refs) },
+            onDismiss = { confirm = null },
+        )
+    }
+}

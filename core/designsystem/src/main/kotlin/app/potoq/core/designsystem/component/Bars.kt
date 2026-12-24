@@ -226,14 +226,19 @@ data class BarAction(
  * 하단 탭 자리에 같은 높이로 바뀌어 들어온다. 라벨 글꼴 1.5배 상한.
  */
 @Composable
-fun SelectionActionBar(actions: List<BarAction>, modifier: Modifier = Modifier, overflow: List<MenuAction> = emptyList()) {
+fun SelectionActionBar(
+    actions: List<BarAction>,
+    modifier: Modifier = Modifier,
+    overflow: List<MenuAction> = emptyList(),
+    containerColor: Color = MaterialTheme.colorScheme.surfaceContainer,
+) {
     val visible = if (overflow.isEmpty() && actions.size <= 5) actions else actions.take(4)
     val hidden = if (visible.size < actions.size) {
         actions.drop(visible.size).map { MenuAction(it.label, it.onClick, it.icon, it.enabled, it.danger) } + overflow
     } else {
         overflow
     }
-    Surface(color = MaterialTheme.colorScheme.surfaceContainer, modifier = modifier) {
+    Surface(color = containerColor, modifier = modifier) {
         ClampFontScale(1.5f) {
             Row(
                 Modifier

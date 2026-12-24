@@ -23,6 +23,8 @@ class MediaSelection private constructor(private val map: Map<MediaRef, Entry>) 
 
     fun countInDay(dayKey: Int): Int = perDay[dayKey] ?: 0
 
+    fun refsInDay(dayKey: Int): List<MediaRef> = map.filterValues { it.dayKey == dayKey }.keys.toList()
+
     fun toggle(item: MediaItem): MediaSelection =
         if (item.ref in map) MediaSelection(map - item.ref) else plus(listOf(item))
 

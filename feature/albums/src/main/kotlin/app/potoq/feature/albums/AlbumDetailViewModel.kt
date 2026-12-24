@@ -1,0 +1,173 @@
+package app.potoq.feature.albums
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import androidx.paging.PagingData
+import androidx.paging.cachedIn
+import app.potoq.core.domain.AlbumRepository
+import app.potoq.core.domain.BasketRepository
+import app.potoq.core.domain.LibraryRepository
+import app.potoq.core.domain.MediaActions
+import app.potoq.core.domain.usecase.ShareUseCase
+import app.potoq.core.domain.usecase.TrashChoice
+import app.potoq.core.domain.usecase.TrashWithWarningsUseCase
+import app.potoq.core.model.ActionResult
+import app.potoq.core.model.AlbumId
+import app.potoq.core.model.AlbumSummary
+import app.potoq.core.model.AlbumType
+import app.potoq.core.model.FailReason
+import app.potoq.core.model.MediaFilter
+import app.potoq.core.model.MediaRef
+import app.potoq.core.model.PlatformRequest
+import app.potoq.core.model.TimelineLayout
+import app.potoq.core.model.TimelineRow
+import app.potoq.core.ui.common.message
+import app.potoq.core.ui.grid.MediaSelection
+import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.mapLatest
+import kotlinx.coroutines.flow.receiveAsFlow
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+import javax.inject.Inject
+
+sealed interface AlbumEvent {
+    data class Removed(val refs: List<MediaRef>) : AlbumEvent
+    data class Trashed(val refs: List<MediaRef>) : AlbumEvent
+    data class Message(val text: String) : AlbumEvent
+    data class Launch(val request: PlatformRequest) : AlbumEvent
+}
+
+/** SC-08 앨범 상세. 화면 키의 [AlbumId] 문자열로 [init]. */
+@HiltViewModel
+class AlbumDetailViewModel @Inject constructor(
+    private val albums: AlbumRepository,
+    private val basket: BasketRepository,
+    private val actions: MediaActions,
+    private val share: ShareUseCase,
+    private val trashUseCase: TrashWithWarningsUseCase,
+    library: LibraryRepository,
+) : ViewModel() {
+    private val id = MutableStateFlow<AlbumId?>(null)
+    private val filter = MediaFilter()
+
+    val album: StateFlow<AlbumSummary?> = id.filterNotNull().flatMapLatest { albums.album(it) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+    val layout: StateFlow<TimelineLayout?> = id.filterNotNull().flatMapLatest { albums.layout(it, filter) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+    val rows: Flow<PagingData<TimelineRow>> = id.filterNotNull().flatMapLatest { albums.items(it, filter) }.cachedIn(viewModelScope)
+
+    private val _selection = MutableStateFlow(MediaSelection.EMPTY)
+    val selection: StateFlow<MediaSelection> = _selection
+    val selectionBytes: StateFlow<Long> = _selection.mapLatest { if (it.isEmpty) 0L else library.totalBytes(it.refs) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0L)
+    private val _selectionMode = MutableStateFlow(false)
+    val selectionMode: StateFlow<Boolean> = _selectionMode
+
+    private val _pending = MutableStateFlow<ActionResult.NeedsUserConfirmation?>(null)
+    val pending: StateFlow<ActionResult.NeedsUserConfirmation?> = _pending
+    private var pendingTrash: List<MediaRef>? = null
+
+    private val events = Channel<AlbumEvent>(Channel.BUFFERED)
+    val eventFlow: Flow<AlbumEvent> = events.receiveAsFlow()
+
+    fun init(encoded: String) {
+        if (id.value == null) id.value = AlbumId.decode(encoded)
+    }
+
+    fun setSelection(s: MediaSelection) {
+        _selection.value = s
+        _selectionMode.value = !s.isEmpty
+    }
+
+    fun startSelection() { _selectionMode.value = true }
+
+    fun clearSelection() {
+        _selection.value = MediaSelection.EMPTY
+        _selectionMode.value = false
+    }
+
+    /** 그날 고른 사진이 있으면 푼다. 앨범 안 그날 전체 담기는 날짜별 refs API가 생기면(코어 요청) 붙인다. */
+    fun toggleDay(dayKey: Int) {
+        val current = _selection.value
+        if (current.countInDay(dayKey) > 0) setSelection(current.minus(current.refsInDay(dayKey)))
+    }
+
+    fun addAllToBasket() = viewModelScope.launch { basket.add(albums.refs(id.value ?: return@launch, filter)) }
+
+    fun addSelectionToBasket() = viewModelScope.launch {
+        basket.add(_selection.value.refs.toList())
+        clearSelection()
+    }
+
+    fun shareSelection() = viewModelScope.launch {
+        val refs = _selection.value.refs.toList().ifEmpty { return@launch }
+        events.send(AlbumEvent.Launch(share.invoke(refs).request))
+    }
+
+    /** 내 앨범·장소: 앨범에서 빼기. 자동 분류: 분류에서 빼기. */
+    fun removeSelection() = viewModelScope.launch {
+        val a = album.value ?: return@launch
+        val refs = _selection.value.refs.toList()
+        when {
+            a.type == AlbumType.CATEGORY && a.category != null -> albums.excludeFromCategory(a.category!!, refs)
+            a.storedId() != null -> albums.remove(a.storedId()!!, refs)
+            else -> return@launch
+        }
+        clearSelection()
+        events.send(AlbumEvent.Removed(refs))
+    }
+
+    fun undoRemove(refs: List<MediaRef>) = viewModelScope.launch {
+        val a = album.value ?: return@launch
+        when {
+            a.type == AlbumType.CATEGORY && a.category != null -> albums.includeInCategory(a.category!!, refs)
+            a.storedId() != null -> albums.add(a.storedId()!!, refs)
+        }
+    }
+
+    fun trashSelection() = viewModelScope.launch {
+        val refs = _selection.value.refs.toList()
+        pendingTrash = refs
+        handle(trashUseCase.execute(refs, TrashChoice.ALL))
+    }
+
+    fun undoTrash(refs: List<MediaRef>) = viewModelScope.launch { pendingTrash = null; handle(actions.restore(refs)) }
+
+    fun unarchiveSelection() = viewModelScope.launch {
+        pendingTrash = null
+        handle(actions.setArchived(_selection.value.refs.toList(), false))
+        clearSelection()
+    }
+
+    fun rename(name: String) = viewModelScope.launch { album.value?.storedId()?.let { albums.rename(it, name) } }
+    fun setProtected(on: Boolean) = viewModelScope.launch { id.value?.let { albums.setProtected(it, on) } }
+    fun setArchived(on: Boolean) = viewModelScope.launch { id.value?.let { albums.setArchived(it, on) } }
+    fun delete(then: () -> Unit) = viewModelScope.launch { album.value?.storedId()?.let { albums.delete(it); then() } }
+
+    fun onConfirmed(granted: Boolean) = viewModelScope.launch {
+        val p = _pending.value ?: return@launch
+        _pending.value = null
+        handle(actions.complete(p.token, granted))
+    }
+
+    private suspend fun handle(result: ActionResult) {
+        when (result) {
+            ActionResult.Done -> {
+                pendingTrash?.let { events.send(AlbumEvent.Trashed(it)); clearSelection() }
+                pendingTrash = null
+            }
+            is ActionResult.NeedsUserConfirmation -> _pending.value = result
+            is ActionResult.Failed -> {
+                pendingTrash = null
+                if (result.reason != FailReason.USER_CANCELLED) events.send(AlbumEvent.Message(result.reason.message()))
+            }
+        }
+    }
+}

@@ -52,6 +52,8 @@ import app.potoq.core.ui.permission.storageSettingsIntent
 import app.potoq.core.ui.rememberPlatformRequestLauncher
 import app.potoq.core.ui.status.StatusBanner
 import app.potoq.core.ui.status.StatusBannerActions
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.emptyFlow
 
 /** 사진 탭 밖으로 나가는 길. */
 data class PhotosNav(
@@ -63,6 +65,8 @@ data class PhotosNav(
     val openArchive: () -> Unit,
     val openSimilar: (List<MediaRef>) -> Unit,
     val openCompare: (List<MediaRef>) -> Unit,
+    /** 사진 탭을 다시 눌렀을 때(탭 신호) → 맨 위로. */
+    val scrollToTop: Flow<Unit> = emptyFlow(),
 )
 
 /**
@@ -78,6 +82,7 @@ fun PhotosScreen(nav: PhotosNav, viewModel: PhotosViewModel = hiltViewModel()) {
     val step by viewModel.step.collectAsStateWithLifecycle()
     val selection by viewModel.selection.collectAsStateWithLifecycle()
     val selectionMode by viewModel.selectionMode.collectAsStateWithLifecycle()
+    val selectionBytes by viewModel.selectionBytes.collectAsStateWithLifecycle()
     val warning by viewModel.warning.collectAsStateWithLifecycle()
     val pending by viewModel.pending.collectAsStateWithLifecycle()
     val albums by viewModel.userAlbums.collectAsStateWithLifecycle()
@@ -95,6 +100,7 @@ fun PhotosScreen(nav: PhotosNav, viewModel: PhotosViewModel = hiltViewModel()) {
 
     val trashedFmt = stringResource(R.string.trashed, "%s")
     val undoLabel = stringResource(R.string.undo)
+    LaunchedEffect(nav.scrollToTop) { nav.scrollToTop.collect { gridState.animateScrollToItem(0) } }
     LaunchedEffect(Unit) {
         viewModel.eventFlow.collect { event ->
             when (event) {
@@ -112,7 +118,7 @@ fun PhotosScreen(nav: PhotosNav, viewModel: PhotosViewModel = hiltViewModel()) {
         if (selectionMode) {
             SelectionTopBar(
                 countText = PotoqFormat.photos(selection.count),
-                sizeText = selection.totalBytes.takeIf { it > 0 }?.let(PotoqFormat::bytes),
+                sizeText = selectionBytes.takeIf { it > 0 }?.let(PotoqFormat::bytes),
                 onClose = viewModel::clearSelection,
                 onSelectAll = viewModel::selectAll,
             )

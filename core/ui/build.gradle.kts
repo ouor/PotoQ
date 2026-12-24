@@ -1,5 +1,6 @@
 plugins {
     alias(libs.plugins.potoq.android.library.compose)
+    alias(libs.plugins.potoq.hilt) // @Inject 생성자(selection/SelectionActions)
 }
 
 dependencies {

@@ -37,6 +37,9 @@ object MediaImages {
         },
         ref.id,
     )
+
+    /** 썸네일 메모리 캐시 키. `:core:media` ThumbnailKeyer 와 같은 규칙("t:id:bucket") — 뷰어 자리 그림에 쓴다. */
+    fun thumbnailKey(ref: MediaRef, bucket: Int = LARGE): String = "t:${ref.id}:$bucket"
 }
 
 /**
@@ -55,7 +58,6 @@ fun MediaThumbnail(
         ImageRequest.Builder(context)
             .data(ref)
             .size(sizePx)
-            .memoryCacheKey("thumb:${ref.kind}:${ref.id}:$sizePx")
             .crossfade(false)
             .build()
     }

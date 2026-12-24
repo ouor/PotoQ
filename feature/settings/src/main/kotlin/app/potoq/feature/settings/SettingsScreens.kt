@@ -1,0 +1,345 @@
+package app.potoq.feature.settings
+
+import android.content.Intent
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.potoq.core.designsystem.PotoqTheme
+import app.potoq.core.designsystem.component.ConfirmDialog
+import app.potoq.core.designsystem.component.ConfirmSheet
+import app.potoq.core.designsystem.component.DateHeader
+import app.potoq.core.designsystem.component.FactChip
+import app.potoq.core.designsystem.component.OptionCard
+import app.potoq.core.designsystem.component.PotoqTopBar
+import app.potoq.core.designsystem.component.SettingsGroupTitle
+import app.potoq.core.designsystem.component.SettingsItem
+import app.potoq.core.designsystem.component.SettingsTrailing
+import app.potoq.core.designsystem.component.StorageSummaryCard
+import app.potoq.core.designsystem.icon.PotoqIcons
+import app.potoq.core.model.AccessLevel
+import app.potoq.core.model.AnalysisPolicy
+import app.potoq.core.model.AnalysisState
+import app.potoq.core.model.ModelState
+import app.potoq.core.model.NetworkLogEntry
+import app.potoq.core.model.NetworkResult
+import app.potoq.core.ui.format.PotoqFormat
+import app.potoq.core.ui.permission.appSettingsIntent
+import java.time.Instant
+import java.time.ZoneId
+
+data class SettingsNav(
+    val back: () -> Unit,
+    val openPrivacy: () -> Unit,
+    val openNetworkLog: () -> Unit,
+    val openStorage: () -> Unit,
+)
+
+/** SC-14 설정 홈. 부제목은 값만. */
+@Composable
+fun SettingsScreen(nav: SettingsNav, viewModel: SettingsViewModel = hiltViewModel()) {
+    val s by viewModel.settings.collectAsStateWithLifecycle()
+    val status by viewModel.status.collectAsStateWithLifecycle()
+    val model by viewModel.model.collectAsStateWithLifecycle()
+    val log by viewModel.log.collectAsStateWithLifecycle()
+    val sent by viewModel.sentBytes.collectAsStateWithLifecycle()
+    val usage by viewModel.usage.collectAsStateWithLifecycle()
+    val access by viewModel.access.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    var policySheet by rememberSaveable { mutableStateOf(false) }
+
+    Column(Modifier.fillMaxSize()) {
+        PotoqTopBar(title = stringResource(R.string.st_title), onBack = nav.back)
+        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(bottom = 24.dp)) {
+            SettingsGroupTitle(stringResource(R.string.st_analysis))
+            status?.let { a ->
+                val done = a.state == AnalysisState.IDLE && a.analyzed >= a.total
+                SettingsItem(
+                    title = if (done) stringResource(R.string.st_analysis_done) else stringResource(R.string.st_analysis_progress, PotoqFormat.percent(a.fraction)),
+                    value = buildString {
+                        append(stringResource(R.string.st_analysis_count, PotoqFormat.number(a.analyzed), PotoqFormat.number(a.total)))
+                        a.etaMs?.takeIf { !done }?.let { append(" · ").append(stringResource(R.string.st_eta, PotoqFormat.eta(it))) }
+                    },
+                    icon = if (a.charging) PotoqIcons.Charging else PotoqIcons.Image,
+                    below = if (done) null else {
+                        { LinearProgressIndicator(progress = { a.fraction }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) }
+                    },
+                )
+                SettingsItem(
+                    title = stringResource(R.string.st_policy),
+                    value = stringResource(if (a.policy == AnalysisPolicy.ALL_NOW) R.string.st_policy_now else R.string.st_policy_charging),
+                    trailing = SettingsTrailing.Chevron,
+                    onClick = { policySheet = true },
+                )
+                if (!done) SettingsItem(title = stringResource(R.string.st_analyze_now), onClick = viewModel::analyzeNow)
+                SettingsItem(
+                    title = stringResource(R.string.st_pause),
+                    trailing = SettingsTrailing.Toggle(a.policy == AnalysisPolicy.PAUSED || a.state == AnalysisState.PAUSED && a.pauseReason?.name == "USER") { viewModel.setPaused(it) },
+                )
+            }
+
+            SettingsGroupTitle(stringResource(R.string.st_view))
+            SettingsItem(
+                title = stringResource(R.string.st_large),
+                trailing = SettingsTrailing.Toggle(s.largeScreen) { on -> viewModel.update { it.copy(largeScreen = on) } },
+            )
+            SettingsItem(
+                title = stringResource(R.string.st_start_view),
+                value = stringResource(if (s.photosOnly) R.string.st_photos_only else R.string.st_all),
+                onClick = { viewModel.update { it.copy(photosOnly = !it.photosOnly) } },
+            )
+            SettingsItem(
+                title = stringResource(R.string.st_dynamic),
+                trailing = SettingsTrailing.Toggle(s.dynamicColor) { on -> viewModel.update { it.copy(dynamicColor = on) } },
+            )
+
+            SettingsGroupTitle(stringResource(R.string.st_send))
+            SettingsItem(
+                title = stringResource(R.string.st_strip_location),
+                trailing = SettingsTrailing.Toggle(s.stripLocationByDefault) { on -> viewModel.update { it.copy(stripLocationByDefault = on) } },
+            )
+
+            SettingsGroupTitle(stringResource(R.string.st_privacy))
+            SettingsItem(
+                title = stringResource(R.string.st_privacy),
+                value = stringResource(R.string.st_privacy_value, log.size, PotoqFormat.bytesExact(sent)),
+                icon = PotoqIcons.Privacy,
+                trailing = SettingsTrailing.Chevron,
+                onClick = nav.openPrivacy,
+            )
+            val m = model
+            SettingsItem(
+                title = stringResource(R.string.st_model),
+                value = when (m) {
+                    is ModelState.Ready -> stringResource(R.string.st_model_ready, PotoqFormat.bytes(usage?.modelBytes ?: 0), PotoqFormat.date(m.installedAt))
+                    ModelState.NotInstalled, null -> stringResource(R.string.st_model_missing)
+                    else -> null
+                },
+                icon = PotoqIcons.ModelDownload,
+                trailing = SettingsTrailing.None,
+                onClick = when (m) {
+                    ModelState.NotInstalled, is ModelState.Failed, is ModelState.Paused -> { { viewModel.downloadModel() } }
+                    else -> null
+                },
+            )
+            SettingsItem(
+                title = stringResource(R.string.st_storage),
+                value = usage?.let { PotoqFormat.bytes(it.analysisDataBytes + it.modelBytes + it.preparedCacheBytes) },
+                icon = PotoqIcons.Storage,
+                trailing = SettingsTrailing.Chevron,
+                onClick = nav.openStorage,
+            )
+            SettingsItem(
+                title = stringResource(R.string.st_access),
+                value = when (access) {
+                    AccessLevel.FULL -> stringResource(R.string.st_access_full)
+                    AccessLevel.PARTIAL -> stringResource(R.string.st_access_partial)
+                    else -> stringResource(R.string.st_access_none)
+                },
+                icon = PotoqIcons.Image,
+                trailing = SettingsTrailing.Chevron,
+                onClick = { context.startActivity(appSettingsIntent(context).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) },
+            )
+
+            SettingsGroupTitle(stringResource(R.string.st_about))
+            SettingsItem(title = stringResource(R.string.st_version), value = context.versionName())
+        }
+    }
+
+    if (policySheet) {
+        val current = status?.policy
+        ConfirmSheet(title = stringResource(R.string.st_policy), onDismissRequest = { policySheet = false }) {
+            OptionCard(stringResource(R.string.st_policy_charging), current != AnalysisPolicy.ALL_NOW, {
+                viewModel.setPolicy(AnalysisPolicy.WHEN_CHARGING); policySheet = false
+            })
+            Spacer(Modifier.height(8.dp))
+            OptionCard(stringResource(R.string.st_policy_now), current == AnalysisPolicy.ALL_NOW, {
+                viewModel.setPolicy(AnalysisPolicy.ALL_NOW); policySheet = false
+            })
+        }
+    }
+}
+
+private fun android.content.Context.versionName(): String =
+    runCatching { packageManager.getPackageInfo(packageName, 0).versionName }.getOrNull().orEmpty()
+
+/** 개인정보: 설명 대신 증거(보낸 데이터 합계 + 첫 실행과 같은 사실 칩). */
+@Composable
+fun PrivacyScreen(nav: SettingsNav, viewModel: SettingsViewModel = hiltViewModel()) {
+    val log by viewModel.log.collectAsStateWithLifecycle()
+    val sent by viewModel.sentBytes.collectAsStateWithLifecycle()
+    var clearing by rememberSaveable { mutableStateOf(false) }
+    Column(Modifier.fillMaxSize()) {
+        PotoqTopBar(title = stringResource(R.string.st_privacy), onBack = nav.back)
+        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(bottom = 24.dp)) {
+            BigNumberCard(stringResource(R.string.pv_sent_total), PotoqFormat.bytesExact(sent)) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FactChip(stringResource(R.string.pv_upload), PotoqIcons.NoUpload)
+                    FactChip(stringResource(R.string.pv_login), PotoqIcons.NoLogin)
+                    FactChip(stringResource(R.string.pv_ads), PotoqIcons.NoAds)
+                }
+            }
+            SettingsItem(
+                title = stringResource(R.string.pv_network_log),
+                value = if (log.isEmpty()) stringResource(R.string.pv_network_none) else stringResource(R.string.pv_network_value, log.size),
+                icon = PotoqIcons.History,
+                trailing = SettingsTrailing.Chevron,
+                onClick = nav.openNetworkLog,
+            )
+            SettingsItem(title = stringResource(R.string.pv_stats), value = stringResource(R.string.pv_not_collected), icon = PotoqIcons.NoUpload)
+            SettingsGroupTitle(stringResource(R.string.pv_results))
+            SettingsItem(title = stringResource(R.string.pv_location), value = stringResource(R.string.pv_this_phone))
+            SettingsItem(title = stringResource(R.string.pv_backup), value = stringResource(R.string.pv_excluded))
+            SettingsItem(
+                title = stringResource(R.string.pv_clear),
+                titleColor = MaterialTheme.colorScheme.error,
+                onClick = { clearing = true },
+            )
+        }
+    }
+    if (clearing) {
+        ConfirmDialog(
+            title = stringResource(R.string.pv_clear_q),
+            text = stringResource(R.string.pv_clear_note),
+            confirmLabel = stringResource(R.string.pv_clear_confirm),
+            destructive = true,
+            onConfirm = { clearing = false; viewModel.clearAnalysis() },
+            onDismiss = { clearing = false },
+        )
+    }
+}
+
+@Composable
+private fun BigNumberCard(label: String, amount: String, extra: @Composable () -> Unit = {}) {
+    Surface(
+        shape = MaterialTheme.shapes.large,
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        modifier = Modifier.fillMaxWidth().padding(16.dp),
+    ) {
+        Column(Modifier.padding(16.dp)) {
+            Text(label, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(amount, style = MaterialTheme.typography.displaySmall, modifier = Modifier.padding(top = 4.dp, bottom = 12.dp))
+            extra()
+        }
+    }
+}
+
+/** 네트워크 사용 기록: 합계 + 날짜 묶음 목록. 안내 문구 없음. */
+@Composable
+fun NetworkLogScreen(nav: SettingsNav, viewModel: SettingsViewModel = hiltViewModel()) {
+    val log by viewModel.log.collectAsStateWithLifecycle()
+    val received = log.sumOf { it.bytesReceived }
+    val sent = log.sumOf { it.bytesSent }
+    val zone = ZoneId.systemDefault()
+    val byDay = log.sortedByDescending { it.timestamp }.groupBy { Instant.ofEpochMilli(it.timestamp).atZone(zone).toLocalDate() }
+    Column(Modifier.fillMaxSize()) {
+        PotoqTopBar(title = stringResource(R.string.pv_network_log), onBack = nav.back)
+        LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(bottom = 24.dp)) {
+            item(key = "sum") {
+                BigNumberCard(
+                    stringResource(R.string.pv_network_log),
+                    stringResource(R.string.nl_connections, log.size),
+                ) {
+                    Text(
+                        stringResource(R.string.nl_legend, PotoqFormat.bytes(received), PotoqFormat.bytesExact(sent)),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+            byDay.forEach { (day, entries) ->
+                item(key = "d_$day") {
+                    DateHeader(lead = PotoqFormat.date(entries.first().timestamp))
+                }
+                items(entries, key = { it.id }) { LogRow(it) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun LogRow(e: NetworkLogEntry) {
+    val (icon, tint, label) = when (e.result) {
+        NetworkResult.COMPLETED -> Triple(PotoqIcons.Done, MaterialTheme.colorScheme.tertiary, stringResource(R.string.nl_completed))
+        NetworkResult.RESUMED -> Triple(PotoqIcons.Done, MaterialTheme.colorScheme.tertiary, stringResource(R.string.nl_resumed))
+        NetworkResult.CANCELLED -> Triple(PotoqIcons.Paused, MaterialTheme.colorScheme.onSurfaceVariant, stringResource(R.string.nl_cancelled))
+        NetworkResult.FAILED -> Triple(PotoqIcons.Error, MaterialTheme.colorScheme.error, stringResource(R.string.nl_failed))
+    }
+    LogItem(
+        icon = icon,
+        tint = tint,
+        title = "${stringResource(R.string.nl_download)} · $label",
+        line1 = "${PotoqFormat.time(e.timestamp)} · ${e.host}",
+        line2 = stringResource(R.string.nl_legend, PotoqFormat.bytes(e.bytesReceived), PotoqFormat.bytesExact(e.bytesSent)),
+    )
+}
+
+@Composable
+private fun LogItem(icon: ImageVector, tint: androidx.compose.ui.graphics.Color, title: String, line1: String, line2: String) {
+    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.Top) {
+        Icon(icon, null, tint = tint, modifier = Modifier.size(24.dp))
+        Spacer(Modifier.size(16.dp))
+        Column {
+            Text(title, style = MaterialTheme.typography.bodyLarge)
+            Text(line1, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(line2, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}
+
+/** 저장 공간: Potoq 사용량 카드 + 항목별 용량(0인 줄은 그리지 않음, DOMAIN_API 7.5). */
+@Composable
+fun StorageScreen(nav: SettingsNav, viewModel: SettingsViewModel = hiltViewModel()) {
+    val usage by viewModel.usage.collectAsStateWithLifecycle()
+    Column(Modifier.fillMaxSize()) {
+        PotoqTopBar(title = stringResource(R.string.st_storage), onBack = nav.back)
+        val u = usage ?: return@Column
+        val mine = u.analysisDataBytes + u.modelBytes + u.preparedCacheBytes + u.thumbnailCacheBytes
+        Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
+            StorageSummaryCard(
+                label = stringResource(R.string.sg_used_by_potoq),
+                amount = PotoqFormat.bytes(mine),
+                usedFraction = if (u.deviceTotalBytes > 0) mine.toFloat() / u.deviceTotalBytes else 0f,
+                freeUpFraction = 0f,
+                legend = listOf(stringResource(R.string.sg_free) + " " + PotoqFormat.bytes(u.deviceFreeBytes) to PotoqTheme.colors.storageUsed),
+                modifier = Modifier.padding(16.dp),
+            )
+            listOf(
+                R.string.sg_analysis to u.analysisDataBytes,
+                R.string.sg_model to u.modelBytes,
+                R.string.sg_prepared to u.preparedCacheBytes,
+            ).filter { it.second > 0 }.forEach { (label, bytes) ->
+                SettingsItem(title = stringResource(label), value = PotoqFormat.bytes(bytes))
+            }
+        }
+    }
+}
