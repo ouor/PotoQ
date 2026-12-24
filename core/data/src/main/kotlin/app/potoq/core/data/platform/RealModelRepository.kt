@@ -10,21 +10,53 @@ import app.potoq.core.model.FailReason
 import app.potoq.core.model.ModelFailReason
 import app.potoq.core.model.ModelRequirements
 import app.potoq.core.model.ModelState
+import app.potoq.core.common.di.ApplicationScope
+import app.potoq.core.common.log.PotoqLog
+import app.potoq.core.ml.runtime.ModelRuntime
+import app.potoq.core.model.ComputeBackend
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onEach
+import kotlinx.coroutines.launch
+import java.util.concurrent.atomic.AtomicReference
 import javax.inject.Inject
+import javax.inject.Singleton
 
 /**
  * 도메인 [ModelRepository] ← `:core:download` [ModelInstaller].
  *
- * - 설치가 끝나도 [ModelState.Ready] 는 실행 경로(`backends`)가 채워진 뒤에만 낸다(r4 11.3). 코어 A 의
- *   ModelRuntime 상태 Flow 가 나오기 전까지는 [ModelState.Preparing] 에 머문다.
+ * - 설치가 끝나도 [ModelState.Ready] 는 실행 경로(`ModelRuntime.backends`: image·text·ocr)가 모두 채워진 뒤에만 낸다
+ *   (r4 11.3). 그 전에는 [ModelState.Preparing](열린 수 / 3). 설치를 처음 보면 세 모델을 한 번씩 열어(컨텍스트 컴파일,
+ *   약 15초) 준비를 끝낸다 — 묶음마다 한 번.
  * - 받은 부분이 남은 채 멈춤(사용자 취소, 앱 재시작 후 이어받기 전) = [ModelState.Paused](r4). 재시도 소진은 Failed.
  */
-internal class RealModelRepository @Inject constructor(private val installer: ModelInstaller) : ModelRepository {
+@Singleton
+internal class RealModelRepository @Inject constructor(
+    private val installer: ModelInstaller,
+    private val runtime: ModelRuntime,
+    @ApplicationScope private val scope: CoroutineScope,
+) : ModelRepository {
+    private val preparedFor = AtomicReference<String?>(null)
 
-    override fun state(): Flow<ModelState> = installer.state.map { it.toDomain() }.distinctUntilChanged()
+    override fun state(): Flow<ModelState> = combine(installer.state, runtime.backends) { install, backends ->
+        install.toDomain(backends)
+    }.onEach { s ->
+        if (s is ModelState.Preparing) prepareOnce()
+    }.distinctUntilChanged()
+
+    private fun prepareOnce() {
+        val id = (installer.state.value as? InstallState.Installed)?.bundleId ?: return
+        if (preparedFor.getAndSet(id) == id) return
+        scope.launch {
+            runCatching {
+                runtime.image()
+                runtime.text()
+                runtime.ocr()
+            }.onFailure { e -> PotoqLog.w("Model", e) { "prepare failed" } }
+        }
+    }
 
     override suspend fun requirements(): ModelRequirements =
         installer.requirements().let { ModelRequirements(it.downloadBytes, it.installedBytes, it.freeBytes) }
@@ -36,14 +68,18 @@ internal class RealModelRepository @Inject constructor(private val installer: Mo
     override suspend fun redownload(allowMetered: Boolean): ActionResult = installer.redownload(allowMetered).toAction()
 }
 
-internal fun InstallState.toDomain(): ModelState = when (this) {
+internal fun InstallState.toDomain(backends: Map<String, ComputeBackend> = emptyMap()): ModelState = when (this) {
     is InstallState.NotInstalled -> if (bytesDone > 0) ModelState.Paused(bytesDone, totalBytes) else ModelState.NotInstalled
     is InstallState.Queued ->
         if (waitingForUnmetered) ModelState.WaitingForWifi(bytesDone, totalBytes) else ModelState.Downloading(bytesDone, totalBytes, null, onMetered = true)
     is InstallState.Downloading -> ModelState.Downloading(bytesDone, totalBytes, etaMs, onMetered)
     is InstallState.Verifying -> ModelState.Verifying(filesDone, filesTotal)
-    // TODO(코어 C ↔ A): ModelRuntime 상태(모델별 NPU/CPU)와 합쳐 Ready(installedAt, bundleId, backends) 로.
-    is InstallState.Installed -> ModelState.Preparing(stepsDone = 0, stepsTotal = PREPARE_STEPS)
+    is InstallState.Installed ->
+        if (backends.keys.containsAll(FAMILIES)) {
+            ModelState.Ready(installedAt, bundleId, backends)
+        } else {
+            ModelState.Preparing(stepsDone = backends.keys.count { it in FAMILIES }, stepsTotal = FAMILIES.size)
+        }
     is InstallState.Failed -> ModelState.Failed(reason.toDomain(), bytesDone, totalBytes)
 }
 
@@ -65,5 +101,5 @@ private fun StartResult.toAction(): ActionResult = when (this) {
     StartResult.SYSTEM_REJECTED -> ActionResult.Failed(FailReason.UNKNOWN)
 }
 
-/** 2.1: 모델 4개 컨텍스트 컴파일. */
-private const val PREPARE_STEPS = 4
+/** ModelRuntime.backends 키. */
+private val FAMILIES = setOf("image", "text", "ocr")
