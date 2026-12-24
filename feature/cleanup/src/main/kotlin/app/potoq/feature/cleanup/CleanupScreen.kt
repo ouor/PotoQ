@@ -141,4 +141,5 @@ internal val CleanupKind.title: Int
         CleanupKind.BLURRY -> R.string.kind_blurry
         CleanupKind.OLD_CAPTURE -> R.string.kind_old_capture
         CleanupKind.LARGE_VIDEO -> R.string.kind_large_video
+        else -> R.string.kind_burst // DAY_PICK(그 날 고르기) 등 카드에 나오지 않는 종류
     }
