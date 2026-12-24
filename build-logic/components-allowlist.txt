@@ -1,0 +1,27 @@
+# 병합 매니페스트 구성요소 허용 목록(ARCHITECTURE 6장 r4, 11.1). 형식: "<태그> <클래스 이름>  # 이유".
+# "debug:" 접두어 = 디버그 변형에서만 허용(릴리스에 나오면 실패). 추가·변경은 아키텍트 리뷰.
+# 첫 목록: 2026-12-25 릴리스·디버그 병합 매니페스트에서 뽑음(코어 C). 라이브러리 판이 바뀌면 다시 리뷰.
+
+# 앱
+activity app.potoq.MainActivity                                              # 실행 진입점
+service app.potoq.core.download.run.DownloadJobService                       # 모델 받기 UIDT(2.8), BIND_JOB_SERVICE
+provider androidx.core.content.FileProvider                                  # 공유(코어 B), authority ${applicationId}.potoq.share, exported=false, grantUriPermissions
+receiver app.potoq.core.media.share.ShareChosenReceiver                      # 공유 선택기 콜백(r4 7.1, 코어 B), exported=false
+
+# WorkManager(받기 예비 경로·분석 작업, androidx.startup 기본 초기화)
+provider androidx.startup.InitializationProvider                             # WorkManager·ProfileInstaller 초기화, 내보내지 않음
+service androidx.work.impl.foreground.SystemForegroundService                # 전경 작업(dataSync|mediaProcessing)
+service androidx.work.impl.background.systemjob.SystemJobService             # JobScheduler 연결, BIND_JOB_SERVICE
+receiver androidx.work.impl.utils.ForceStopRunnable$BroadcastReceiver        # 강제 종료 후 재예약, 내보내지 않음
+receiver androidx.work.impl.background.systemalarm.RescheduleReceiver        # 부팅·시간 변경 후 재예약, 내보내지 않음
+receiver androidx.work.impl.diagnostics.DiagnosticsReceiver                  # adb 진단, DUMP 권한
+
+# 기타 라이브러리
+service androidx.room.MultiInstanceInvalidationService                       # Room 다중 인스턴스 무효화, 내보내지 않음
+receiver androidx.profileinstaller.ProfileInstallReceiver                    # 기준 프로필 설치, DUMP 권한
+
+# 디버그 전용
+debug: activity app.potoq.debug.DebugMenuActivity                            # 디버그 메뉴(가짜 데이터 시나리오)
+debug: activity androidx.compose.ui.tooling.PreviewActivity                  # Compose 미리보기
+debug: receiver app.potoq.core.download.debug.DebugSideloadReceiver          # adb 모델 주입, DUMP 권한
+debug: receiver app.potoq.core.download.debug.DebugDownloadReceiver          # 받기 시험, DUMP 권한

@@ -1,6 +1,9 @@
 package app.potoq.core.data.platform
 
 import app.potoq.core.common.di.RealImpl
+import app.potoq.core.analysis.api.AnalysisPolicyStore
+import app.potoq.core.domain.AnalysisRepository
+import app.potoq.core.domain.FeatureAvailability
 import app.potoq.core.domain.ModelRepository
 import app.potoq.core.domain.NetworkLogRepository
 import app.potoq.core.domain.SettingsRepository
@@ -24,4 +27,15 @@ internal abstract class PlatformBindings {
     @Binds
     @RealImpl
     abstract fun settings(impl: RealSettingsRepository): SettingsRepository
+
+    @Binds
+    @RealImpl
+    abstract fun analysis(impl: RealAnalysisRepository): AnalysisRepository
+
+    @Binds
+    @RealImpl
+    abstract fun features(impl: RealFeatureAvailability): FeatureAvailability
+
+    @Binds
+    abstract fun analysisPolicy(impl: SettingsAnalysisPolicyStore): AnalysisPolicyStore
 }

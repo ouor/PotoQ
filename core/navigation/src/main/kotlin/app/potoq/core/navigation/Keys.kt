@@ -73,7 +73,12 @@ data class CleanupListKey(val kind: String) : NavKey
 
 /** SC-12 고르기. */
 @Serializable
-data class PickKey(val kind: String, val groupId: Long) : NavKey
+data class PickKey(val kind: String, val groupId: Long) : NavKey {
+    companion object {
+        /** "그 날 사진 고르기"(DOMAIN_API 7.2): groupId = `CleanupRepository.dayPickGroup(dayKey)` 결과. */
+        const val DAY = "DAY"
+    }
+}
 
 /** SC-13 휴지통. */
 @Serializable

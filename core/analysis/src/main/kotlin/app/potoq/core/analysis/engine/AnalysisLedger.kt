@@ -45,6 +45,9 @@ sealed interface RecordResult {
 
     data object NotApplicable : RecordResult
 
-    /** 다시 해도 안 되는 실패. 실패 수 +1(3회면 큐에서 빠진다). 일시 실패는 기록하지 않는다. */
-    data class Failed(val detail: String) : RecordResult
+    /**
+     * 다시 해도 안 되는 실패. 실패 수 +1(3회면 큐에서 빠진다). 일시 실패는 기록하지 않는다.
+     * [code] 는 `last_error` 에 남는 오류 코드만(예: "DECODE_UNSUPPORTED", "STAGE_OCR") — 경로·파일명 금지(r4).
+     */
+    data class Failed(val code: String) : RecordResult
 }

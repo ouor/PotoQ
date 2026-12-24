@@ -38,6 +38,12 @@ data class Settings(
     val monthlyGrid: Boolean = false,
     val defaultGalleryPromptShown: Boolean = false,
     val manageMediaPromptShown: Boolean = false,
+    /** 정리 "오래된 캡처" 기준일: 30 / 90 / 180. UI 는 CandidateParams(oldCaptureDays) 를 summary·candidates 둘 다에 넘긴다. */
+    val oldCaptureDays: Int = 90,
+    /** 기본은 Potoq 색. 켜면 Material You. */
+    val dynamicColor: Boolean = false,
+    /** 첫 실행 마지막 단계를 지나면(받기를 미뤄도) true. 권한 상태로 첫 실행을 판단하지 않는다. */
+    val onboardingDone: Boolean = false,
 )
 
 /** 저장 공간(X-07). */

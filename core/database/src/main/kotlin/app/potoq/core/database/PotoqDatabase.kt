@@ -2,6 +2,7 @@ package app.potoq.core.database
 
 import androidx.room.Database
 import androidx.room.RoomDatabase
+import app.potoq.core.database.analysis.AnalysisDao
 import app.potoq.core.database.analysis.AnalysisEntity
 import app.potoq.core.database.index.IndexDao
 import app.potoq.core.database.index.MediaFeaturesEntity
@@ -70,6 +71,7 @@ abstract class PotoqDatabase : RoomDatabase() {
     abstract fun sentRecordDao(): SentRecordDao
     abstract fun relinkDao(): RelinkDao
     abstract fun indexDao(): IndexDao
+    abstract fun analysisDao(): AnalysisDao
 
     companion object {
         const val NAME = "potoq.db"

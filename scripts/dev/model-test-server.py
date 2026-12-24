@@ -7,7 +7,7 @@
   1. 임의 내용의 시험 묶음(파일 N개, 파일별 gzip)을 임시 폴더에 만든다.
   2. Range/If-Range/ETag 를 지원하는 HTTP 서버를 127.0.0.1:<port> 에 띄운다.
   3. adb reverse tcp:<port> tcp:<port> 로 기기의 127.0.0.1 을 이 서버에 잇는다.
-  4. 기기에 files/download-test/bundle.json 을 놓는다(디버그 앱이 이 묶음을 받는다).
+  4. 앱 내부 files/download-test/bundle.json 을 run-as 로 놓는다(디버그 앱이 이 묶음을 받는다).
 
 실패 흉내(--mode):
   normal   정상
@@ -159,10 +159,10 @@ def main():
     with open(manifest, "w") as f:
         json.dump(bundle, f)
 
-    device_dir = f"/sdcard/Android/data/{PACKAGE}/files/download-test"
+    tmp = "/data/local/tmp/potoq-bundle.json"
     adb(args.serial, "reverse", f"tcp:{args.port}", f"tcp:{args.port}")
-    adb(args.serial, "shell", "mkdir", "-p", device_dir)
-    adb(args.serial, "push", manifest, f"{device_dir}/bundle.json")
+    adb(args.serial, "push", manifest, tmp)
+    adb(args.serial, "shell", f"run-as {PACKAGE} sh -c 'mkdir -p files/download-test && cp {tmp} files/download-test/bundle.json' && rm {tmp}")
     total = sum(f["compressedSize"] for f in bundle["files"])
     print(f"bundle {BUNDLE_ID}: {len(bundle['files'])} files, {total / 1e6:.1f} MB compressed, mode={args.mode}")
     print(f"serving {root} on 127.0.0.1:{args.port} (adb reverse set for {args.serial})")
@@ -174,7 +174,7 @@ def main():
         pass
     finally:
         server.server_close()
-        adb(args.serial, "shell", "rm", "-f", f"{device_dir}/bundle.json", check=False)
+        adb(args.serial, "shell", f"run-as {PACKAGE} rm -rf files/download-test", check=False)
         adb(args.serial, "reverse", "--remove", f"tcp:{args.port}", check=False)
         print("cleaned up bundle.json and adb reverse")
 

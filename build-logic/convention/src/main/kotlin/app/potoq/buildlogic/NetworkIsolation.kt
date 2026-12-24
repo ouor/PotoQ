@@ -47,11 +47,20 @@ internal object NetworkApis {
 
     fun isNetworkType(internalName: String) =
         internalName in types || typePrefixes.any { internalName.startsWith(it) }
+
+    /**
+     * 존재 자체가 금지인 패키지(r4 11.1). ORT Java 바인딩(`ai.onnxruntime`)은 텔레메트리·초기화 provider 를 들고 온다:
+     * 우리는 so·헤더만 쓰고 자체 JNI 로 부른다. 이 패키지의 클래스가 있거나 참조되면 디버그·릴리스 모두 실패.
+     */
+    val forbiddenPackages = listOf("ai/onnxruntime/")
+
+    fun isForbidden(internalName: String) = forbiddenPackages.any { internalName.startsWith(it) }
 }
 
 /**
- * 릴리스 변형의 **모든 클래스**(우리 모듈 + 외부 라이브러리, dex 직전)를 ASM으로 읽어 네트워크 API를 참조하는
- * 클래스를 찾는다. 허용 목록(`build-logic/network-allowlist.txt`, 패키지/클래스 접두어) 밖이면 실패.
+ * 변형의 **모든 클래스**(우리 모듈 + 외부 라이브러리, dex 직전)를 ASM으로 읽는다.
+ * - [checkNetwork](릴리스): 네트워크 API를 참조하는 클래스가 허용 목록(`build-logic/network-allowlist.txt`) 밖이면 실패.
+ * - 항상(디버그·릴리스): 금지 패키지([NetworkApis.forbiddenPackages]) 클래스가 있거나 참조되면 실패(r4).
  * 보고서에는 허용된 참조도 모두 남겨 리뷰에서 보이게 한다.
  */
 @CacheableTask
@@ -70,15 +79,22 @@ abstract class VerifyNetworkIsolationTask : DefaultTask() {
     @get:OutputFile
     abstract val report: RegularFileProperty
 
+    /** true = 네트워크 API 검사까지(릴리스). false = 금지 패키지만(디버그). */
+    @get:Input
+    abstract val checkNetwork: Property<Boolean>
+
     @TaskAction
     fun verify() {
         val allowed = readList(allowlist.get().asFile).map { it.replace('.', '/') }
         val hits = sortedMapOf<String, MutableSet<String>>() // class -> referenced APIs
+        val forbidden = sortedMapOf<String, MutableSet<String>>() // class -> forbidden refs (or itself)
 
         fun scan(bytes: ByteArray) {
             val collector = ReferenceCollector()
             ClassReader(bytes).accept(collector, ClassReader.SKIP_DEBUG or ClassReader.SKIP_FRAMES)
             if (collector.found.isNotEmpty()) hits.getOrPut(collector.className) { sortedSetOf() } += collector.found
+            if (NetworkApis.isForbidden(collector.className)) forbidden.getOrPut(collector.className) { sortedSetOf() } += "(class itself)"
+            if (collector.forbiddenRefs.isNotEmpty()) forbidden.getOrPut(collector.className) { sortedSetOf() } += collector.forbiddenRefs
         }
         allJars.get().forEach { jar ->
             JarFile(jar.asFile).use { zip ->
@@ -91,14 +107,25 @@ abstract class VerifyNetworkIsolationTask : DefaultTask() {
             dir.asFile.walkTopDown().filter { it.isFile && it.name.endsWith(".class") }.forEach { scan(it.readBytes()) }
         }
 
-        val violations = hits.filterKeys { cls -> allowed.none { cls.startsWith(it) } }
+        val violations = if (checkNetwork.get()) hits.filterKeys { cls -> allowed.none { cls.startsWith(it) } } else emptyMap()
         report.get().asFile.apply { parentFile.mkdirs() }.writeText(buildString {
-            appendLine("# 네트워크 API를 참조하는 클래스 (허용 목록: build-logic/network-allowlist.txt)")
-            hits.forEach { (cls, apis) ->
-                val mark = if (cls in violations) "VIOLATION" else "allowed"
-                appendLine("$mark ${cls.replace('/', '.')} -> ${apis.joinToString()}")
+            appendLine("# 금지 패키지(${NetworkApis.forbiddenPackages.joinToString()}) 클래스·참조")
+            forbidden.forEach { (cls, refs) -> appendLine("VIOLATION ${cls.replace('/', '.')} -> ${refs.joinToString()}") }
+            if (checkNetwork.get()) {
+                appendLine("# 네트워크 API를 참조하는 클래스 (허용 목록: build-logic/network-allowlist.txt)")
+                hits.forEach { (cls, apis) ->
+                    val mark = if (cls in violations) "VIOLATION" else "allowed"
+                    appendLine("$mark ${cls.replace('/', '.')} -> ${apis.joinToString()}")
+                }
             }
         })
+        if (forbidden.isNotEmpty()) {
+            throw GradleException(
+                "금지 패키지가 APK 에 들어갑니다(r4 11.1, ORT Java 바인딩 금지 — so·헤더만 자체 JNI 로).\n" +
+                    forbidden.entries.take(20).joinToString("\n") { (cls, refs) -> "  - ${cls.replace('/', '.')} -> ${refs.joinToString()}" } +
+                    "\n보고서: ${report.get().asFile}",
+            )
+        }
         if (violations.isNotEmpty()) {
             throw GradleException(
                 "네트워크 격리 위반: :core:download 밖에서 네트워크 API를 참조합니다 (ADR-0007).\n" +
@@ -113,11 +140,13 @@ abstract class VerifyNetworkIsolationTask : DefaultTask() {
     private class ReferenceCollector : ClassVisitor(Opcodes.ASM9) {
         var className = ""
         val found = sortedSetOf<String>()
+        val forbiddenRefs = sortedSetOf<String>()
 
         private fun type(internalName: String?) {
             if (internalName == null) return
             val element = if (internalName.startsWith("[")) Type.getType(internalName).elementType.internalName else internalName
             if (NetworkApis.isNetworkType(element)) found += element.replace('/', '.')
+            if (NetworkApis.isForbidden(element)) forbiddenRefs += element.replace('/', '.')
         }
 
         private fun descriptor(desc: String?) {
@@ -161,6 +190,8 @@ abstract class VerifyNetworkIsolationTask : DefaultTask() {
 /**
  * 병합 매니페스트 검사(ARCHITECTURE 6장): 권한이 허용 목록(`build-logic/permissions-allowlist.txt`)보다 늘면 실패,
  * `uses-native-library libcdsprpc.so` 존재(2.1), `allowBackup=false`(백업 비활성).
+ * r4: 구성요소(activity·activity-alias·service·receiver·provider)가 `build-logic/components-allowlist.txt` 밖이면 실패
+ * (`debug:` 접두어 항목은 디버그 변형에서만 허용), 릴리스는 cleartext(`usesCleartextTraffic=true`)·`networkSecurityConfig` 금지.
  */
 @CacheableTask
 abstract class VerifyManifestTask : DefaultTask() {
@@ -172,6 +203,13 @@ abstract class VerifyManifestTask : DefaultTask() {
     @get:InputFile
     @get:PathSensitive(PathSensitivity.NONE)
     abstract val allowlist: RegularFileProperty
+
+    @get:InputFile
+    @get:PathSensitive(PathSensitivity.NONE)
+    abstract val componentsAllowlist: RegularFileProperty
+
+    @get:Input
+    abstract val release: Property<Boolean>
 
     @get:Input
     abstract val applicationId: Property<String>
@@ -197,11 +235,33 @@ abstract class VerifyManifestTask : DefaultTask() {
             problems += "<uses-native-library android:name=\"libcdsprpc.so\" android:required=\"false\"/> 선언이 없습니다(ARCHITECTURE 2.1)."
         }
         val application = doc.getElementsByTagName("application").item(0)
-        val allowBackup = application?.attributes?.getNamedItemNS(androidNs, "allowBackup")?.nodeValue
-        if (allowBackup != "false") problems += "android:allowBackup=\"false\" 가 아닙니다(ARCHITECTURE 6장 백업)."
+        fun appAttr(name: String) = application?.attributes?.getNamedItemNS(androidNs, name)?.nodeValue
+        if (appAttr("allowBackup") != "false") problems += "android:allowBackup=\"false\" 가 아닙니다(ARCHITECTURE 6장 백업)."
+
+        // r4: 구성요소 허용 목록.
+        val componentTags = listOf("activity", "activity-alias", "service", "receiver", "provider")
+        val components = componentTags.flatMap { tag -> names(tag).map { "$tag $it" } }.toSortedSet()
+        val entries = readList(componentsAllowlist.get().asFile).map { it.replace("\${applicationId}", applicationId.get()) }
+        val allowedComponents = entries.mapNotNull { e ->
+            when {
+                e.startsWith("debug:") -> if (release.get()) null else e.removePrefix("debug:").trim()
+                else -> e
+            }
+        }.toSet()
+        components.filterNot { it in allowedComponents }.forEach {
+            problems += "허용 목록에 없는 구성요소: $it (추가는 아키텍트 리뷰 후 build-logic/components-allowlist.txt)"
+        }
+
+        // r4: 릴리스 평문 금지.
+        if (release.get()) {
+            if (appAttr("usesCleartextTraffic") == "true") problems += "릴리스에 android:usesCleartextTraffic=\"true\" 가 있습니다(r4)."
+            appAttr("networkSecurityConfig")?.let { problems += "릴리스에 android:networkSecurityConfig=\"$it\" 가 있습니다(r4, 디버그 소스셋에만 둔다)." }
+        }
 
         report.get().asFile.apply { parentFile.mkdirs() }.writeText(
-            permissions.joinToString("\n", postfix = "\n") + problems.joinToString("\n") { "VIOLATION $it" },
+            permissions.joinToString("\n", postfix = "\n") +
+                components.joinToString("\n", postfix = "\n") +
+                problems.joinToString("\n") { "VIOLATION $it" },
         )
         if (problems.isNotEmpty()) {
             throw GradleException("매니페스트 검사 실패\n" + problems.joinToString("\n") { "  - $it" })

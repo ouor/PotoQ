@@ -100,6 +100,8 @@ internal object ModuleRules {
         "com\\.amplitude:.*",
         "com\\.mixpanel.*:.*",
         "com\\.facebook\\.android:.*",
+        // r4 11.1: ORT AAR(Java 바인딩·텔레메트리 provider)은 의존성으로 넣지 않는다. :core:ml 은 so·헤더만 추출한다.
+        "com\\.microsoft\\.onnxruntime:.*",
     ).map(::Regex)
 
     /** `:core:download` 안에서만 허용되는 금지 목록 예외. */

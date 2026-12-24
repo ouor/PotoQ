@@ -12,6 +12,7 @@ import app.potoq.core.model.Settings
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import java.io.IOException
 import javax.inject.Inject
@@ -43,12 +44,28 @@ class SettingsStore @Inject constructor(private val store: DataStore<Preferences
             p[Keys.MONTHLY_GRID] = next.monthlyGrid
             p[Keys.DEFAULT_GALLERY_PROMPT] = next.defaultGalleryPromptShown
             p[Keys.MANAGE_MEDIA_PROMPT] = next.manageMediaPromptShown
+            p[Keys.OLD_CAPTURE_DAYS] = next.oldCaptureDays
+            p[Keys.DYNAMIC_COLOR] = next.dynamicColor
+            p[Keys.ONBOARDING_DONE] = next.onboardingDone
         }
     }
 
+    /** 일시정지로 바꿀 때는 그 전 조건을 기억한다([policyBeforePause], 재개용). */
     suspend fun setAnalysisPolicy(policy: AnalysisPolicy) {
-        store.edit { it[Keys.ANALYSIS_POLICY] = policy.name }
+        store.edit { p ->
+            val current = p[Keys.ANALYSIS_POLICY]
+            if (policy == AnalysisPolicy.PAUSED && current != null && current != AnalysisPolicy.PAUSED.name) {
+                p[Keys.POLICY_BEFORE_PAUSE] = current
+            }
+            p[Keys.ANALYSIS_POLICY] = policy.name
+        }
     }
+
+    /** 일시정지 전 조건(없으면 WHEN_CHARGING). */
+    suspend fun policyBeforePause(): AnalysisPolicy = data().map { p ->
+        p[Keys.POLICY_BEFORE_PAUSE]?.let { runCatching { AnalysisPolicy.valueOf(it) }.getOrNull() }
+            ?.takeIf { it != AnalysisPolicy.PAUSED } ?: AnalysisPolicy.WHEN_CHARGING
+    }.first()
 
     private fun data(): Flow<Preferences> = store.data.catch { e ->
         if (e is IOException) emit(emptyPreferences()) else throw e
@@ -64,6 +81,9 @@ class SettingsStore @Inject constructor(private val store: DataStore<Preferences
             monthlyGrid = this[Keys.MONTHLY_GRID] ?: defaults.monthlyGrid,
             defaultGalleryPromptShown = this[Keys.DEFAULT_GALLERY_PROMPT] ?: defaults.defaultGalleryPromptShown,
             manageMediaPromptShown = this[Keys.MANAGE_MEDIA_PROMPT] ?: defaults.manageMediaPromptShown,
+            oldCaptureDays = this[Keys.OLD_CAPTURE_DAYS]?.takeIf { it in OLD_CAPTURE_CHOICES } ?: defaults.oldCaptureDays,
+            dynamicColor = this[Keys.DYNAMIC_COLOR] ?: defaults.dynamicColor,
+            onboardingDone = this[Keys.ONBOARDING_DONE] ?: defaults.onboardingDone,
         )
     }
 
@@ -75,6 +95,14 @@ class SettingsStore @Inject constructor(private val store: DataStore<Preferences
         val MONTHLY_GRID = booleanPreferencesKey("monthly_grid")
         val DEFAULT_GALLERY_PROMPT = booleanPreferencesKey("default_gallery_prompt_shown")
         val MANAGE_MEDIA_PROMPT = booleanPreferencesKey("manage_media_prompt_shown")
+        val OLD_CAPTURE_DAYS = intPreferencesKey("old_capture_days")
+        val DYNAMIC_COLOR = booleanPreferencesKey("dynamic_color")
+        val ONBOARDING_DONE = booleanPreferencesKey("onboarding_done")
         val ANALYSIS_POLICY = stringPreferencesKey("analysis_policy")
+        val POLICY_BEFORE_PAUSE = stringPreferencesKey("analysis_policy_before_pause")
+    }
+
+    private companion object {
+        val OLD_CAPTURE_CHOICES = setOf(30, 90, 180)
     }
 }

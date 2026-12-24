@@ -16,7 +16,8 @@ import java.io.File
  * 평문 http 는 127.0.0.1 만 허용된다(src/debug 네트워크 보안 설정).
  */
 object DebugTestBundle {
-    fun file(context: Context): File? = context.getExternalFilesDir(null)?.let { File(it, "download-test/bundle.json") }
+    /** 앱 내부 `files/download-test/bundle.json`(adb `run-as` 로 넣는다. 외부 폴더에 adb 로 넣은 파일은 앱이 못 읽는 경우가 있다). */
+    fun file(context: Context): File? = File(context.filesDir, "download-test/bundle.json")
 
     fun specOrManifest(context: Context): BundleSpec =
         file(context)?.takeIf { it.isFile }?.let { f ->

@@ -209,6 +209,7 @@ class FakeModelRepository @Inject constructor(private val world: FakeWorld) : Mo
         ModelScenario.READY_SLOW_CPU -> ModelState.Ready(world.nowMs() - 86_400_000, "potoq-models-v1", mapOf("image" to ComputeBackend.CPU, "text" to ComputeBackend.CPU, "ocr" to ComputeBackend.CPU))
         ModelScenario.FAILED_NETWORK -> ModelState.Failed(ModelFailReason.NETWORK, (total * 0.52).toLong(), total)
         ModelScenario.FAILED_CORRUPTED -> ModelState.Failed(ModelFailReason.CORRUPTED, total, total)
+        ModelScenario.PAUSED -> ModelState.Paused((total * 0.41).toLong(), total)
     }
 
     override fun state(): Flow<ModelState> = combine(world.scenarios.scenario, simulated) { sc, sim ->
@@ -236,7 +237,13 @@ class FakeModelRepository @Inject constructor(private val world: FakeWorld) : Mo
     }
 
     override suspend fun cancel() {
-        simulated.update { if (it is ModelState.Downloading) ModelState.Failed(ModelFailReason.NETWORK, it.bytesDone, total) else it }
+        simulated.update {
+            when {
+                it is ModelState.Downloading && it.bytesDone > 0 -> ModelState.Paused(it.bytesDone, total)
+                it is ModelState.Downloading || it is ModelState.WaitingForWifi -> ModelState.NotInstalled
+                else -> it
+            }
+        }
     }
 
     override suspend fun redownload(allowMetered: Boolean): ActionResult {

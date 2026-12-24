@@ -110,6 +110,11 @@ sealed interface ModelState {
     }
 
     data class Failed(val reason: ModelFailReason, val bytesDone: Long, val totalBytes: Long) : ModelState
+
+    /** 사용자가 받기를 멈춤. 받은 부분은 남아 있고 start() 가 이어 받는다(받은 것이 없으면 NotInstalled). */
+    data class Paused(val bytesDone: Long, val totalBytes: Long) : ModelState {
+        val fraction: Float get() = if (totalBytes == 0L) 0f else bytesDone.toFloat() / totalBytes
+    }
 }
 
 /**

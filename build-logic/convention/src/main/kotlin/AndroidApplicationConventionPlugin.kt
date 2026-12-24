@@ -1,4 +1,5 @@
 import app.potoq.buildlogic.PotoqSdk
+import app.potoq.buildlogic.QnnPackaging
 import app.potoq.buildlogic.configureAndroidCompose
 import app.potoq.buildlogic.configureKotlinAndroid
 import app.potoq.buildlogic.configureTestDependencies
@@ -8,7 +9,7 @@ import org.gradle.api.Project
 import org.gradle.kotlin.dsl.apply
 import org.gradle.kotlin.dsl.configure
 
-/** `:app` 전용. Compose, Lint, 모듈 규칙, 네트워크 격리 검사, Dependency Guard 를 한 번에 건다. */
+/** `:app` 전용. Compose, Lint, 모듈 규칙, 네트워크 격리 검사, Dependency Guard, QNN so 포장을 한 번에 건다. */
 class AndroidApplicationConventionPlugin : Plugin<Project> {
     override fun apply(target: Project) {
         with(target) {
@@ -26,6 +27,7 @@ class AndroidApplicationConventionPlugin : Plugin<Project> {
                 defaultConfig.ndk.abiFilters += PotoqSdk.ABI
                 defaultConfig.testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
                 lint.checkDependencies = true
+                QnnPackaging.configure(this)
             }
             configureTestDependencies()
         }

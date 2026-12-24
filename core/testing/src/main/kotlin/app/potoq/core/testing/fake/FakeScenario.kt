@@ -33,7 +33,7 @@ enum class LibrarySize(val count: Int) {
 
 enum class AccessScenario { NONE, PARTIAL, FULL }
 
-enum class ModelScenario { NOT_INSTALLED, WAITING_FOR_WIFI, DOWNLOADING, VERIFYING, PREPARING, READY, READY_SLOW_CPU, FAILED_NETWORK, FAILED_CORRUPTED }
+enum class ModelScenario { NOT_INSTALLED, WAITING_FOR_WIFI, DOWNLOADING, VERIFYING, PREPARING, READY, READY_SLOW_CPU, FAILED_NETWORK, FAILED_CORRUPTED, PAUSED }
 
 enum class AnalysisScenario {
     /** 모델은 있으나 아직 시작 전(0%). */

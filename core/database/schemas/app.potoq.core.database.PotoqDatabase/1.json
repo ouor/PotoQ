@@ -2,7 +2,7 @@
   "formatVersion": 1,
   "database": {
     "version": 1,
-    "identityHash": "6c8e2f41ac046470b2f22ebb32ea29ad",
+    "identityHash": "832c30ebcd42150e77ecbc7142ecc812",
     "entities": [
       {
         "tableName": "media",
@@ -334,7 +334,7 @@
       },
       {
         "tableName": "analysis",
-        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`media_id` INTEGER NOT NULL, `content_sig` TEXT NOT NULL, `embed_ver` INTEGER NOT NULL DEFAULT 0, `embed_backend` INTEGER, `quality_ver` INTEGER NOT NULL DEFAULT 0, `ocr_ver` INTEGER NOT NULL DEFAULT 0, `ocr_state` INTEGER, `category_ver` INTEGER NOT NULL DEFAULT 0, `fail_count` INTEGER NOT NULL DEFAULT 0, `updated_at` INTEGER, PRIMARY KEY(`media_id`), FOREIGN KEY(`media_id`) REFERENCES `media`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`media_id` INTEGER NOT NULL, `content_sig` TEXT NOT NULL, `embed_ver` INTEGER NOT NULL DEFAULT 0, `embed_backend` INTEGER, `quality_ver` INTEGER NOT NULL DEFAULT 0, `ocr_ver` INTEGER NOT NULL DEFAULT 0, `ocr_state` INTEGER, `classify_ver` INTEGER NOT NULL DEFAULT 0, `fail_count` INTEGER NOT NULL DEFAULT 0, `last_error` TEXT, `updated_at` INTEGER, PRIMARY KEY(`media_id`), FOREIGN KEY(`media_id`) REFERENCES `media`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
         "fields": [
           {
             "fieldPath": "mediaId",
@@ -380,8 +380,8 @@
             "affinity": "INTEGER"
           },
           {
-            "fieldPath": "categoryVer",
-            "columnName": "category_ver",
+            "fieldPath": "classifyVer",
+            "columnName": "classify_ver",
             "affinity": "INTEGER",
             "notNull": true,
             "defaultValue": "0"
@@ -392,6 +392,11 @@
             "affinity": "INTEGER",
             "notNull": true,
             "defaultValue": "0"
+          },
+          {
+            "fieldPath": "lastError",
+            "columnName": "last_error",
+            "affinity": "TEXT"
           },
           {
             "fieldPath": "updatedAt",
@@ -1359,7 +1364,7 @@
     ],
     "setupQueries": [
       "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
-      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '6c8e2f41ac046470b2f22ebb32ea29ad')"
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '832c30ebcd42150e77ecbc7142ecc812')"
     ]
   }
 }

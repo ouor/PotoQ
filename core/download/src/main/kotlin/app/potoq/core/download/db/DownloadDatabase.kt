@@ -43,8 +43,8 @@ internal abstract class DownloadDatabase : RoomDatabase() {
 }
 
 /**
- * 파일별 받기 진행. [state] 는 [FileState] 값. [shaState] 는 스키마(4.2) 호환용 예비 칸으로 비워 둔다:
- * 해시는 이어받기 후 `.part` 전체를 다시 읽어 계산한다(파일당 수백 MB, S23U 에서 1초 안팎).
+ * 파일별 받기 진행. [state] 는 [FileState] 값.
+ * 해시 중간 상태는 저장하지 않는다(r4 `sha_state` 삭제): 이어받기 후 `.part` 전체를 다시 읽어 계산한다.
  */
 @Entity(tableName = "download_file")
 internal data class DownloadFileEntity(
@@ -53,14 +53,7 @@ internal data class DownloadFileEntity(
     @ColumnInfo(name = "bytes_done") val bytesDone: Long,
     val etag: String?,
     val state: Int,
-    @ColumnInfo(name = "sha_state") val shaState: ByteArray? = null,
-) {
-    override fun equals(other: Any?): Boolean =
-        other is DownloadFileEntity && path == other.path && bundleId == other.bundleId &&
-            bytesDone == other.bytesDone && etag == other.etag && state == other.state
-
-    override fun hashCode(): Int = path.hashCode()
-}
+)
 
 internal object FileState {
     const val PENDING = 0

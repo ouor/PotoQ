@@ -52,6 +52,8 @@ sealed interface StatusBannerKind {
             is ModelState.Verifying -> Preparing(0.9f + 0.05f * model.filesDone / model.filesTotal.coerceAtLeast(1))
             is ModelState.Preparing -> Preparing(0.95f + 0.05f * model.stepsDone / model.stepsTotal.coerceAtLeast(1))
             ModelState.NotInstalled -> ModelMissing(downloadBytes)
+            // 코어 C(r4 ModelState.Paused): 빌드 유지용 임시 대응. [이어 받기]·남은 크기 표시는 UI 가 다듬는다.
+            is ModelState.Paused -> DownloadFailed(model.bytesDone, model.totalBytes)
             is ModelState.Ready -> analysis?.let { fromAnalysis(it, model.slowMode) }
         }
 

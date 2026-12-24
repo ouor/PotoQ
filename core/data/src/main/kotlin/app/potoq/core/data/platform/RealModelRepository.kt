@@ -18,10 +18,9 @@ import javax.inject.Inject
 /**
  * 도메인 [ModelRepository] ← `:core:download` [ModelInstaller].
  *
- * - "준비 중"(컨텍스트 컴파일, 2.8 4단계)은 코어 A 의 ModelRuntime 몫이라 아직 반영하지 않는다:
- *   설치되면 바로 [ModelState.Ready]. [ModelState.Ready.backends] 는 코어 A 가 NPU 판정을 내놓으면 채운다.
- * - 취소해서 멈춘 상태(받은 부분 있음)는 도메인에 따로 없어 [ModelState.NotInstalled] 로 보인다.
- *   "받기"를 다시 누르면 이어받는다.
+ * - 설치가 끝나도 [ModelState.Ready] 는 실행 경로(`backends`)가 채워진 뒤에만 낸다(r4 11.3). 코어 A 의
+ *   ModelRuntime 상태 Flow 가 나오기 전까지는 [ModelState.Preparing] 에 머문다.
+ * - 받은 부분이 남은 채 멈춤(사용자 취소, 앱 재시작 후 이어받기 전) = [ModelState.Paused](r4). 재시도 소진은 Failed.
  */
 internal class RealModelRepository @Inject constructor(private val installer: ModelInstaller) : ModelRepository {
 
@@ -38,12 +37,13 @@ internal class RealModelRepository @Inject constructor(private val installer: Mo
 }
 
 internal fun InstallState.toDomain(): ModelState = when (this) {
-    is InstallState.NotInstalled -> ModelState.NotInstalled
+    is InstallState.NotInstalled -> if (bytesDone > 0) ModelState.Paused(bytesDone, totalBytes) else ModelState.NotInstalled
     is InstallState.Queued ->
         if (waitingForUnmetered) ModelState.WaitingForWifi(bytesDone, totalBytes) else ModelState.Downloading(bytesDone, totalBytes, null, onMetered = true)
     is InstallState.Downloading -> ModelState.Downloading(bytesDone, totalBytes, etaMs, onMetered)
     is InstallState.Verifying -> ModelState.Verifying(filesDone, filesTotal)
-    is InstallState.Installed -> ModelState.Ready(installedAt, bundleId, emptyMap())
+    // TODO(코어 C ↔ A): ModelRuntime 상태(모델별 NPU/CPU)와 합쳐 Ready(installedAt, bundleId, backends) 로.
+    is InstallState.Installed -> ModelState.Preparing(stepsDone = 0, stepsTotal = PREPARE_STEPS)
     is InstallState.Failed -> ModelState.Failed(reason.toDomain(), bytesDone, totalBytes)
 }
 
@@ -64,3 +64,6 @@ private fun StartResult.toAction(): ActionResult = when (this) {
     StartResult.NO_BUNDLE -> ActionResult.Failed(FailReason.UNSUPPORTED)
     StartResult.SYSTEM_REJECTED -> ActionResult.Failed(FailReason.UNKNOWN)
 }
+
+/** 2.1: 모델 4개 컨텍스트 컴파일. */
+private const val PREPARE_STEPS = 4

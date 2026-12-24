@@ -45,6 +45,8 @@ class AnalysisEngine @Inject constructor(
 
     val embedVersion: Int get() = stages.firstOrNull { it.id == StageId.EMBED }?.version ?: 0
 
+    val ocrVersion: Int get() = stages.firstOrNull { it.id == StageId.OCR }?.version ?: 0
+
     suspend fun runBatch(
         profile: PerformanceProfile,
         recentFromSortKey: Long,
@@ -106,7 +108,7 @@ class AnalysisEngine @Inject constructor(
             input.use { d ->
                 val plan = plan(item, ready.keys)
                 if (d.failure != null) {
-                    if (!d.failure.retryable) plan.forEach { records += StageRecord(item.media.ref.id, it.id, it.version, RecordResult.Failed(d.failure.detail)) }
+                    if (!d.failure.retryable) plan.forEach { records += StageRecord(item.media.ref.id, it.id, it.version, RecordResult.Failed(d.failure.code)) }
                     return@use
                 }
                 val doneNow = item.done.toMutableMap()
@@ -126,7 +128,8 @@ class AnalysisEngine @Inject constructor(
                             doneNow[stage.id] = stage.version
                         }
                         is StageOutcome.Failed -> if (!outcome.retryable) {
-                            records += StageRecord(item.media.ref.id, stage.id, stage.version, RecordResult.Failed(outcome.detail))
+                            PotoqLog.w(TAG) { "stage ${stage.id} failed: ${outcome.detail}" }
+                            records += StageRecord(item.media.ref.id, stage.id, stage.version, RecordResult.Failed("STAGE_${stage.id}"))
                         }
                     }
                 }
@@ -151,7 +154,7 @@ class AnalysisEngine @Inject constructor(
     private fun plan(item: LedgerItem, ready: Collection<AnalysisStage>): List<AnalysisStage> =
         ordered.filter { it in ready && (item.done[it.id] ?: 0) < it.version }
 
-    private class Failure(val retryable: Boolean, val detail: String)
+    private class Failure(val retryable: Boolean, val code: String)
 
     private class Decoded(
         val image: app.potoq.core.media.boundary.DecodedImage?,
@@ -174,12 +177,12 @@ class AnalysisEngine @Inject constructor(
         return if (item.media.ref.kind == MediaKind.VIDEO) {
             when (val r = decoder.decodeVideoFrames(item.media.ref, request)) {
                 is DecodeResult.Ok -> Decoded(null, r.value, null)
-                is DecodeResult.Failed -> Decoded(null, emptyList(), Failure(r.retryable, "${r.reason} ${r.detail.orEmpty()}"))
+                is DecodeResult.Failed -> Decoded(null, emptyList(), Failure(r.retryable, "DECODE_${r.reason}"))
             }
         } else {
             when (val r = decoder.decode(item.media.ref, request)) {
                 is DecodeResult.Ok -> Decoded(r.value, emptyList(), null)
-                is DecodeResult.Failed -> Decoded(null, emptyList(), Failure(r.retryable, "${r.reason} ${r.detail.orEmpty()}"))
+                is DecodeResult.Failed -> Decoded(null, emptyList(), Failure(r.retryable, "DECODE_${r.reason}"))
             }
         }
     }
