@@ -26,7 +26,9 @@ import app.potoq.core.model.FeatureState
 import app.potoq.core.model.Features
 import app.potoq.core.model.MediaDetails
 import app.potoq.core.model.MediaItem
+import app.potoq.core.model.MediaKind
 import app.potoq.core.model.MediaRef
+import app.potoq.core.model.MotionVideo
 import app.potoq.core.model.ModelState
 import app.potoq.core.model.OcrBlocks
 import app.potoq.core.model.PlatformRequest
@@ -105,6 +107,10 @@ class ViewerViewModel @Inject constructor(
             }
         }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), InfoState())
+
+    /** 움직이는 사진이면 그 동영상 구간(가짜 데이터는 늘 null). */
+    val motion: StateFlow<MotionVideo?> = current.mapLatest { ref -> ref?.takeIf { it.kind == MediaKind.IMAGE }?.let { viewer.motionVideo(it) } }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     val textBlocks: StateFlow<OcrBlocks?> = current.mapLatest { ref -> ref?.let { viewer.textBlocks(it) } }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)

@@ -58,10 +58,28 @@ class LocalOnlyDataSource(private val context: Context) : DataSource {
     }
 }
 
-/** 로컬 전용 플레이어. 미디어 소스도 직접 만든다(기본 팩토리 없이). */
+/**
+ * 파일 안 한 구간만 스트림으로 읽는다(움직이는 사진의 동영상, V-06). 복사·추출 없이 [offset]부터 [length]바이트.
+ */
 @OptIn(UnstableApi::class)
-fun localPlayer(context: Context, uri: Uri): ExoPlayer {
-    val sourceFactory = ProgressiveMediaSource.Factory(LocalOnlyDataSource.Factory(context))
+class RangeDataSource(private val delegate: DataSource, private val offset: Long, private val length: Long) : DataSource by delegate {
+    override fun open(dataSpec: DataSpec): Long {
+        val start = dataSpec.position.coerceAtMost(length)
+        val remaining = length - start
+        val len = if (dataSpec.length == C.LENGTH_UNSET.toLong()) remaining else minOf(dataSpec.length, remaining)
+        return delegate.open(dataSpec.buildUpon().setPosition(offset + start).setLength(len).build())
+    }
+
+    class Factory(private val inner: DataSource.Factory, private val offset: Long, private val length: Long) : DataSource.Factory {
+        override fun createDataSource(): DataSource = RangeDataSource(inner.createDataSource(), offset, length)
+    }
+}
+
+/** 로컬 전용 플레이어. 미디어 소스도 직접 만든다(기본 팩토리 없이). [range] 가 있으면 그 바이트 구간만. */
+@OptIn(UnstableApi::class)
+fun localPlayer(context: Context, uri: Uri, range: Pair<Long, Long>? = null): ExoPlayer {
+    val local: DataSource.Factory = LocalOnlyDataSource.Factory(context)
+    val sourceFactory = ProgressiveMediaSource.Factory(range?.let { RangeDataSource.Factory(local, it.first, it.second) } ?: local)
     return ExoPlayer.Builder(context, sourceFactory).build().apply {
         setMediaSource(sourceFactory.createMediaSource(MediaItem.fromUri(uri)))
     }

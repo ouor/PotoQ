@@ -79,6 +79,7 @@ import app.potoq.core.model.FeatureState
 import app.potoq.core.model.MediaItem
 import app.potoq.core.model.MediaKind
 import app.potoq.core.model.MediaRef
+import app.potoq.core.model.MotionVideo
 import app.potoq.core.model.OcrBlocks
 import app.potoq.core.model.ViewerContext
 import app.potoq.core.ui.album.AlbumPickerSheet
@@ -122,6 +123,8 @@ private fun ViewerContent(nav: ViewerNav, viewModel: ViewerViewModel) {
     val pending by viewModel.pending.collectAsStateWithLifecycle()
     val features by viewModel.features.collectAsStateWithLifecycle()
     val textBlocks by viewModel.textBlocks.collectAsStateWithLifecycle()
+    val motion by viewModel.motion.collectAsStateWithLifecycle()
+    var playingMotion by remember { mutableStateOf<MediaRef?>(null) }
     val albums by viewModel.userAlbums.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val chrome = LocalAppChrome.current
@@ -189,6 +192,12 @@ private fun ViewerContent(nav: ViewerNav, viewModel: ViewerViewModel) {
             }
         }
 
+        val m = motion
+        val motionRef = playingMotion
+        if (m != null && motionRef != null && motionRef == item?.ref) {
+            MotionOverlay(motionRef, m, onEnd = { playingMotion = null })
+        }
+
         val current = item
         AnimatedVisibility(chromeVisible, enter = fadeIn(), exit = fadeOut(), modifier = Modifier.align(Alignment.TopCenter)) {
             PotoqTopBar(
@@ -198,6 +207,9 @@ private fun ViewerContent(nav: ViewerNav, viewModel: ViewerViewModel) {
                 containerColor = PotoqTheme.colors.photoScrimTop,
                 actions = {
                     if (current != null && !trashContext) {
+                        if (motion != null) {
+                            TopBarIcon(PotoqIcons.MotionPhoto, stringResource(R.string.v_play), { playingMotion = current.ref })
+                        }
                         if (textBlocks?.lines?.isNotEmpty() == true) {
                             TopBarIcon(PotoqIcons.Text, stringResource(R.string.v_text), { showText = true })
                         }
@@ -331,6 +343,35 @@ private fun VideoPage(item: MediaItem, current: Boolean, onTap: () -> Unit) {
             MediaThumbnail(item.ref, sizePx = MediaImages.LARGE, modifier = Modifier.fillMaxSize())
             PlayButton(false) { started = true }
         }
+    }
+}
+
+/** 움직이는 사진: 사진 위에서 동영상 구간을 한 번 재생하고 사라진다. 누르면 멈춤. */
+@Composable
+private fun MotionOverlay(ref: MediaRef, motion: MotionVideo, onEnd: () -> Unit) {
+    val context = LocalContext.current
+    val player = remember(ref, motion) {
+        localPlayer(context, MediaImages.contentUri(ref), motion.offset to motion.length).apply {
+            prepare()
+            playWhenReady = true
+        }
+    }
+    DisposableEffect(player) {
+        val listener = object : Player.Listener {
+            override fun onPlaybackStateChanged(state: Int) {
+                if (state == Player.STATE_ENDED) onEnd()
+            }
+
+            override fun onPlayerError(error: androidx.media3.common.PlaybackException) = onEnd()
+        }
+        player.addListener(listener)
+        onDispose {
+            player.removeListener(listener)
+            player.release()
+        }
+    }
+    Box(Modifier.fillMaxSize().clickable(onClick = onEnd)) {
+        PlayerSurface(player = player, modifier = Modifier.fillMaxSize())
     }
 }
 
