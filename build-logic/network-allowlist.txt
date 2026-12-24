@@ -11,3 +11,16 @@ androidx.core.net.DatagramSocketWrapper   # 위 TrafficStatsCompat 의 내부 �
 androidx.core.text.util.LinkifyCompat     # 주소 링크 감지에 WebView.findAddress(정적 문자열 파서)만 쓴다
 kotlin.io.TextStreamsKt                   # URL.readBytes/readText 확장 함수 정의. 우리 코드는 lint 로 URL 사용 자체를 막는다
 kotlinx.coroutines.internal.FastServiceLoader  # jar 안 META-INF/services 를 읽으려 jar:file URL 을 연다(로컬 파일)
+
+# --- media3·guava(뷰어 동영상, c4c796a). 팀장 판정 L-media3(2026-12-25): 정확한 이름만 임시 허용. ---
+# 앱은 로컬 전용 DataSource.Factory 로 ExoPlayer 를 만든다(UI-1). M4 에서 R8 후 dex 검사에 아래가 하나도 없어야 하고, 그때 지운다.
+androidx.media3.datasource.DefaultHttpDataSource                       # remove in M4: HTTP 소스, 쓰지 않음(로컬 content:// 만)
+androidx.media3.datasource.HttpEngineDataSource                        # remove in M4: HttpEngine 소스, 쓰지 않음
+androidx.media3.datasource.HttpEngineDataSource$Factory                # remove in M4
+androidx.media3.datasource.HttpEngineDataSource$UrlRequestCallback     # remove in M4
+androidx.media3.datasource.HttpEngineDataSource$UrlRequestWrapper      # remove in M4
+androidx.media3.datasource.HttpEngineDataSource$UrlRequestWrapper$1    # remove in M4
+androidx.media3.datasource.ByteArrayUploadDataProvider                 # remove in M4: HttpEngineDataSource 업로드 도우미
+androidx.media3.datasource.UdpDataSource                               # remove in M4: UDP 스트림 소스, 쓰지 않음
+androidx.media3.exoplayer.util.SntpClient                              # remove in M4: 라이브 스트림 시각 동기화, 쓰지 않음
+com.google.common.io.Resources$UrlByteSource                           # remove in M4: guava URL 읽기, 호출 없음
