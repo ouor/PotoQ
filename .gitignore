@@ -1,0 +1,20 @@
+# 내부 작업 기록과 외부 레퍼런스
+docs/dev/
+external/
+
+# Android / Gradle
+.gradle/
+build/
+local.properties
+*.iml
+.idea/
+.kotlin/
+captures/
+.externalNativeBuild/
+.cxx/
+
+# 모델 파일(용량이 커서 추적하지 않음)
+models/
+*.onnx
+*.onnx.data
+*.bin
