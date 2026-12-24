@@ -35,6 +35,9 @@ object ModelManifest {
     /** TODO(코어 A, M1): tools/model-bundle 생성 결과로 채운다. */
     val files: List<ModelFile> = emptyList()
 
+    /** 실제 받기에 쓰는 묶음(HTTPS + 허용 호스트). */
+    val bundle: BundleSpec get() = BundleSpec(BUNDLE_ID, files, ALLOWED_HOSTS, requireHttps = true)
+
     val textEmbed = TokenEmbedParams(u16Scale = 0.00024010967172216624, u16ZeroPoint = 34907)
 
     /** 화면 표시 크기(팀장 판정 Q-A2): 받는 양 약 370 MB, 설치 후 약 620 MB. */

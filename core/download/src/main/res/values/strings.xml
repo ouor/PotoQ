@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="download_channel">분석 파일 받기</string>
+    <string name="download_title">분석 파일 받는 중</string>
+    <string name="download_verifying">분석 파일 확인 중</string>
+</resources>
