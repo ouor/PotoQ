@@ -56,6 +56,9 @@ interface LibraryRepository {
     /** 그 날의 사진 전부(날짜 머리글 원 → 그날 전체 선택, L-04). 표시 순서 그대로. */
     suspend fun refsInDay(filter: MediaFilter, dayKey: Int): List<MediaRef>
 
+    /** refs 의 파일 크기 합(바이트). 크기를 모르는 항목은 0, 없는 ref 는 건너뜀. 1만 개 100 ms 이내. */
+    suspend fun totalBytes(refs: Collection<MediaRef>): Long
+
     /** 현재 접근 수준. 앱이 다시 보일 때 바뀔 수 있다(부분 접근 선택 변경). */
     fun accessLevel(): Flow<AccessLevel>
 

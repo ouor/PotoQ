@@ -3,6 +3,9 @@ package app.potoq.core.model
 /** 공유 대상 앱(B-03 "최근 보낸 앱" 바로가기, B-06 보냄 기록). */
 data class ShareTarget(val packageName: String, val label: String)
 
+/** 선택기에서 앱을 고른 순간(실제 전송 완료는 알 수 없다 — 시스템이 주는 신호가 이것뿐). */
+data class SentEvent(val sessionId: Long, val target: ShareTarget, val count: Int)
+
 /**
  * 공유 준비 결과. UI 는 [request](시스템 공유 선택기)를 띄우고, 사용자가 고른 앱을
  * `BasketRepository.recordSent(session, target)` 로 알려 보냄 표시를 남긴다.

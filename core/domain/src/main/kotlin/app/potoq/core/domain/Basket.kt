@@ -5,6 +5,7 @@ import app.potoq.core.model.MediaItem
 import app.potoq.core.model.MediaRef
 import app.potoq.core.model.PdfFile
 import app.potoq.core.model.PdfProgress
+import app.potoq.core.model.SentEvent
 import app.potoq.core.model.ShareSession
 import app.potoq.core.model.ShareTarget
 import kotlinx.coroutines.flow.Flow
@@ -32,11 +33,14 @@ interface BasketRepository {
 
     /**
      * 공유 준비(B-03, B-04). [stripLocation] 이면 위치 정보를 뺀 임시 사본을 만든다(사진 수에 비례, 장당 50 ms 이내).
-     * 사용자가 공유 선택기에서 앱을 고르면 [recordSent].
+     * [target] 이 있으면 선택기 없이 그 앱으로 바로 여는 요청(최근 보낸 앱 바로가기).
      */
-    suspend fun prepareShare(refs: List<MediaRef>, stripLocation: Boolean): ShareSession
+    suspend fun prepareShare(refs: List<MediaRef>, stripLocation: Boolean, target: ShareTarget? = null): ShareSession
 
-    /** 보냄 표시(B-06)와 최근 보낸 앱 갱신. 임시 사본 정리도 여기서 예약한다. */
+    /** 선택기 경로의 보냄 기록은 코어가 직접 남기고 여기로 알린다. 재생 없음(놓친 이벤트는 보냄 표시로 확인). */
+    fun sentEvents(): Flow<SentEvent>
+
+    /** 보냄 표시(B-06)와 최근 보낸 앱 갱신. target 지정(바로가기) 경로에서만 UI 가 부른다. 같은 세션은 한 번만 기록. */
     suspend fun recordSent(session: ShareSession, target: ShareTarget)
 
     /** "최근 보낸 앱" 바로가기 최대 3개(B-03). */

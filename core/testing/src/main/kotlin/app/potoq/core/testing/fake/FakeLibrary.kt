@@ -90,6 +90,11 @@ class FakeLibraryRepository @Inject constructor(private val world: FakeWorld) : 
     override suspend fun refsInDay(filter: MediaFilter, dayKey: Int): List<MediaRef> =
         world.filtered(world.current, filter).filter { it.item.dayKey == dayKey }.map { it.item.ref }
 
+    override suspend fun totalBytes(refs: Collection<MediaRef>): Long {
+        val ids = refs.mapTo(HashSet()) { it.id }
+        return world.current.media.filter { it.item.ref.id in ids }.sumOf { it.item.sizeBytes.coerceAtLeast(0) }
+    }
+
     override fun accessLevel(): Flow<AccessLevel> = world.scenarios.scenario.map { it.access.toLevel() }.distinctUntilChanged()
 
     override suspend fun refresh() = world.latency()

@@ -21,6 +21,7 @@ import app.potoq.core.model.PdfProgress
 import app.potoq.core.model.PlaceSuggestion
 import app.potoq.core.model.PlatformRequest
 import app.potoq.core.model.SearchQuery
+import app.potoq.core.model.SentEvent
 import app.potoq.core.model.SentRecord
 import app.potoq.core.model.ShareSession
 import app.potoq.core.model.ShareTarget
@@ -30,6 +31,8 @@ import app.potoq.core.model.TrashSummary
 import app.potoq.core.testing.paging.asPagingFlow
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
@@ -191,6 +194,8 @@ class FakePlaceRepository @Inject constructor(private val world: FakeWorld) : Pl
     override suspend fun dismiss(id: Long, forever: Boolean) = world.update { s -> s.copy(dismissedPlaces = s.dismissedPlaces + id) }
 }
 
+private val FAKE_CHOSEN = ShareTarget("com.kakao.talk", "KakaoTalk")
+
 @Singleton
 class FakeBasketRepository @Inject constructor(
     private val world: FakeWorld,
@@ -217,10 +222,23 @@ class FakeBasketRepository @Inject constructor(
 
     override suspend fun saveAsAlbum(name: String): Long = albums.create(name, world.current.basket.mapNotNull { world.current.byId[it]?.item?.ref })
 
-    override suspend fun prepareShare(refs: List<MediaRef>, stripLocation: Boolean): ShareSession {
+    private val sent = MutableSharedFlow<SentEvent>(extraBufferCapacity = 8)
+
+    /**
+     * 가짜에는 시스템 선택기가 없다. [target] 없이 부르면 선택기에서 [FAKE_CHOSEN] 을 고른 것으로 치고
+     * 곧바로 기록·[sentEvents] 를 낸다(실제 구현의 선택기 콜백 경로와 같은 결과).
+     */
+    override suspend fun prepareShare(refs: List<MediaRef>, stripLocation: Boolean, target: ShareTarget?): ShareSession {
         world.latency()
-        return ShareSession(sessions.getAndIncrement(), refs, stripLocation, PlatformRequest(FakePlatformHandle("share", refs.size)))
+        val session = ShareSession(sessions.getAndIncrement(), refs, stripLocation, PlatformRequest(FakePlatformHandle("share", refs.size)))
+        if (target == null) {
+            recordSent(session, FAKE_CHOSEN)
+            sent.tryEmit(SentEvent(session.id, FAKE_CHOSEN, refs.size))
+        }
+        return session
     }
+
+    override fun sentEvents(): Flow<SentEvent> = sent.asSharedFlow()
 
     override suspend fun recordSent(session: ShareSession, target: ShareTarget) = world.update { s ->
         var nextId = (s.sent.maxOfOrNull { it.id } ?: 0) + 1
