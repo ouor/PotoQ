@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 바구니. 정보·라벨만(DESIGN_SYSTEM 9.0). -->
+<resources>
+    <string name="basket_title">바구니</string>
+    <string name="basket_clear">비우기</string>
+    <string name="basket_empty">빈 바구니</string>
+    <string name="basket_cleared">바구니 비움</string>
+    <string name="basket_strip_location">위치 정보 빼기</string>
+    <string name="basket_send">%1$s 보내기</string>
+    <string name="basket_pdf">PDF로 만들기</string>
+    <string name="basket_save_album">앨범으로 저장</string>
+    <string name="basket_sent">%1$s으로 %2$s 보냄</string>
+    <string name="basket_sent_clear">바구니 비우기</string>
+    <string name="basket_saved_album">\'%1$s\' 저장됨</string>
+    <string name="basket_view">보기</string>
+    <string name="basket_move_front">앞으로 옮기기</string>
+    <string name="basket_move_back">뒤로 옮기기</string>
+    <string name="basket_remove">빼기</string>
+    <string name="basket_album_name">%1$s 바구니</string>
+    <string name="basket_save">저장</string>
+    <string name="basket_cancel">취소</string>
+
+    <string name="pdf_meta">A4 · %1$d쪽</string>
+    <string name="pdf_progress">%1$d / %2$d쪽</string>
+    <string name="pdf_make">만들기</string>
+    <string name="pdf_save">Download에 저장</string>
+    <string name="pdf_share">공유</string>
+    <string name="pdf_saved">Download에 저장됨</string>
+    <string name="pdf_open">열기</string>
+    <string name="pdf_done">%1$s · %2$d쪽 · %3$s</string>
+</resources>

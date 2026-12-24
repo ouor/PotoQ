@@ -1,0 +1,65 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 찾기 탭·검색 결과. 정보·라벨만(DESIGN_SYSTEM 9.0). -->
+<resources>
+    <string name="search_title">찾기</string>
+    <string name="search_placeholder">사진 검색</string>
+    <string name="search_placeholder_preparing">파일 이름, 날짜, 폴더</string>
+    <string name="search_semantic">말로 찾기</string>
+    <string name="search_recent">최근 검색</string>
+    <string name="search_clear_all">모두 지우기</string>
+    <string name="search_delete_history">%1$s 지우기</string>
+    <string name="search_saved">저장한 검색</string>
+    <string name="search_see_all">모두 보기</string>
+    <string name="quick_receipt">영수증·서류</string>
+    <string name="quick_screenshot">스크린샷</string>
+    <string name="quick_video">동영상</string>
+    <string name="quick_last_month">지난달</string>
+    <string name="quick_favorite">즐겨찾기</string>
+    <string name="example_1">영수증</string>
+    <string name="example_2">바다</string>
+    <string name="example_3">작년 겨울</string>
+    <string name="example_4">회계원리</string>
+
+    <string name="chip_period">기간</string>
+    <string name="chip_kind">종류</string>
+    <string name="chip_source">출처</string>
+    <string name="chip_album">앨범</string>
+    <string name="chip_sent">보냄</string>
+    <string name="chip_more">%1$s +%2$d</string>
+    <string name="kind_photo">사진</string>
+    <string name="kind_video">동영상</string>
+    <string name="kind_screenshot">스크린샷</string>
+    <string name="kind_receipt">영수증·서류</string>
+    <string name="source_camera">카메라</string>
+    <string name="source_kakao">카카오톡</string>
+    <string name="source_screenshot">스크린샷</string>
+    <string name="source_download">다운로드</string>
+    <string name="source_other">기타 폴더</string>
+    <string name="sent_not">안 보낸 것만</string>
+    <string name="sent_only">보낸 것만</string>
+    <string name="sent_any">전체</string>
+    <string name="period_today">오늘</string>
+    <string name="period_this_week">이번 주</string>
+    <string name="period_this_month">이번 달</string>
+    <string name="period_last_month">지난달</string>
+    <string name="period_this_year">올해</string>
+    <string name="period_last_year">작년</string>
+    <string name="period_custom">직접 선택</string>
+    <string name="period_any">전체 기간</string>
+    <string name="album_any">모든 앨범</string>
+    <string name="ok">확인</string>
+    <string name="cancel">취소</string>
+
+    <string name="sort_relevance">관련도순</string>
+    <string name="sort_date">날짜순</string>
+    <string name="save_album">앨범으로 저장</string>
+    <string name="save">저장</string>
+    <string name="saved_album">\'%1$s\' 저장됨</string>
+    <string name="view">보기</string>
+    <string name="more_results">그 밖의 결과 %1$s</string>
+    <string name="no_results">결과 없음</string>
+    <string name="clear_conditions">조건 빼고 찾기</string>
+    <string name="analysis_zero">분석 0%</string>
+    <string name="analyze_now">지금 분석</string>
+    <string name="voice_unavailable">음성 입력 없음</string>
+</resources>

@@ -1,25 +1,47 @@
 package app.potoq.feature.similar.navigation
 
-import app.potoq.core.navigation.EntryProviderInstaller
-import app.potoq.core.navigation.SimilarKey
-import app.potoq.core.navigation.SimilarExternalKey
+import app.potoq.core.model.MediaRefs
+import app.potoq.core.model.ViewerContext
 import app.potoq.core.navigation.CompareKey
-import app.potoq.core.ui.M0Placeholder
+import app.potoq.core.navigation.EntryProviderInstaller
+import app.potoq.core.navigation.NavResult
+import app.potoq.core.navigation.Navigator
+import app.potoq.core.navigation.SettingsKey
+import app.potoq.core.navigation.SimilarExternalKey
+import app.potoq.core.navigation.SimilarKey
+import app.potoq.core.navigation.ViewerKey
+import app.potoq.feature.similar.COMPARE_KEEP
+import app.potoq.feature.similar.CompareArgs
+import app.potoq.feature.similar.CompareScreen
+import app.potoq.feature.similar.SimilarBasis
+import app.potoq.feature.similar.SimilarNav
+import app.potoq.feature.similar.SimilarScreen
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
 import dagger.hilt.android.components.ActivityRetainedComponent
 import dagger.multibindings.IntoSet
 
-/** similar 화면 등록(ADR-0011). M0: 빈 화면. */
+/** similar 화면 등록(ADR-0011). */
 @Module
 @InstallIn(ActivityRetainedComponent::class)
 object SimilarEntryModule {
     @Provides
     @IntoSet
-    fun entries(): EntryProviderInstaller = EntryProviderInstaller { _ ->
-        entry<SimilarKey> { M0Placeholder("SimilarKey") }
-        entry<SimilarExternalKey> { M0Placeholder("SimilarExternalKey") }
-        entry<CompareKey> { M0Placeholder("CompareKey") }
+    fun entries(): EntryProviderInstaller = EntryProviderInstaller { navigator ->
+        entry<SimilarKey> { key -> SimilarScreen(SimilarBasis.Refs(MediaRefs.decode(key.basis)), similarNav(navigator)) }
+        entry<SimilarExternalKey> { key -> SimilarScreen(SimilarBasis.External(key.uri), similarNav(navigator)) }
+        entry<CompareKey> { key ->
+            CompareScreen(CompareArgs(MediaRefs.decode(key.refs), key.pickGroupId), onClose = { keep ->
+                if (keep == null) navigator.goBack() else navigator.goBack(NavResult(COMPARE_KEEP, MediaRefs.encode(keep)))
+            })
+        }
     }
+
+    private fun similarNav(navigator: Navigator) = SimilarNav(
+        back = navigator::goBack,
+        openViewer = { refs, start -> navigator.navigate(ViewerKey(ViewerContext.Refs(refs, start).encode())) },
+        openCompare = { navigator.navigate(CompareKey(MediaRefs.encode(it))) },
+        openAnalysisSettings = { navigator.navigate(SettingsKey) },
+    )
 }

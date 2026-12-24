@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 비슷한 사진·비교 보기. 정보·라벨만(DESIGN_SYSTEM 9.0). -->
+<resources>
+    <string name="similar_title">비슷한 사진</string>
+    <string name="similar_select">선택</string>
+    <string name="similar_same_day">같은 날</string>
+    <string name="similar_other_days">다른 날</string>
+    <string name="similar_none">비슷한 사진 없음</string>
+    <string name="similar_not_ready">분석 전</string>
+    <string name="similar_analyze_now">지금 분석</string>
+    <string name="similar_received">받은 사진</string>
+    <string name="similar_more_originals">다른 후보 %1$s</string>
+    <string name="original_times">원본 · %1$d배 큼</string>
+    <string name="original_size">원본 · 용량 %1$d배</string>
+    <string name="original_plain">원본</string>
+    <string name="basis_more">+%1$d</string>
+    <string name="added_basket">바구니에 담음</string>
+
+    <string name="compare_title">%1$s 비교</string>
+    <string name="compare_sync">확대 같이</string>
+    <string name="compare_trash">%1$s 휴지통으로 · %2$s</string>
+    <string name="compare_keep">남김</string>
+    <string name="compare_keep_a11y">%1$s, 남기기</string>
+    <string name="source_camera">카메라</string>
+    <string name="source_kakao">카카오톡</string>
+    <string name="source_screenshot">스크린샷</string>
+    <string name="source_download">다운로드</string>
+    <string name="source_other">기타 폴더</string>
+    <string name="compare_select_kept">남긴 사진 선택</string>
+    <string name="compare_close">닫기</string>
+</resources>
