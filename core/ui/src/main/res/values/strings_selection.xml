@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 선택 동작 공통(검색 결과·비슷한 사진·정리 목록). 정보·라벨만(DESIGN_SYSTEM 9.0). -->
+<resources>
+    <string name="sel_share">공유</string>
+    <string name="sel_basket">바구니</string>
+    <string name="sel_add_album">앨범에</string>
+    <string name="sel_delete">삭제</string>
+    <string name="sel_favorite">즐겨찾기</string>
+    <string name="sel_similar">비슷한 사진</string>
+    <string name="sel_compare">비교</string>
+    <string name="sel_share_no_location">위치 정보 빼고 공유</string>
+    <string name="sel_trashed">%1$s 휴지통으로 옮김</string>
+    <string name="sel_undo">되돌리기</string>
+    <string name="sel_warn_title">챙긴 사진 %1$s 포함</string>
+    <string name="sel_warn_skip">%1$s 빼고 %2$s 휴지통으로</string>
+    <string name="sel_warn_all">%1$s 모두 휴지통으로</string>
+    <string name="sel_warn_favorite">즐겨찾기 %1$s</string>
+    <string name="sel_warn_album">내 앨범 %1$s</string>
+    <string name="sel_warn_protected">보호 앨범 %1$s</string>
+    <string name="sel_cancel">취소</string>
+    <string name="sel_albums_to">%1$s 앨범에</string>
+    <string name="sel_added_album">%1$s 담음</string>
+</resources>
