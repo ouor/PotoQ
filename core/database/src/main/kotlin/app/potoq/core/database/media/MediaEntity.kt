@@ -22,6 +22,7 @@ import androidx.room.PrimaryKey
         Index(name = "media_fav", value = ["is_favorite"]),
         Index(name = "media_added", value = ["date_added"]),
         Index(name = "media_sig_idx", value = ["media_sig"]),
+        Index(name = "media_trash", value = ["is_trashed", "date_expires"]),
     ],
 )
 data class MediaEntity(
@@ -54,6 +55,13 @@ data class MediaEntity(
     val orientation: Int?,
     @ColumnInfo(name = "duration_ms") val durationMs: Long?,
     @ColumnInfo(name = "is_favorite", defaultValue = "0") val isFavorite: Boolean = false,
+    /**
+     * 시스템 휴지통에 있음(`IS_TRASHED`). 휴지통 사진도 미러에 남겨 두어 되살렸을 때 분석 결과·사용자 데이터가 그대로다.
+     * 라이브러리 조회는 언제나 `is_trashed = 0` 만 본다.
+     */
+    @ColumnInfo(name = "is_trashed", defaultValue = "0") val isTrashed: Boolean = false,
+    /** 휴지통 만료 시각 epoch **초**(`DATE_EXPIRES`). 휴지통이 아니면 null. */
+    @ColumnInfo(name = "date_expires") val dateExpires: Long? = null,
     val source: Int,
     @ColumnInfo(name = "screenshot_app") val screenshotApp: String?,
     /** null = 아직 판별 전. 판별 후 [MotionCodes]. */

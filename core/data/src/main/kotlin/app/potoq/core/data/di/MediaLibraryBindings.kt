@@ -1,0 +1,25 @@
+package app.potoq.core.data.di
+
+import app.potoq.core.common.di.RealImpl
+import app.potoq.core.data.library.RealLibraryRepository
+import app.potoq.core.data.media.RealMediaActions
+import app.potoq.core.data.media.RealTrashRepository
+import app.potoq.core.domain.LibraryRepository
+import app.potoq.core.domain.MediaActions
+import app.potoq.core.domain.TrashRepository
+import app.potoq.core.domain.ViewerRepository
+import app.potoq.core.data.viewer.RealViewerRepository
+import dagger.Binds
+import dagger.Module
+import dagger.hilt.InstallIn
+import dagger.hilt.components.SingletonComponent
+
+/** 코어 B(미디어·라이브러리) 실제 구현 바인딩. 다른 코어는 자기 파일에 바인딩을 둔다(충돌 방지). */
+@Module
+@InstallIn(SingletonComponent::class)
+interface MediaLibraryBindings {
+    @Binds @RealImpl fun library(impl: RealLibraryRepository): LibraryRepository
+    @Binds @RealImpl fun mediaActions(impl: RealMediaActions): MediaActions
+    @Binds @RealImpl fun trash(impl: RealTrashRepository): TrashRepository
+    @Binds @RealImpl fun viewer(impl: RealViewerRepository): ViewerRepository
+}

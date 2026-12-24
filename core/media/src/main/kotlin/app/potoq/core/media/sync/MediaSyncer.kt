@@ -13,7 +13,7 @@ import app.potoq.core.media.boundary.MediaChangeEvents
 import app.potoq.core.media.boundary.SyncPhase
 import app.potoq.core.media.store.MediaAccess
 import app.potoq.core.media.store.MediaStoreScanner
-import androidx.room.withTransaction
+import app.potoq.core.database.write
 import app.potoq.core.model.AccessLevel
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -38,7 +38,8 @@ import javax.inject.Singleton
  * 볼륨마다 `sync_state(version, generation, zone)` 를 둔다.
  * - version·시간대가 바뀌었거나 처음이면 그 볼륨 전체(최신순 2,000행 페이지, 첫 페이지 즉시 반영).
  * - 같으면 `GENERATION_MODIFIED > generation` 행만 읽어 반영.
- * - 삭제(휴지통 포함)는 generation 에 드러나지 않으므로 매번 `_id` 집합 차이로 찾는다.
+ * - 휴지통 사진도 읽어 `is_trashed` 로 남긴다(되살리면 분석 결과 유지). 영구 삭제는 generation 에 드러나지 않으므로
+ *   매번 `_id` 집합 차이로 찾는다.
  * - 부분 접근(PARTIAL)은 선택 범위가 바뀌어도 generation 이 그대로라 매번 전체를 다시 읽는다(작은 집합).
  * - 사라진 볼륨은 행을 지우지 않고 숨긴다(`volume_present=0`).
  * 끝나면 사용자 데이터 재연결(media_sig) 후 [MediaChangeEvents.changes] 를 방출한다.
@@ -121,7 +122,7 @@ class MediaSyncer @Inject constructor(
                 while (true) {
                     val page = scanner.page(volume, null, offset, PAGE, zone)
                     rowsRead += page.rows.size
-                    applyRows(page.rows, before, added, modified)
+                    applyRows(page.rows, before, added, modified, removed)
                     page.rows.forEach { seen += it.id }
                     offset += PAGE
                     if (offset == PAGE) onDisplayable()
@@ -136,7 +137,7 @@ class MediaSyncer @Inject constructor(
                     while (true) {
                         val page = scanner.page(volume, state.generation, offset, PAGE, zone)
                         rowsRead += page.rows.size
-                        applyRows(page.rows, before, added, modified)
+                        applyRows(page.rows, before, added, modified, removed)
                         offset += PAGE
                         if (page.isLast) break
                     }
@@ -159,24 +160,36 @@ class MediaSyncer @Inject constructor(
         if (!change.isEmpty) _changes.emit(change)
     }
 
-    /** 한 페이지를 한 트랜잭션으로. 기존 행은 내용(date_modified·크기)이 바뀌었을 때만 modified 로 센다. */
-    private suspend fun applyRows(rows: List<MediaEntity>, before: Set<Long>, added: MutableList<Long>, modified: MutableList<Long>) {
+    /**
+     * 한 페이지를 한 트랜잭션으로. 기존 행은 내용(date_modified·크기)이 바뀌었을 때만 modified.
+     * 휴지통으로 간 행은 removed, 휴지통에서 돌아온 행은 added(분석 결과는 남아 있다).
+     */
+    private suspend fun applyRows(
+        rows: List<MediaEntity>,
+        before: Set<Long>,
+        added: MutableList<Long>,
+        modified: MutableList<Long>,
+        removed: MutableList<Long>,
+    ) {
         if (rows.isEmpty()) return
         val existing = rows.filter { it.id in before }.map { it.id }
         val stamps = existing.chunked(CHUNK).flatMap { dao.stamps(it) }.associateBy { it.id }
-        db.withTransaction { dao.upsert(rows) }
+        db.write { dao.upsert(rows) }
         for (row in rows) {
             val old = stamps[row.id]
             when {
-                row.id !in before -> added += row.id
-                old != null && (old.dateModified != row.dateModified || old.sizeBytes != row.sizeBytes) -> modified += row.id
+                row.id !in before -> if (!row.isTrashed) added += row.id
+                old == null -> Unit
+                !old.isTrashed && row.isTrashed -> removed += row.id
+                old.isTrashed && !row.isTrashed -> added += row.id
+                old.dateModified != row.dateModified || old.sizeBytes != row.sizeBytes -> modified += row.id
             }
         }
     }
 
     private suspend fun deleteIds(ids: Collection<Long>) {
         if (ids.isEmpty()) return
-        db.withTransaction { ids.chunked(CHUNK).forEach { dao.deleteIds(it) } }
+        db.write { ids.chunked(CHUNK).forEach { dao.deleteIds(it) } }
     }
 
     /** media_id 가 사라진 사용자 데이터를 같은 서명의 새 id 로 잇는다(4.1). 이은 수. */

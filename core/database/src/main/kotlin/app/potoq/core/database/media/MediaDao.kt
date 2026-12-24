@@ -29,9 +29,10 @@ data class MediaRow(
 
 data class DayCount(@ColumnInfo(name = "day_key") val dayKey: Int, val count: Int)
 
-/** 동기화 비교용(id → 내용 서명). */
+/** 동기화 비교용(id → 내용 서명·휴지통 여부). */
 data class MediaStamp(
     val id: Long,
+    @ColumnInfo(name = "is_trashed") val isTrashed: Boolean,
     @ColumnInfo(name = "date_modified") val dateModified: Long?,
     @ColumnInfo(name = "size_bytes") val sizeBytes: Long?,
 )
@@ -79,7 +80,7 @@ interface MediaDao {
     @Query("SELECT id FROM media WHERE volume_name = :volume")
     suspend fun idsIn(volume: String): List<Long>
 
-    @Query("SELECT id, date_modified, size_bytes FROM media WHERE id IN (:ids)")
+    @Query("SELECT id, is_trashed, date_modified, size_bytes FROM media WHERE id IN (:ids)")
     suspend fun stamps(ids: List<Long>): List<MediaStamp>
 
     @Query("UPDATE media SET volume_present = :present WHERE volume_name = :volume")
@@ -130,14 +131,23 @@ interface MediaDao {
     @Query("SELECT * FROM media WHERE id IN (:ids)")
     suspend fun byIds(ids: List<Long>): List<MediaEntity>
 
+    @Query("UPDATE media SET is_trashed = :trashed WHERE id IN (:ids)")
+    suspend fun setTrashed(ids: List<Long>, trashed: Boolean)
+
+    @Query("SELECT * FROM media WHERE is_trashed = 1 AND volume_present = 1 ORDER BY date_expires DESC, id DESC LIMIT :limit OFFSET :offset")
+    suspend fun trashed(limit: Int, offset: Int): List<MediaEntity>
+
+    @Query("SELECT COUNT(*) AS count, COALESCE(SUM(size_bytes), 0) AS bytes FROM media WHERE is_trashed = 1 AND volume_present = 1")
+    fun observeTrashSummary(): Flow<CountBytes>
+
+    @Query("SELECT COUNT(*) FROM media WHERE is_trashed = 1 AND volume_present = 1")
+    suspend fun trashedCount(): Int
+
     @Query("SELECT id FROM media WHERE media_sig = :sig AND volume_present = 1 LIMIT 1")
     suspend fun idBySig(sig: String): Long?
 
-    @Query("SELECT COUNT(*) FROM media WHERE volume_present = 1")
+    @Query("SELECT COUNT(*) FROM media WHERE volume_present = 1 AND is_trashed = 0")
     suspend fun count(): Int
-
-    @Query("SELECT COUNT(*) FROM media WHERE volume_present = 1")
-    fun observeCount(): Flow<Int>
 
     @RawQuery(observedEntities = [MediaEntity::class])
     suspend fun dayCounts(query: RoomRawQuery): List<DayCount>
@@ -157,5 +167,7 @@ interface MediaDao {
     @RawQuery(observedEntities = [MediaEntity::class])
     suspend fun position(query: RoomRawQuery): SortPosition?
 }
+
+data class CountBytes(val count: Int, val bytes: Long)
 
 data class IdType(val id: Long, @ColumnInfo(name = "media_type") val mediaType: Int)

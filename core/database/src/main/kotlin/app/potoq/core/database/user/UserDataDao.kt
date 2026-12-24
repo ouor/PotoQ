@@ -74,11 +74,11 @@ interface AlbumDao {
         """
         SELECT ai.album_id AS album_id, COUNT(*) AS count,
                (SELECT m2.id FROM album_item ai2 JOIN media m2 ON m2.id = ai2.media_id
-                 WHERE ai2.album_id = ai.album_id AND m2.volume_present = 1 ORDER BY m2.sort_key DESC LIMIT 1) AS cover_id,
+                 WHERE ai2.album_id = ai.album_id AND m2.volume_present = 1 AND m2.is_trashed = 0 ORDER BY m2.sort_key DESC LIMIT 1) AS cover_id,
                (SELECT m2.media_type FROM album_item ai2 JOIN media m2 ON m2.id = ai2.media_id
-                 WHERE ai2.album_id = ai.album_id AND m2.volume_present = 1 ORDER BY m2.sort_key DESC LIMIT 1) AS cover_type
+                 WHERE ai2.album_id = ai.album_id AND m2.volume_present = 1 AND m2.is_trashed = 0 ORDER BY m2.sort_key DESC LIMIT 1) AS cover_type
         FROM album_item ai JOIN media m ON m.id = ai.media_id
-        WHERE m.volume_present = 1
+        WHERE m.volume_present = 1 AND m.is_trashed = 0
         GROUP BY ai.album_id
         """,
     )

@@ -15,4 +15,11 @@ dependencies {
     implementation(projects.core.settings)
     implementation(projects.core.model)
     implementation(projects.core.common)
+
+    androidTestImplementation(libs.androidx.test.ext.junit)
+    androidTestImplementation(libs.androidx.test.runner)
+    androidTestImplementation(libs.kotlinx.coroutines.test)
+    androidTestImplementation(libs.truth)
+    androidTestImplementation(libs.androidx.paging.testing)
+    androidTestImplementation(projects.core.testing)
 }

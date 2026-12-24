@@ -19,7 +19,8 @@ import javax.inject.Singleton
 
 /**
  * MediaStore `Files` 컬렉션 읽기(ARCHITECTURE 2.6). 쓰기는 하지 않는다.
- * 조회 조건은 언제나 같다: 이미지·동영상, `Android/` 와 숨김 폴더 제외(pending·trashed 는 MediaStore 기본 조회가 뺀다).
+ * 조회 조건은 언제나 같다: 이미지·동영상, `Android/` 와 숨김 폴더 제외, pending 제외(기본), **휴지통 포함**
+ * (`is_trashed` 로 미러에 남겨 되살릴 때 분석 결과가 유지되게 한다).
  */
 @Singleton
 class MediaStoreScanner @Inject constructor(@ApplicationContext private val context: Context) {
@@ -40,6 +41,7 @@ class MediaStoreScanner @Inject constructor(@ApplicationContext private val cont
             putString(ContentResolver.QUERY_ARG_SQL_SORT_ORDER, "${FileColumns.DATE_TAKEN} DESC, ${FileColumns._ID} DESC")
             putInt(ContentResolver.QUERY_ARG_LIMIT, limit)
             putInt(ContentResolver.QUERY_ARG_OFFSET, offset)
+            putInt(MediaStore.QUERY_ARG_MATCH_TRASHED, MediaStore.MATCH_INCLUDE)
         }
         val rows = ArrayList<MediaEntity>(limit)
         var raw = 0
@@ -59,6 +61,7 @@ class MediaStoreScanner @Inject constructor(@ApplicationContext private val cont
         val queryArgs = Bundle().apply {
             putString(ContentResolver.QUERY_ARG_SQL_SELECTION, selection)
             putStringArray(ContentResolver.QUERY_ARG_SQL_SELECTION_ARGS, args)
+            putInt(MediaStore.QUERY_ARG_MATCH_TRASHED, MediaStore.MATCH_INCLUDE)
         }
         resolver.query(MediaStore.Files.getContentUri(volume), arrayOf(FileColumns._ID), queryArgs, null)?.use { c ->
             val out = LongArray(c.count)
@@ -100,6 +103,8 @@ class MediaStoreScanner @Inject constructor(@ApplicationContext private val cont
         val orientation = c.getColumnIndexOrThrow(FileColumns.ORIENTATION)
         val duration = c.getColumnIndexOrThrow(FileColumns.DURATION)
         val favorite = c.getColumnIndexOrThrow(FileColumns.IS_FAVORITE)
+        val trashed = c.getColumnIndexOrThrow(FileColumns.IS_TRASHED)
+        val expires = c.getColumnIndexOrThrow(FileColumns.DATE_EXPIRES)
 
         fun read(c: Cursor, volume: String, zone: ZoneId): MediaEntity? {
             val relativePath = c.stringOrNull(path)
@@ -132,6 +137,8 @@ class MediaStoreScanner @Inject constructor(@ApplicationContext private val cont
                 orientation = c.intOrNull(orientation),
                 durationMs = c.longOrNull(duration),
                 isFavorite = c.getInt(favorite) != 0,
+                isTrashed = c.getInt(trashed) != 0,
+                dateExpires = if (c.getInt(trashed) != 0) c.longOrNull(expires) else null,
                 source = MediaPaths.sourceOf(relativePath),
                 screenshotApp = MediaPaths.screenshotApp(displayName),
                 mediaSig = MediaSignatures.of(relativePath, displayName, sizeBytes, dateTaken),
@@ -145,7 +152,7 @@ class MediaStoreScanner @Inject constructor(@ApplicationContext private val cont
             FileColumns.RELATIVE_PATH, FileColumns.BUCKET_ID, FileColumns.BUCKET_DISPLAY_NAME,
             FileColumns.DATE_TAKEN, FileColumns.DATE_ADDED, FileColumns.DATE_MODIFIED, FileColumns.GENERATION_MODIFIED,
             FileColumns.SIZE, FileColumns.WIDTH, FileColumns.HEIGHT, FileColumns.ORIENTATION, FileColumns.DURATION,
-            FileColumns.IS_FAVORITE,
+            FileColumns.IS_FAVORITE, FileColumns.IS_TRASHED, FileColumns.DATE_EXPIRES,
         )
 
         /** 그리드·뷰어용 content URI(이미지·동영상 컬렉션). */

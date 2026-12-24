@@ -42,6 +42,9 @@ class SqlWhere(val clause: String, val args: List<Any>)
  */
 object MediaFilterSql {
 
+    /** 라이브러리에 보이는 행: 볼륨이 있고 휴지통이 아님. */
+    const val VISIBLE = "m.volume_present = 1 AND m.is_trashed = 0"
+
     /** 보관 판정: 사진 표시, 보관 폴더, 보관 앨범 소속. */
     const val ARCHIVED =
         "(EXISTS(SELECT 1 FROM media_flag f WHERE f.media_id = m.id AND f.is_archived = 1)" +
@@ -76,7 +79,7 @@ object MediaFilterSql {
     fun where(filter: MediaFilter, scope: AlbumScope?): SqlWhere {
         val parts = ArrayList<String>()
         val args = ArrayList<Any>()
-        parts += "m.volume_present = 1"
+        parts += VISIBLE
 
         filter.period?.let {
             parts += "m.sort_key >= ? AND m.sort_key < ?"

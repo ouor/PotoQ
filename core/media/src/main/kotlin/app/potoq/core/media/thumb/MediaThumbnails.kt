@@ -1,0 +1,102 @@
+package app.potoq.core.media.thumb
+
+import android.content.ContentResolver
+import android.content.Context
+import android.os.CancellationSignal
+import android.util.Size
+import app.potoq.core.database.media.MediaTypes
+import app.potoq.core.media.store.MediaStoreScanner
+import app.potoq.core.model.MediaKind
+import app.potoq.core.model.MediaRef
+import coil3.ImageLoader
+import coil3.asImage
+import coil3.decode.DataSource
+import coil3.fetch.FetchResult
+import coil3.fetch.Fetcher
+import coil3.fetch.ImageFetchResult
+import coil3.key.Keyer
+import coil3.memory.MemoryCache
+import coil3.request.Options
+import coil3.size.pxOrElse
+import kotlinx.coroutines.asCoroutineDispatcher
+import kotlinx.coroutines.job
+import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicInteger
+import kotlin.coroutines.coroutineContext
+
+/**
+ * 그리드·목록 썸네일(ADR-0009 r2). Coil 3 모델 = [MediaRef] — UI 는 `AsyncImage(model = ref)` 만 쓴다.
+ *
+ * - `ContentResolver.loadThumbnail`(시스템 썸네일 캐시)을 크기 버킷 2개(256/512 px)로.
+ * - **뷰어에는 쓰지 않는다**: 뷰어는 원본 content URI 를 Coil 기본 경로/telephoto 서브샘플링으로(#167).
+ * - 메모리 캐시 키 = id + 버킷. 내용이 바뀐·지워진 사진은 동기화 변경([invalidate])으로 지운다.
+ */
+object MediaThumbnails {
+    const val SMALL = 256
+    const val LARGE = 512
+
+    fun bucketFor(options: Options): Int {
+        val w = options.size.width.pxOrElse { LARGE }
+        val h = options.size.height.pxOrElse { LARGE }
+        return if (maxOf(w, h) <= SMALL) SMALL else LARGE
+    }
+
+    fun memoryKey(ref: MediaRef, bucket: Int) = "t:${ref.id}:$bucket"
+
+    /** 지워진·바뀐 사진의 메모리 캐시 항목 제거. */
+    fun invalidate(loader: ImageLoader, ids: Collection<Long>) {
+        val cache = loader.memoryCache ?: return
+        for (id in ids) for (b in intArrayOf(SMALL, LARGE)) {
+            cache.remove(MemoryCache.Key("t:$id:$b"))
+        }
+    }
+
+    /** 그리드 디코딩 전용 스레드 4개(분석 디코딩 풀과 별도, ARCHITECTURE 2.9). */
+    val gridDispatcher = Executors.newFixedThreadPool(4) { r ->
+        Thread(r, "potoq-thumb-${counter.incrementAndGet()}")
+    }.asCoroutineDispatcher()
+    private val counter = AtomicInteger()
+
+    /**
+     * Potoq 기본 ImageLoader 설정: [MediaRef] Fetcher·Keyer, 메모리 캐시 힙 25%, 그리드 전용 스레드.
+     * 디스크 캐시는 두지 않는다(시스템 썸네일 캐시를 쓴다). 네트워크 Fetcher 없음(ADR-0007).
+     */
+    fun newImageLoader(context: Context, extra: ImageLoader.Builder.() -> Unit = {}): ImageLoader =
+        ImageLoader.Builder(context)
+            .components {
+                add(ThumbnailFetcher.Factory(context.contentResolver))
+                add(ThumbnailKeyer())
+            }
+            .memoryCache { MemoryCache.Builder().maxSizePercent(context, 0.25).build() }
+            .fetcherCoroutineContext(gridDispatcher)
+            .apply(extra)
+            .build()
+}
+
+class ThumbnailKeyer : Keyer<MediaRef> {
+    override fun key(data: MediaRef, options: Options): String = MediaThumbnails.memoryKey(data, MediaThumbnails.bucketFor(options))
+}
+
+class ThumbnailFetcher(
+    private val ref: MediaRef,
+    private val options: Options,
+    private val resolver: ContentResolver,
+) : Fetcher {
+    override suspend fun fetch(): FetchResult {
+        val px = MediaThumbnails.bucketFor(options)
+        val uri = MediaStoreScanner.contentUri(ref.id, if (ref.kind == MediaKind.VIDEO) MediaTypes.VIDEO else MediaTypes.IMAGE)
+        val signal = CancellationSignal()
+        val handle = coroutineContext.job.invokeOnCompletion { if (it != null) signal.cancel() }
+        val bitmap = try {
+            // fetcherCoroutineContext = gridDispatcher 위에서 돈다(막는 호출).
+            resolver.loadThumbnail(uri, Size(px, px), signal)
+        } finally {
+            handle.dispose()
+        }
+        return ImageFetchResult(image = bitmap.asImage(), isSampled = true, dataSource = DataSource.DISK)
+    }
+
+    class Factory(private val resolver: ContentResolver) : Fetcher.Factory<MediaRef> {
+        override fun create(data: MediaRef, options: Options, imageLoader: ImageLoader): Fetcher = ThumbnailFetcher(data, options, resolver)
+    }
+}

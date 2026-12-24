@@ -2,11 +2,11 @@
   "formatVersion": 1,
   "database": {
     "version": 1,
-    "identityHash": "ea339c82afa258a95a6058443a88d1e2",
+    "identityHash": "6cdb6cc9b7e49b03e7f3b311a129313b",
     "entities": [
       {
         "tableName": "media",
-        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER NOT NULL, `volume_name` TEXT NOT NULL, `volume_present` INTEGER NOT NULL DEFAULT 1, `media_type` INTEGER NOT NULL, `mime` TEXT, `display_name` TEXT, `relative_path` TEXT, `bucket_id` INTEGER, `bucket_name` TEXT, `date_taken` INTEGER, `date_added` INTEGER, `date_modified` INTEGER, `generation_modified` INTEGER, `sort_key` INTEGER NOT NULL, `day_key` INTEGER NOT NULL, `month_key` INTEGER NOT NULL, `size_bytes` INTEGER, `width` INTEGER, `height` INTEGER, `orientation` INTEGER, `duration_ms` INTEGER, `is_favorite` INTEGER NOT NULL DEFAULT 0, `source` INTEGER NOT NULL, `screenshot_app` TEXT, `motion_kind` INTEGER, `motion_offset` INTEGER, `motion_length` INTEGER, `lat_e7` INTEGER, `lon_e7` INTEGER, `media_sig` TEXT NOT NULL, PRIMARY KEY(`id`))",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER NOT NULL, `volume_name` TEXT NOT NULL, `volume_present` INTEGER NOT NULL DEFAULT 1, `media_type` INTEGER NOT NULL, `mime` TEXT, `display_name` TEXT, `relative_path` TEXT, `bucket_id` INTEGER, `bucket_name` TEXT, `date_taken` INTEGER, `date_added` INTEGER, `date_modified` INTEGER, `generation_modified` INTEGER, `sort_key` INTEGER NOT NULL, `day_key` INTEGER NOT NULL, `month_key` INTEGER NOT NULL, `size_bytes` INTEGER, `width` INTEGER, `height` INTEGER, `orientation` INTEGER, `duration_ms` INTEGER, `is_favorite` INTEGER NOT NULL DEFAULT 0, `is_trashed` INTEGER NOT NULL DEFAULT 0, `date_expires` INTEGER, `source` INTEGER NOT NULL, `screenshot_app` TEXT, `motion_kind` INTEGER, `motion_offset` INTEGER, `motion_length` INTEGER, `lat_e7` INTEGER, `lon_e7` INTEGER, `media_sig` TEXT NOT NULL, PRIMARY KEY(`id`))",
         "fields": [
           {
             "fieldPath": "id",
@@ -127,6 +127,18 @@
             "affinity": "INTEGER",
             "notNull": true,
             "defaultValue": "0"
+          },
+          {
+            "fieldPath": "isTrashed",
+            "columnName": "is_trashed",
+            "affinity": "INTEGER",
+            "notNull": true,
+            "defaultValue": "0"
+          },
+          {
+            "fieldPath": "dateExpires",
+            "columnName": "date_expires",
+            "affinity": "INTEGER"
           },
           {
             "fieldPath": "source",
@@ -265,6 +277,16 @@
             ],
             "orders": [],
             "createSql": "CREATE INDEX IF NOT EXISTS `media_sig_idx` ON `${TABLE_NAME}` (`media_sig`)"
+          },
+          {
+            "name": "media_trash",
+            "unique": false,
+            "columnNames": [
+              "is_trashed",
+              "date_expires"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `media_trash` ON `${TABLE_NAME}` (`is_trashed`, `date_expires`)"
           }
         ]
       },
@@ -1025,7 +1047,7 @@
     ],
     "setupQueries": [
       "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
-      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, 'ea339c82afa258a95a6058443a88d1e2')"
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '6cdb6cc9b7e49b03e7f3b311a129313b')"
     ]
   }
 }
