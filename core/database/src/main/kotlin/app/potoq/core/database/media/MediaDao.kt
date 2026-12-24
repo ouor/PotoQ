@@ -35,6 +35,12 @@ data class MediaStamp(
     @ColumnInfo(name = "is_trashed") val isTrashed: Boolean,
     @ColumnInfo(name = "date_modified") val dateModified: Long?,
     @ColumnInfo(name = "size_bytes") val sizeBytes: Long?,
+    // 미러가 MediaStore 밖에서 채우는 열(분석·판별). 동기화 upsert 가 지우지 않도록 옮겨 담는다.
+    @ColumnInfo(name = "lat_e7") val latE7: Int?,
+    @ColumnInfo(name = "lon_e7") val lonE7: Int?,
+    @ColumnInfo(name = "motion_kind") val motionKind: Int?,
+    @ColumnInfo(name = "motion_offset") val motionOffset: Long?,
+    @ColumnInfo(name = "motion_length") val motionLength: Long?,
 )
 
 data class FolderRow(
@@ -80,7 +86,7 @@ interface MediaDao {
     @Query("SELECT id FROM media WHERE volume_name = :volume")
     suspend fun idsIn(volume: String): List<Long>
 
-    @Query("SELECT id, is_trashed, date_modified, size_bytes FROM media WHERE id IN (:ids)")
+    @Query("SELECT id, is_trashed, date_modified, size_bytes, lat_e7, lon_e7, motion_kind, motion_offset, motion_length FROM media WHERE id IN (:ids)")
     suspend fun stamps(ids: List<Long>): List<MediaStamp>
 
     @Query("UPDATE media SET volume_present = :present WHERE volume_name = :volume")
@@ -102,6 +108,10 @@ interface MediaDao {
 
     @Query("UPDATE media SET is_favorite = :favorite WHERE id IN (:ids)")
     suspend fun setFavorite(ids: List<Long>, favorite: Boolean)
+
+    /** 원본 EXIF 위치(E7). 동기화 upsert 는 내용이 같으면 이 값을 지킨다. */
+    @Query("UPDATE media SET lat_e7 = :latE7, lon_e7 = :lonE7 WHERE id = :id")
+    suspend fun setLocation(id: Long, latE7: Int?, lonE7: Int?)
 
     @Query("UPDATE media SET motion_kind = :kind, motion_offset = :offset, motion_length = :length WHERE id = :id")
     suspend fun setMotion(id: Long, kind: Int, offset: Long?, length: Long?)

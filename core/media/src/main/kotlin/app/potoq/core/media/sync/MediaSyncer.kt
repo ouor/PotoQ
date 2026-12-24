@@ -174,7 +174,20 @@ class MediaSyncer @Inject constructor(
         if (rows.isEmpty()) return
         val existing = rows.filter { it.id in before }.map { it.id }
         val stamps = existing.chunked(CHUNK).flatMap { dao.stamps(it) }.associateBy { it.id }
-        db.write { dao.upsert(rows) }
+        // @Upsert 는 모든 열을 덮는다. MediaStore 에 없는 열(위치·움직이는 사진)은 내용이 그대로면 이전 값을 지킨다.
+        // 내용(date_modified·크기)이 바뀐 사진은 null 로 두어 다시 읽게 한다.
+        val merged = rows.map { row ->
+            val old = stamps[row.id]
+            if (old == null || old.dateModified != row.dateModified || old.sizeBytes != row.sizeBytes) row
+            else row.copy(
+                latE7 = row.latE7 ?: old.latE7,
+                lonE7 = row.lonE7 ?: old.lonE7,
+                motionKind = old.motionKind,
+                motionOffset = old.motionOffset,
+                motionLength = old.motionLength,
+            )
+        }
+        db.write { dao.upsert(merged) }
         for (row in rows) {
             val old = stamps[row.id]
             when {

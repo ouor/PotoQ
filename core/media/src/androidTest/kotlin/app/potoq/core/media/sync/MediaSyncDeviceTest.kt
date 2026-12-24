@@ -13,6 +13,7 @@ import app.potoq.core.common.log.PotoqLog
 import app.potoq.core.common.time.Clock
 import app.potoq.core.database.PotoqDatabase
 import app.potoq.core.database.PotoqDatabases
+import app.potoq.core.database.write
 import app.potoq.core.media.boundary.MediaChange
 import app.potoq.core.media.store.MediaAccess
 import app.potoq.core.media.store.MediaStoreScanner
@@ -140,5 +141,24 @@ class MediaSyncDeviceTest {
         val syncMs = measureNanoTime { syncer.sync(whileVisible = true) } / 1e6
         log("bulk: inserted $n in %.0f ms; incremental sync %.0f ms stats=${syncer.lastStats.value}".format(insertMs, syncMs))
         assertThat(syncer.lastStats.value!!.added).isEqualTo(n)
+    }
+
+    /** 위치·움직이는 사진 열은 MediaStore 에 없다 → 다시 동기화해도(전체 재동기화 포함) 내용이 같으면 남아야 한다. */
+    @Test
+    fun derivedColumnsSurviveResync(): Unit = runBlocking {
+        val id = android.content.ContentUris.parseId(fixture.insert(1, System.currentTimeMillis()).single())
+        syncToEnd()
+        val dao = db.mediaDao()
+        db.write {
+            dao.setMotion(id, 1, 100L, 200L)
+            dao.setLocation(id, 375663000, 1269779000)
+        }
+        dao.clearSyncStates() // 다음 sync 는 전체 재동기화 → 모든 행 upsert
+        syncToEnd()
+        val row = dao.byId(id)!!
+        log("derived after full resync: motion=${row.motionKind}/${row.motionOffset}/${row.motionLength} lat=${row.latE7} lon=${row.lonE7}")
+        assertThat(row.motionKind).isEqualTo(1)
+        assertThat(row.motionOffset).isEqualTo(100L)
+        assertThat(row.latE7).isEqualTo(375663000)
     }
 }
