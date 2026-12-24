@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application>
+        <!-- 디버그 빌드 전용 adb 모델 주입(ADR-0010). scripts/dev/push-models.ps1 이 보낸다. 네트워크 사용 없음. -->
+        <receiver
+            android:name="app.potoq.core.download.debug.DebugSideloadReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="app.potoq.debug.SIDELOAD_MODELS" />
+            </intent-filter>
+        </receiver>
+    </application>
+</manifest>
