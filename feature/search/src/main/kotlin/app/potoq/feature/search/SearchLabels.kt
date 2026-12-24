@@ -4,10 +4,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
 import app.potoq.core.domain.SearchRepository
 import app.potoq.core.model.DateRange
+import app.potoq.core.model.PeriodPreset
+import app.potoq.core.model.SearchQuery
 import app.potoq.core.model.KindChip
 import app.potoq.core.model.MediaFilter
 import app.potoq.core.model.MediaSource
-import app.potoq.core.model.SearchQuery
 import app.potoq.core.model.SentFilter
 import java.time.Instant
 import java.time.LocalDate
@@ -24,11 +25,19 @@ enum class PeriodWord(val word: String, val label: Int) {
     ;
 
     fun range(search: SearchRepository): DateRange? = search.parse(word).period?.range
+
+    /** 상대 기간으로 저장할 수 있으면 그 프리셋(DOMAIN_API 7.4). */
+    fun preset(search: SearchRepository): PeriodPreset? = search.parse(word).period?.preset?.takeIf { it in SearchQuery.RELATIVE }
 }
 
 /** 기간 칩 글자: 프리셋과 같으면 "지난달", 아니면 "11월 3일 ~ 11월 9일"/"11월"/"2025년". */
 internal fun periodLabel(range: DateRange, search: SearchRepository, words: (PeriodWord) -> String): String {
     PeriodWord.entries.firstOrNull { it.range(search) == range }?.let { return words(it) }
+    return rangeLabel(range)
+}
+
+/** 범위 그대로의 글자("11월", "2025년", "11월 3일 ~ 11월 9일"). */
+internal fun rangeLabel(range: DateRange): String {
     val zone = ZoneId.systemDefault()
     val start = Instant.ofEpochMilli(range.startMs).atZone(zone).toLocalDate()
     val endIncl = Instant.ofEpochMilli(range.endMsExclusive - 1).atZone(zone).toLocalDate()

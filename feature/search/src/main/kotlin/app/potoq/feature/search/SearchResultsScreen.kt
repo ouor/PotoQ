@@ -330,7 +330,9 @@ fun SearchResultsScreen(initial: SearchQuery, nav: SearchResultsNav, viewModel: 
         Sheet.SAVE -> SaveSheet(
             initialName = q.text.ifBlank { describe(q.copy(text = ""), viewModel.search) },
             summary = describe(q.copy(text = ""), viewModel.search).ifBlank { null },
-            onSave = { name -> sheet = null; viewModel.saveAsAlbum(name) },
+            periodChoice = viewModel.relativeWord()?.let { w -> f.period?.let { rangeLabel(it) } to stringResource(w.label) }
+                ?.let { (fixed, rel) -> fixed?.let { listOf(it, rel) } },
+            onSave = { name, relative -> sheet = null; viewModel.saveAsAlbum(name, relative) },
             onDismiss = { sheet = null },
         )
         null -> Unit
@@ -384,8 +386,15 @@ private fun SortButton(sort: SearchSort, onSort: (SearchSort) -> Unit) {
 
 /** 앨범으로 저장 시트: 이름(기본값 = 검색어) + 조건 요약 + [저장]. */
 @Composable
-private fun SaveSheet(initialName: String, summary: String?, onSave: (String) -> Unit, onDismiss: () -> Unit) {
+private fun SaveSheet(
+    initialName: String,
+    summary: String?,
+    periodChoice: List<String>?,
+    onSave: (name: String, relative: Boolean) -> Unit,
+    onDismiss: () -> Unit,
+) {
     var name by rememberSaveable { mutableStateOf(initialName) }
+    var relative by rememberSaveable { mutableStateOf(true) }
     ConfirmSheet(
         title = stringResource(R.string.save_album),
         subtitle = summary,
@@ -397,7 +406,16 @@ private fun SaveSheet(initialName: String, summary: String?, onSave: (String) ->
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
             )
+            // 기간 저장 방식: [11월] 고정 / [지난달] 매번 새로. 글자 자체가 차이를 보여준다.
+            if (periodChoice != null) {
+                app.potoq.core.designsystem.component.SegmentedToggle(
+                    options = periodChoice,
+                    selectedIndex = if (relative) 1 else 0,
+                    onSelect = { relative = it == 1 },
+                    modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
+                )
+            }
         },
-        actions = { SheetPrimaryButton(stringResource(R.string.save), { onSave(name.trim()) }, enabled = name.isNotBlank()) },
+        actions = { SheetPrimaryButton(stringResource(R.string.save), { onSave(name.trim(), periodChoice != null && relative) }, enabled = name.isNotBlank()) },
     )
 }

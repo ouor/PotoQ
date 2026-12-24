@@ -169,8 +169,17 @@ class SearchResultsViewModel @Inject constructor(
     fun analyzeNow() = viewModelScope.launch { analysis.analyzeAllNow() }
     fun startDownload() = viewModelScope.launch { models.start(allowMetered = true) }
 
-    fun saveAsAlbum(name: String) = viewModelScope.launch {
-        val q = _query.value ?: return@launch
+    /** 지금 기간이 "지난달"처럼 매번 바뀔 수 있는 기간이면 그 단어. */
+    fun relativeWord(): PeriodWord? {
+        val range = _query.value?.filter?.period ?: return null
+        return PeriodWord.entries.firstOrNull { it.range(search) == range && it.preset(search) != null }
+    }
+
+    /** [relative] 면 기간을 상대 기간으로 바꿔 저장(앨범이 매번 그 기간으로 갱신). */
+    fun saveAsAlbum(name: String, relative: Boolean = false) = viewModelScope.launch {
+        val cur = _query.value ?: return@launch
+        val preset = if (relative) relativeWord()?.preset(search) else null
+        val q = if (preset != null) cur.copy(filter = cur.filter.copy(period = null), relativePeriod = preset) else cur
         val id = search.saveAsAlbum(q, name)
         events.send(ResultsEvent.Saved(name, id))
     }
