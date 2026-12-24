@@ -5,6 +5,8 @@ import android.content.pm.ServiceInfo
 import androidx.work.CoroutineWorker
 import androidx.work.ForegroundInfo
 import androidx.work.WorkerParameters
+import app.potoq.core.common.log.PotoqLog
+import app.potoq.core.download.InstallFailure
 import app.potoq.core.download.InstallState
 import dagger.hilt.EntryPoint
 import dagger.hilt.InstallIn
@@ -31,10 +33,37 @@ internal class DownloadWorker(context: Context, params: WorkerParameters) : Coro
             notifications.build(state),
             ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC,
         )
-        setForeground(info(deps.store().state.value))
+        val store = deps.store()
+        // 백그라운드에서 FGS 를 못 띄우면(Android 12+ 제한) Queued 에 멈추지 않게 SYSTEM_REJECTED 로 끝낸다.
+        // 화면의 다시 시도는 앱이 보일 때라 UIDT 로 다시 예약된다.
+        val fgs = runCatching { setForeground(info(store.state.value)) }
+        if (fgs.isFailure) {
+            PotoqLog.w(TAG, fgs.exceptionOrNull()) { "foreground start refused" }
+            val s = store.state.value
+            store.state.value = InstallState.Failed(InstallFailure.SYSTEM_REJECTED, s.bytesSoFar(), s.totalSoFar())
+            return Result.failure()
+        }
         val metered = inputData.getBoolean(DownloadScheduler.KEY_METERED, false)
         val final = deps.runner().run(onMetered = metered) { setForegroundAsync(info(it)) }
         return if (final is InstallState.Installed) Result.success() else Result.failure()
+    }
+
+    private fun InstallState.bytesSoFar(): Long = when (this) {
+        is InstallState.Queued -> bytesDone
+        is InstallState.NotInstalled -> bytesDone
+        is InstallState.Failed -> bytesDone
+        else -> 0L
+    }
+
+    private fun InstallState.totalSoFar(): Long = when (this) {
+        is InstallState.Queued -> totalBytes
+        is InstallState.NotInstalled -> totalBytes
+        is InstallState.Failed -> totalBytes
+        else -> 0L
+    }
+
+    private companion object {
+        const val TAG = "Download"
     }
 
     override suspend fun getForegroundInfo(): ForegroundInfo = ForegroundInfo(
