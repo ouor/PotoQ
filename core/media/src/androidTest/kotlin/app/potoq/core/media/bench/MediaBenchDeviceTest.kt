@@ -60,7 +60,7 @@ class MediaBenchDeviceTest {
         db = PotoqDatabases.build(context, Dispatchers.IO, DB)
         val access = MediaAccess(context)
         syncer = MediaSyncer(db, db.mediaDao(), db.relinkDao(), MediaStoreScanner(context), access, Clock.SYSTEM, scope)
-        motion = MotionPhotos(context, db.mediaDao())
+        motion = MotionPhotos(context, db, db.mediaDao())
         decoder = AndroidMediaDecoder(context, MediaSyncController(syncer, access, motion, scope))
         fixture = MediaStoreFixture(context)
         fixture.cleanup()

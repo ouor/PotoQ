@@ -14,11 +14,14 @@ import app.potoq.core.media.store.MediaStoreScanner
 import app.potoq.core.model.MediaKind
 import app.potoq.core.model.MediaRef
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.ensureActive
 import java.io.File
 import javax.inject.Inject
 import javax.inject.Singleton
-import kotlin.coroutines.coroutineContext
 
 /**
  * 바구니 PDF(B-05): A4(595×842 pt), 여백 24 pt, 장당 한 페이지, 이미지 긴 변 최대 2,000 px(비율 유지, 가운데).
@@ -35,27 +38,36 @@ class PdfBuilder @Inject constructor(@ApplicationContext private val context: Co
         val doc = PdfDocument()
         val paint = Paint(Paint.FILTER_BITMAP_FLAG or Paint.ANTI_ALIAS_FLAG)
         try {
-            refs.forEachIndexed { i, ref ->
-                coroutineContext.ensureActive()
-                val bitmap = load(ref)
-                val page = doc.startPage(PdfDocument.PageInfo.Builder(A4_W, A4_H, i + 1).create())
-                page.canvas.drawColor(Color.WHITE)
-                val box = RectF(MARGIN, MARGIN, A4_W - MARGIN, A4_H - MARGIN)
-                val scale = minOf(box.width() / bitmap.width, box.height() / bitmap.height)
-                val w = bitmap.width * scale
-                val h = bitmap.height * scale
-                val left = box.left + (box.width() - w) / 2
-                val top = box.top + (box.height() - h) / 2
-                page.canvas.drawBitmap(bitmap, null, RectF(left, top, left + w, top + h), paint)
-                doc.finishPage(page)
-                bitmap.recycle()
-                onPage(i + 1)
+            coroutineScope {
+                // 디코딩이 시간 대부분 → [AHEAD] 장 앞서 풀어 두고, 페이지 그리기는 순서대로(PdfDocument 는 한 스레드).
+                val decoded = refs.map { ref -> async(Dispatchers.IO, start = CoroutineStart.LAZY) { load(ref) } }
+                for (i in refs.indices) {
+                    ensureActive()
+                    for (k in i until minOf(i + AHEAD, refs.size)) decoded[k].start()
+                    val bitmap = decoded[i].await()
+                    drawPage(doc, i + 1, bitmap, paint)
+                    bitmap.recycle()
+                    onPage(i + 1)
+                }
             }
             out.outputStream().use { doc.writeTo(it) }
         } finally {
             doc.close()
         }
         return out
+    }
+
+    private fun drawPage(doc: PdfDocument, number: Int, bitmap: Bitmap, paint: Paint) {
+        val page = doc.startPage(PdfDocument.PageInfo.Builder(A4_W, A4_H, number).create())
+        page.canvas.drawColor(Color.WHITE)
+        val box = RectF(MARGIN, MARGIN, A4_W - MARGIN, A4_H - MARGIN)
+        val scale = minOf(box.width() / bitmap.width, box.height() / bitmap.height)
+        val w = bitmap.width * scale
+        val h = bitmap.height * scale
+        val left = box.left + (box.width() - w) / 2
+        val top = box.top + (box.height() - h) / 2
+        page.canvas.drawBitmap(bitmap, null, RectF(left, top, left + w, top + h), paint)
+        doc.finishPage(page)
     }
 
     private fun load(ref: MediaRef): Bitmap {
@@ -97,5 +109,6 @@ class PdfBuilder @Inject constructor(@ApplicationContext private val context: Co
         const val A4_H = 842
         const val MARGIN = 24f
         const val MAX_SIDE = 2_000
+        const val AHEAD = 3
     }
 }

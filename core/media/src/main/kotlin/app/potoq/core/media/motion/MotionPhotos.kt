@@ -3,7 +3,9 @@ package app.potoq.core.media.motion
 import android.content.Context
 import android.net.Uri
 import app.potoq.core.common.log.PotoqLog
+import app.potoq.core.database.PotoqDatabase
 import app.potoq.core.database.media.MediaDao
+import app.potoq.core.database.write
 import app.potoq.core.database.media.MediaTypes
 import app.potoq.core.database.media.MotionCodes
 import app.potoq.core.media.store.MediaStoreScanner
@@ -32,36 +34,46 @@ data class MotionRange(val kind: Int, val offset: Long, val length: Long)
 @Singleton
 class MotionPhotos @Inject constructor(
     @ApplicationContext private val context: Context,
+    private val db: PotoqDatabase,
     private val media: MediaDao,
 ) {
     /** 아직 확인하지 않은 사진을 [limit] 장까지 판별. 반환 = 확인한 수. */
     suspend fun scanPending(limit: Int = 500): Int = withContext(Dispatchers.IO) {
         media.markMotionNotApplicable()
         val pending = media.motionUnchecked(limit)
-        var found = 0
-        for (p in pending) {
+        val results = pending.map { p ->
             coroutineContext.ensureActive()
-            val range = runCatching { probe(MediaStoreScanner.contentUri(p.id, MediaTypes.IMAGE)) }
+            p.id to runCatching { probe(MediaStoreScanner.contentUri(p.id, MediaTypes.IMAGE)) }
                 .onFailure { e -> PotoqLog.w(TAG) { "probe ${p.id}: ${e.javaClass.simpleName}" } }
                 .getOrNull()
-            if (range != null) found++
-            media.setMotion(p.id, range?.kind ?: MotionCodes.NONE, range?.offset, range?.length)
         }
+        // 행마다 따로 쓰면 커밋 비용이 판별보다 크다 → 한 트랜잭션.
+        db.write { results.forEach { (id, r) -> media.setMotion(id, r?.kind ?: MotionCodes.NONE, r?.offset, r?.length) } }
+        val found = results.count { it.second != null }
         if (pending.isNotEmpty()) PotoqLog.i(TAG) { "motion scanned=${pending.size} found=$found" }
         pending.size
     }
 
     fun probe(uri: Uri): MotionRange? =
         context.contentResolver.openFileDescriptor(uri, "r")?.use { pfd ->
-            FileInputStream(pfd.fileDescriptor).channel.use { ch ->
-                val head = read(ch, 0, 12)
-                when {
-                    head.size >= 2 && head[0] == 0xFF.toByte() && head[1] == 0xD8.toByte() -> probeJpeg(ch)
-                    head.size >= 12 && String(head, 4, 4, Charsets.US_ASCII) == "ftyp" -> probeHeic(ch)
-                    else -> null
-                }
-            }
+            FileInputStream(pfd.fileDescriptor).channel.use { MotionProbe.probe(it) }
         }
+
+    private companion object {
+        const val TAG = "Motion"
+    }
+}
+
+/** 파일 내용만 보는 판별(JVM 단위 시험 가능). */
+object MotionProbe {
+    fun probe(ch: FileChannel): MotionRange? {
+        val head = read(ch, 0, 12)
+        return when {
+            head.size >= 2 && head[0] == 0xFF.toByte() && head[1] == 0xD8.toByte() -> probeJpeg(ch)
+            head.size >= 12 && String(head, 4, 4, Charsets.US_ASCII) == "ftyp" -> probeHeic(ch)
+            else -> null
+        }
+    }
 
     private fun probeJpeg(ch: FileChannel): MotionRange? {
         val size = ch.size()
@@ -157,11 +169,8 @@ class MotionPhotos @Inject constructor(
         return buf.array().copyOf(buf.position())
     }
 
-    private companion object {
-        const val TAG = "Motion"
-        const val XMP_NS = "http://ns.adobe.com/xap/1.0/\u0000"
-        const val SEF_MOTION = 0x0A30
-        val MICRO_OFFSET = Regex("""MicroVideoOffset\s*=\s*"(\d+)"""")
-        val ITEM_LENGTH = Regex("""Item:Semantic\s*=\s*"MotionPhoto"[^>]*?Item:Length\s*=\s*"(\d+)"|Item:Length\s*=\s*"(\d+)"[^>]*?Item:Semantic\s*=\s*"MotionPhoto"""")
-    }
+    private const val XMP_NS = "http://ns.adobe.com/xap/1.0/\u0000"
+    private const val SEF_MOTION = 0x0A30
+    private val MICRO_OFFSET = Regex("""MicroVideoOffset\s*=\s*"(\d+)"""")
+    private val ITEM_LENGTH = Regex("""Item:Semantic\s*=\s*"MotionPhoto"[^>]*?Item:Length\s*=\s*"(\d+)"|Item:Length\s*=\s*"(\d+)"[^>]*?Item:Semantic\s*=\s*"MotionPhoto"""")
 }

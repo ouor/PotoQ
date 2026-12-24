@@ -62,17 +62,24 @@ object MediaThumbnails {
      * 디스크 캐시는 끈다(시스템 썸네일 캐시를 쓴다, ARCHITECTURE 2.9 r4). 네트워크 Fetcher 없음(ADR-0007).
      * [configure] 는 `:app` 이 덧붙일 것(디버그 가짜 이미지 등). 디스크 캐시를 다시 켜지 않는다.
      */
-    fun newImageLoader(context: Context, configure: ImageLoader.Builder.() -> Unit = {}): ImageLoader =
-        ImageLoader.Builder(context)
-            .components {
-                add(ThumbnailFetcher.Factory(context.contentResolver))
-                add(ThumbnailKeyer())
-            }
+    fun newImageLoader(context: Context, configure: ImageLoader.Builder.() -> Unit = {}): ImageLoader {
+        // Coil 의 components {} 는 등록부를 통째로 바꾼다. configure 를 먼저 적용해 만든 뒤,
+        // 그 등록부에 우리 Fetcher·Keyer 를 덧붙여 다시 만든다(:app 의 인터셉터 등은 그대로 남는다).
+        val base = ImageLoader.Builder(context)
             .memoryCache { MemoryCache.Builder().maxSizePercent(context, 0.25).build() }
-            .diskCache(null)
-            .fetcherCoroutineContext(gridDispatcher)
             .apply(configure)
             .build()
+        return base.newBuilder()
+            .components(
+                base.components.newBuilder()
+                    .add(ThumbnailFetcher.Factory(context.contentResolver))
+                    .add(ThumbnailKeyer())
+                    .build(),
+            )
+            .diskCache(null)
+            .fetcherCoroutineContext(gridDispatcher)
+            .build()
+    }
 }
 
 class ThumbnailKeyer : Keyer<MediaRef> {

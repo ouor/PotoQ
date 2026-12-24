@@ -112,7 +112,7 @@ class RealLibraryRepository @Inject constructor(
     }
 
     override suspend fun totalBytes(refs: Collection<MediaRef>): Long = withContext(Dispatchers.IO) {
-        refs.mapTo(LinkedHashSet()) { it.id }.chunked(900).sumOf { mediaDao.sizeOf(it).bytes }
+        refs.mapTo(LinkedHashSet()) { it.id }.chunked(900).sumOf { dao.sizeOf(it).bytes }
     }
 
     override fun accessLevel(): Flow<AccessLevel> = access.levelFlow

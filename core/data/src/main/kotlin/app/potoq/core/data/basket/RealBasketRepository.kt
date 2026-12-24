@@ -69,14 +69,14 @@ class RealBasketRepository @Inject constructor(
                 val session = sessions.remove(c.sessionId) ?: return@collect
                 val target = ShareTarget(c.packageName, c.label)
                 recordSent(session, target)
-                sent.tryEmit(SentEvent(session.id, target, session.refs.size))
+                sentFlow.tryEmit(SentEvent(session.id, target, session.refs.size))
             }
         }
     }
 
-    private val sent = MutableSharedFlow<SentEvent>(extraBufferCapacity = 16)
+    private val sentFlow = MutableSharedFlow<SentEvent>(extraBufferCapacity = 16)
 
-    override fun sentEvents(): Flow<SentEvent> = sent.asSharedFlow()
+    override fun sentEvents(): Flow<SentEvent> = sentFlow.asSharedFlow()
 
     override fun basket(): Flow<List<MediaItem>> =
         db.invalidationTracker.createFlow("basket_item", "media", "sent_record", emitInitialState = true).map {
