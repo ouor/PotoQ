@@ -9,11 +9,11 @@ import app.potoq.core.navigation.EntryProviderInstaller
 import app.potoq.core.navigation.PlaceSuggestionKey
 import app.potoq.core.navigation.TrashKey
 import app.potoq.core.navigation.ViewerKey
-import app.potoq.core.ui.M0Placeholder
 import app.potoq.feature.albums.AlbumDetailNav
 import app.potoq.feature.albums.AlbumDetailScreen
 import app.potoq.feature.albums.AlbumsNav
 import app.potoq.feature.albums.AlbumsScreen
+import app.potoq.feature.albums.PlaceSuggestionScreen
 import app.potoq.feature.albums.TrashScreen
 import dagger.Module
 import dagger.Provides
@@ -21,7 +21,7 @@ import dagger.hilt.InstallIn
 import dagger.hilt.android.components.ActivityRetainedComponent
 import dagger.multibindings.IntoSet
 
-/** SC-07 앨범 탭, SC-08 앨범 상세, SC-13 휴지통. SC-09 장소 제안은 아직 자리 화면. */
+/** SC-07 앨범 탭, SC-08 앨범 상세, SC-13 휴지통. SC-09 장소 제안. */
 @Module
 @InstallIn(ActivityRetainedComponent::class)
 object AlbumsEntryModule {
@@ -49,7 +49,7 @@ object AlbumsEntryModule {
                 ),
             )
         }
-        entry<PlaceSuggestionKey> { M0Placeholder("PlaceSuggestionKey") }
+        entry<PlaceSuggestionKey> { key -> PlaceSuggestionScreen(key.suggestionId, back = { navigator.goBack() }) }
         entry<TrashKey> {
             TrashScreen(
                 back = { navigator.goBack() },
