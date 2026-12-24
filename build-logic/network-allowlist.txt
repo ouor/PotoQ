@@ -1,0 +1,13 @@
+# 네트워크 API 참조를 허용하는 클래스 접두어 (verifyNetworkIsolationRelease, ADR-0007).
+# 우리 코드는 :core:download 만. 외부 라이브러리는 "참조는 있으나 우리가 호출하지 않는 경로"만 근거와 함께 적는다.
+# 추가는 아키텍트 리뷰. 실제 참조 목록: app/build/reports/network-isolation/release-bytecode.txt
+app.potoq.core.download.        # 유일한 네트워크 모듈
+okhttp3.                        # :core:download 의 HTTP 클라이언트
+okio.                           # okio 의 Socket 어댑터(Okio.sink(Socket)) — okio 자체는 파일 I/O 용으로 여러 곳에서 쓴다
+
+# --- 외부 라이브러리: 참조만 있고 연결을 열지 않는 클래스(2026-12-25 첫 스캔, 아키텍트 확인 필요) ---
+androidx.core.net.TrafficStatsCompat      # 소켓에 통계 태그를 붙이는 도우미(tagSocket). 연결을 열지 않는다
+androidx.core.net.DatagramSocketWrapper   # 위 TrafficStatsCompat 의 내부 래퍼(태그 전달용)
+androidx.core.text.util.LinkifyCompat     # 주소 링크 감지에 WebView.findAddress(정적 문자열 파서)만 쓴다
+kotlin.io.TextStreamsKt                   # URL.readBytes/readText 확장 함수 정의. 우리 코드는 lint 로 URL 사용 자체를 막는다
+kotlinx.coroutines.internal.FastServiceLoader  # jar 안 META-INF/services 를 읽으려 jar:file URL 을 연다(로컬 파일)

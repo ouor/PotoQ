@@ -1,0 +1,17 @@
+# 병합 매니페스트 권한 허용 목록 (ARCHITECTURE 6장). 늘리려면 아키텍트 리뷰.
+# ${applicationId} 는 변형의 applicationId 로 바뀐다.
+android.permission.INTERNET                     # 모델 다운로드(:core:download)만
+android.permission.ACCESS_NETWORK_STATE         # Wi-Fi 조건(UIDT), WorkManager
+android.permission.RUN_USER_INITIATED_JOBS      # 모델 다운로드 UIDT (ADR-0010 r2)
+android.permission.READ_MEDIA_IMAGES
+android.permission.READ_MEDIA_VIDEO
+android.permission.READ_MEDIA_VISUAL_USER_SELECTED
+android.permission.ACCESS_MEDIA_LOCATION
+android.permission.POST_NOTIFICATIONS
+android.permission.MANAGE_MEDIA                 # 선택 특별 권한, 첫 삭제 때 안내
+android.permission.FOREGROUND_SERVICE
+android.permission.FOREGROUND_SERVICE_DATA_SYNC
+android.permission.FOREGROUND_SERVICE_MEDIA_PROCESSING
+android.permission.WAKE_LOCK                    # WorkManager
+android.permission.RECEIVE_BOOT_COMPLETED       # WorkManager
+${applicationId}.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION   # androidx.core 가 추가(앱 내부 전용 서명 권한)

@@ -1,0 +1,18 @@
+plugins {
+    alias(libs.plugins.potoq.android.library)
+    alias(libs.plugins.potoq.hilt)
+}
+
+// 도메인 리포지토리 실제 구현 + Hilt 바인딩(@RealImpl). 구현이 생기면 여기서 @Binds @RealImpl 로 등록한다.
+dependencies {
+    api(projects.core.domain)
+    implementation(projects.core.database)
+    implementation(projects.core.media)
+    implementation(projects.core.index)
+    implementation(projects.core.ml)
+    implementation(projects.core.analysis)
+    implementation(projects.core.download)
+    implementation(projects.core.settings)
+    implementation(projects.core.model)
+    implementation(projects.core.common)
+}

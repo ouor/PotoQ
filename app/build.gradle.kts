@@ -1,0 +1,67 @@
+plugins {
+    alias(libs.plugins.potoq.android.application)
+    alias(libs.plugins.potoq.hilt)
+}
+
+android {
+    namespace = "app.potoq"
+
+    defaultConfig {
+        applicationId = "app.potoq"
+        versionCode = 1
+        versionName = "0.0.1"
+    }
+
+    buildTypes {
+        debug {
+            applicationIdSuffix = ".debug"
+        }
+        release {
+            // M0: R8 꺼 둠(바이트코드 검사는 축소 전 전체 클래스를 본다). M4 에 R8 + Baseline Profile.
+            isMinifyEnabled = false
+        }
+    }
+
+    packaging {
+        // QNN Skel 을 nativeLibraryDir 에 파일로 풀어야 DSP 가 읽는다(ARCHITECTURE 2.1).
+        jniLibs.useLegacyPackaging = true
+    }
+}
+
+// 릴리스 runtimeClasspath 기준선(ARCHITECTURE 3.2). 새 라이브러리가 들어오면 리뷰에 드러난다.
+// 갱신: ./gradlew :app:dependencyGuardBaseline
+dependencyGuard {
+    configuration("releaseRuntimeClasspath")
+}
+
+dependencies {
+    implementation(projects.feature.onboarding)
+    implementation(projects.feature.photos)
+    implementation(projects.feature.viewer)
+    implementation(projects.feature.search)
+    implementation(projects.feature.similar)
+    implementation(projects.feature.albums)
+    implementation(projects.feature.basket)
+    implementation(projects.feature.cleanup)
+    implementation(projects.feature.settings)
+
+    implementation(projects.core.navigation)
+    implementation(projects.core.designsystem)
+    implementation(projects.core.ui)
+    implementation(projects.core.domain)
+    implementation(projects.core.common)
+    implementation(projects.core.data)
+
+    implementation(libs.androidx.core.ktx)
+    implementation(libs.androidx.activity.compose)
+    implementation(libs.androidx.compose.material3)
+    implementation(libs.androidx.compose.material.icons.core)
+    implementation(libs.androidx.lifecycle.runtime.compose)
+    implementation(libs.androidx.lifecycle.viewmodel.navigation3)
+    implementation(libs.androidx.navigation3.runtime)
+    implementation(libs.androidx.navigation3.ui)
+    implementation(libs.androidx.hilt.lifecycle.viewmodel.compose)
+
+    // 디버그 빌드만: 가짜 데이터(디버그 메뉴에서 실제/가짜 전환). 릴리스 APK 에는 없다.
+    debugImplementation(projects.core.testing)
+}
