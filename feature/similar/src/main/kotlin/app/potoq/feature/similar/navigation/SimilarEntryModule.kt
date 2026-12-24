@@ -43,5 +43,6 @@ object SimilarEntryModule {
         openViewer = { refs, start -> navigator.navigate(ViewerKey(ViewerContext.Refs(refs, start).encode())) },
         openCompare = { navigator.navigate(CompareKey(MediaRefs.encode(it))) },
         openAnalysisSettings = { navigator.navigate(SettingsKey) },
+        compareResults = navigator.results(COMPARE_KEEP),
     )
 }

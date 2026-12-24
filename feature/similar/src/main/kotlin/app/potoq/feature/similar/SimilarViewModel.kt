@@ -99,6 +99,13 @@ class SimilarViewModel @Inject constructor(
         _selectionMode.value = true
     }
 
+    /** 비교 보기에서 고른 남김으로 선택을 바꾼다. */
+    fun selectRefs(refs: List<MediaRef>) {
+        val r = _result.value ?: return
+        val keep = refs.toSet()
+        setSelection(MediaSelection.EMPTY.plus(all(r).filter { it.ref in keep }))
+    }
+
     fun toggleMoreOriginals() = _moreOriginals.update { !it }
 
     fun addToBasket(ref: MediaRef) = viewModelScope.launch { basket.add(listOf(ref)) }

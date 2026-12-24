@@ -57,6 +57,8 @@ data class SearchNav(
     val openAlbum: (AlbumId) -> Unit,
     val openAlbumsTab: () -> Unit,
     val openAnalysisSettings: () -> Unit,
+    /** 찾기 탭을 다시 눌렀거나 다른 화면이 찾기 탭으로 보냈을 때(Navigator.tabSignals) → 검색창 포커스. */
+    val focusSignals: kotlinx.coroutines.flow.Flow<Unit> = kotlinx.coroutines.flow.emptyFlow(),
 )
 
 /**
@@ -74,6 +76,7 @@ fun SearchHomeScreen(nav: SearchNav, viewModel: SearchHomeViewModel = hiltViewMo
     val parsed by viewModel.parsed.collectAsStateWithLifecycle()
     val focusManager = LocalFocusManager.current
     val focus = remember { FocusRequester() }
+    androidx.compose.runtime.LaunchedEffect(nav.focusSignals) { nav.focusSignals.collect { runCatching { focus.requestFocus() } } }
     var focused by remember { mutableStateOf(false) }
     val semantic = viewModel.semanticReady(features)
     val categories = viewModel.categoriesReady(features)

@@ -1,0 +1,270 @@
+package app.potoq.feature.cleanup
+
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.potoq.core.designsystem.component.PhotoCellFrame
+import app.potoq.core.designsystem.component.PhotoCellState
+import app.potoq.core.designsystem.component.PickMark
+import app.potoq.core.designsystem.component.PotoqBigButton
+import app.potoq.core.designsystem.component.PotoqTag
+import app.potoq.core.designsystem.component.PotoqTopBar
+import app.potoq.core.designsystem.component.SegmentedToggle
+import app.potoq.core.designsystem.component.TagTone
+import app.potoq.core.designsystem.component.TopBarIcon
+import app.potoq.core.designsystem.icon.PotoqIcons
+import app.potoq.core.model.CleanupGroup
+import app.potoq.core.model.MediaRef
+import app.potoq.core.model.MediaRefs
+import app.potoq.core.ui.common.HideAppBottomBar
+import app.potoq.core.ui.format.PotoqFormat
+import app.potoq.core.ui.image.MediaImages
+import app.potoq.core.ui.image.MediaThumbnail
+import app.potoq.core.ui.selection.SelectionEffects
+import app.potoq.core.ui.selection.TrashWarningSheet
+import coil3.compose.AsyncImage
+import coil3.request.ImageRequest
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.emptyFlow
+
+/** 비교 보기 결과 키(feature:similar 의 COMPARE_KEEP 과 같은 값 — feature 끼리 의존하지 않으려고 따로 둔다). */
+const val COMPARE_KEEP_RESULT = "compare.keep"
+
+data class PickNav(
+    val close: () -> Unit,
+    val openViewer: (refs: List<MediaRef>, start: MediaRef) -> Unit,
+    val openCompare: (refs: List<MediaRef>, groupId: Long) -> Unit,
+    /** 비교 보기에서 돌아온 남김(MediaRefs.encode). */
+    val compareResults: Flow<String> = emptyFlow(),
+)
+
+/**
+ * SC-12 고르기: [x] "묶음 3 / 41" (날짜·시간 · 8장) ‹ › / 모아 보기 · 한 장씩 · 비교 /
+ * 3열(탭 = 남김, 길게 = 크게, 추천은 "선명" 표지) / 하단 "남김 2장" [건너뛰기] [6장 휴지통으로 · 18MB].
+ * 다 끝나면 "41 / 41" + 확보 용량 + [정리로 돌아가기].
+ */
+@Composable
+fun PickScreen(kind: String, groupId: Long, nav: PickNav, viewModel: PickViewModel = hiltViewModel()) {
+    LaunchedEffect(kind, groupId) { viewModel.start(kind, groupId) }
+    LaunchedEffect(nav.compareResults) {
+        nav.compareResults.collect { viewModel.setKeep(MediaRefs.decode(it).toSet()) }
+    }
+    val order by viewModel.order.collectAsStateWithLifecycle()
+    val index by viewModel.index.collectAsStateWithLifecycle()
+    val group by viewModel.group.collectAsStateWithLifecycle()
+    val keep by viewModel.keep.collectAsStateWithLifecycle()
+    val discard by viewModel.discard.collectAsStateWithLifecycle()
+    val cursor by viewModel.cursor.collectAsStateWithLifecycle()
+    val mode by viewModel.mode.collectAsStateWithLifecycle()
+    val freed by viewModel.freed.collectAsStateWithLifecycle()
+    val warning by viewModel.warning.collectAsStateWithLifecycle()
+    HideAppBottomBar(true)
+    SelectionEffects(viewModel.selectionActions, onDone = {})
+    warning?.let { TrashWarningSheet(it, viewModel::resolveWarning) }
+
+    if (order.isEmpty()) return
+    if (index >= order.size) {
+        Done(order.size, freed, nav.close)
+        return
+    }
+    val g = group
+    val single = mode == PickMode.SINGLE && g != null && cursor < g.members.size
+
+    Column(Modifier.fillMaxSize()) {
+        PotoqTopBar(
+            title = stringResource(R.string.pick_group, index + 1, order.size),
+            subtitle = g?.let {
+                if (single) {
+                    stringResource(R.string.pick_position, cursor + 1, it.members.size)
+                } else {
+                    stringResource(R.string.pick_sub, PotoqFormat.dateTimeLong(it.startMs), PotoqFormat.photos(it.members.size))
+                }
+            },
+            onBack = nav.close,
+            navigationIcon = PotoqIcons.Close,
+            navigationLabel = stringResource(R.string.pick_close),
+            actions = {
+                if (order.size > 1) {
+                    TopBarIcon(PotoqIcons.Back, stringResource(R.string.pick_prev), { viewModel.go(-1) }, enabled = index > 0)
+                    TopBarIcon(PotoqIcons.Chevron, stringResource(R.string.pick_next), { viewModel.go(1) }, enabled = index < order.size - 1)
+                }
+            },
+        )
+        SegmentedToggle(
+            options = listOf(stringResource(R.string.pick_grid), stringResource(R.string.pick_single), stringResource(R.string.pick_compare)),
+            selectedIndex = if (single) 1 else 0,
+            onSelect = { i ->
+                when (i) {
+                    0 -> viewModel.setMode(PickMode.GRID)
+                    1 -> viewModel.setMode(PickMode.SINGLE)
+                    else -> g?.let { nav.openCompare(compareRefs(it, keep), it.id) }
+                }
+            },
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+        )
+        Box(Modifier.weight(1f)) {
+            when {
+                g == null -> Unit
+                single -> Single(g, cursor, viewModel)
+                else -> Grid(g, keep, discard, viewModel::toggleKeep) { nav.openViewer(g.members.map { it.item.ref }, it) }
+            }
+        }
+        if (g != null) Footer(g, keep, viewModel)
+    }
+}
+
+private fun compareRefs(g: CleanupGroup, keep: Set<MediaRef>): List<MediaRef> {
+    val refs = g.members.map { it.item.ref }
+    val first = (listOfNotNull(g.recommended) + keep).distinct()
+    return (first + refs).distinct().take(4)
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun Grid(g: CleanupGroup, keep: Set<MediaRef>, discard: Set<MediaRef>, onToggle: (MediaRef) -> Unit, onOpen: (MediaRef) -> Unit) {
+    val haptic = LocalHapticFeedback.current
+    val keepLabel = stringResource(R.string.pick_keep_a11y)
+    LazyVerticalGrid(
+        columns = GridCells.Fixed(3),
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+        contentPadding = PaddingValues(horizontal = 4.dp, vertical = 4.dp),
+        modifier = Modifier.fillMaxSize(),
+    ) {
+        items(g.members, key = { "${it.item.ref.kind}:${it.item.ref.id}" }) { m ->
+            val ref = m.item.ref
+            val kept = ref in keep
+            PhotoCellFrame(
+                PhotoCellState(
+                    pick = when {
+                        kept -> PickMark.KEPT
+                        keep.isNotEmpty() || ref in discard -> PickMark.CANDIDATE
+                        else -> PickMark.NONE
+                    },
+                    sharp = m.isRecommended,
+                    favorite = m.item.isFavorite,
+                ),
+                Modifier
+                    .semantics {
+                        role = Role.Checkbox
+                        selected = kept
+                    }
+                    .combinedClickable(
+                        onClickLabel = keepLabel,
+                        onClick = { onToggle(ref) },
+                        onLongClick = {
+                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                            onOpen(ref)
+                        },
+                    ),
+            ) { MediaThumbnail(ref, sizePx = MediaImages.LARGE) }
+        }
+    }
+}
+
+@Composable
+private fun Single(g: CleanupGroup, cursor: Int, viewModel: PickViewModel) {
+    val m = g.members[cursor]
+    val context = LocalContext.current
+    Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
+        SwipePickCard(onDecide = viewModel::decide, modifier = Modifier.weight(1f).fillMaxWidth()) {
+            AsyncImage(
+                model = ImageRequest.Builder(context).data(MediaImages.contentUri(m.item.ref)).size(1440).build(),
+                contentDescription = PotoqFormat.time(m.item.takenAt),
+                contentScale = ContentScale.Fit,
+                modifier = Modifier.fillMaxSize(),
+            )
+            Row(Modifier.align(Alignment.BottomStart).padding(12.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                if (m.isRecommended) PotoqTag(stringResource(app.potoq.core.designsystem.R.string.ds_sharp), icon = PotoqIcons.Sharp, tone = TagTone.PRIMARY)
+            }
+        }
+        Row(Modifier.fillMaxWidth().padding(vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            TextButton(onClick = viewModel::undoDecision, enabled = cursor > 0) {
+                Icon(PotoqIcons.Undo, null, Modifier.padding(end = 4.dp))
+                Text(stringResource(R.string.pick_undo))
+            }
+            Spacer(Modifier.weight(1f))
+            OutlinedButton(onClick = { viewModel.decide(false) }) {
+                Icon(PotoqIcons.Discard, null, Modifier.padding(end = 4.dp))
+                Text(stringResource(R.string.pick_discard))
+            }
+            FilledTonalButton(onClick = { viewModel.decide(true) }) {
+                Icon(PotoqIcons.Keep, null, Modifier.padding(end = 4.dp))
+                Text(stringResource(R.string.pick_keep))
+            }
+        }
+    }
+}
+
+@Composable
+private fun Footer(g: CleanupGroup, keep: Set<MediaRef>, viewModel: PickViewModel) {
+    val rest = g.members.filterNot { it.item.ref in keep }
+    androidx.compose.material3.Surface(color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = Modifier.fillMaxWidth()) {
+        Column(Modifier.navigationBarsPadding().padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                PotoqTag(stringResource(R.string.pick_kept, PotoqFormat.photos(keep.size)), icon = PotoqIcons.Keep, tone = TagTone.KEEP)
+                Spacer(Modifier.weight(1f))
+                TextButton(onClick = viewModel::skip) { Text(stringResource(R.string.pick_skip)) }
+            }
+            PotoqBigButton(
+                stringResource(R.string.trash_n, PotoqFormat.photos(rest.size), PotoqFormat.bytes(rest.sumOf { it.item.sizeBytes })),
+                viewModel::apply,
+                enabled = keep.isNotEmpty() && rest.isNotEmpty(),
+            )
+        }
+    }
+}
+
+@Composable
+private fun Done(total: Int, freed: Long, close: () -> Unit) {
+    Column(Modifier.fillMaxSize().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+        Icon(PotoqIcons.Done, null, tint = MaterialTheme.colorScheme.tertiary, modifier = Modifier.size(64.dp))
+        Text(stringResource(R.string.pick_done_title, total), style = MaterialTheme.typography.headlineMedium, modifier = Modifier.padding(top = 16.dp))
+        if (freed > 0) {
+            Text(
+                stringResource(R.string.pick_done_freed, PotoqFormat.bytes(freed)),
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(top = 4.dp),
+            )
+        }
+        Spacer(Modifier.size(32.dp))
+        PotoqBigButton(stringResource(R.string.pick_back_to_cleanup), close)
+    }
+}

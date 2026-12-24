@@ -18,6 +18,8 @@ import app.potoq.feature.search.SearchNav
 import app.potoq.feature.search.SearchResultsNav
 import app.potoq.feature.search.SearchResultsScreen
 import dagger.Module
+import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.map
 import dagger.Provides
 import dagger.hilt.InstallIn
 import dagger.hilt.android.components.ActivityRetainedComponent
@@ -38,6 +40,7 @@ object SearchEntryModule {
                     openAlbum = openAlbum,
                     openAlbumsTab = { navigator.navigate(AlbumsKey) },
                     openAnalysisSettings = { navigator.navigate(SettingsKey) },
+                    focusSignals = navigator.tabSignals.filter { it == SearchKey }.map { },
                 ),
             )
         }
@@ -51,8 +54,12 @@ object SearchEntryModule {
                     openCompare = { navigator.navigate(CompareKey(MediaRefs.encode(it))) },
                     openAlbum = openAlbum,
                     openAnalysisSettings = { navigator.navigate(SettingsKey) },
+                    compareResults = navigator.results(COMPARE_KEEP),
                 ),
             )
         }
     }
+
+    /** 비교 보기 결과 키(feature:similar 와 같은 값). */
+    private const val COMPARE_KEEP = "compare.keep"
 }

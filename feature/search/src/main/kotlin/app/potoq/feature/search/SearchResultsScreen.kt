@@ -83,6 +83,8 @@ data class SearchResultsNav(
     val openCompare: (List<MediaRef>) -> Unit,
     val openAlbum: (AlbumId) -> Unit,
     val openAnalysisSettings: () -> Unit,
+    /** 비교 보기에서 [남긴 사진 선택]으로 돌아온 값(MediaRefs.encode). */
+    val compareResults: kotlinx.coroutines.flow.Flow<String> = kotlinx.coroutines.flow.emptyFlow(),
 )
 
 private enum class Sheet { PERIOD, KIND, SOURCE, ALBUM, SENT, SAVE }
@@ -94,6 +96,7 @@ private enum class Sheet { PERIOD, KIND, SOURCE, ALBUM, SENT, SAVE }
 @Composable
 fun SearchResultsScreen(initial: SearchQuery, nav: SearchResultsNav, viewModel: SearchResultsViewModel = hiltViewModel()) {
     LaunchedEffect(initial) { viewModel.start(initial) }
+    LaunchedEffect(nav.compareResults) { nav.compareResults.collect { viewModel.selectRefs(app.potoq.core.model.MediaRefs.decode(it)) } }
     val query by viewModel.query.collectAsStateWithLifecycle()
     val text by viewModel.text.collectAsStateWithLifecycle()
     val result by viewModel.result.collectAsStateWithLifecycle()

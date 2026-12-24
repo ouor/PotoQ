@@ -60,7 +60,10 @@ import app.potoq.core.ui.selection.SelectionEffects
 import app.potoq.core.ui.status.AnalysisProgressChip
 import app.potoq.core.ui.status.StatusBanner
 import app.potoq.core.ui.status.StatusBannerActions
+import app.potoq.core.model.MediaRefs
 import coil3.compose.AsyncImage
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.emptyFlow
 import kotlin.math.roundToInt
 
 data class SimilarNav(
@@ -68,6 +71,8 @@ data class SimilarNav(
     val openViewer: (refs: List<MediaRef>, start: MediaRef) -> Unit,
     val openCompare: (List<MediaRef>) -> Unit,
     val openAnalysisSettings: () -> Unit,
+    /** 비교 보기에서 [남긴 사진 선택]으로 돌아온 값(MediaRefs.encode). */
+    val compareResults: Flow<String> = emptyFlow(),
 )
 
 /**
@@ -77,6 +82,7 @@ data class SimilarNav(
 @Composable
 fun SimilarScreen(basis: SimilarBasis, nav: SimilarNav, viewModel: SimilarViewModel = hiltViewModel()) {
     LaunchedEffect(basis) { viewModel.start(basis) }
+    LaunchedEffect(nav.compareResults) { nav.compareResults.collect { viewModel.selectRefs(MediaRefs.decode(it)) } }
     val result by viewModel.result.collectAsStateWithLifecycle()
     val status by viewModel.status.collectAsStateWithLifecycle()
     val banner by viewModel.banner.collectAsStateWithLifecycle()

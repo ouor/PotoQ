@@ -1,0 +1,206 @@
+package app.potoq.feature.cleanup
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import app.potoq.core.domain.AlbumRepository
+import app.potoq.core.domain.BasketRepository
+import app.potoq.core.domain.CleanupRepository
+import app.potoq.core.domain.MediaActions
+import app.potoq.core.domain.usecase.ShareUseCase
+import app.potoq.core.domain.usecase.TrashChoice
+import app.potoq.core.domain.usecase.TrashPlan
+import app.potoq.core.domain.usecase.TrashWithWarningsUseCase
+import app.potoq.core.model.CleanupGroup
+import app.potoq.core.model.CleanupKind
+import app.potoq.core.model.MediaRef
+import app.potoq.core.model.PickProgress
+import app.potoq.core.ui.selection.SelectionActions
+import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.onEach
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import javax.inject.Inject
+
+enum class PickMode { GRID, SINGLE, COMPARE }
+
+/** 한 장씩 모드의 한 번의 결정(되돌리기용). */
+private data class Decision(val ref: MediaRef, val keep: Boolean)
+
+@OptIn(ExperimentalCoroutinesApi::class)
+@HiltViewModel
+class PickViewModel @Inject constructor(
+    private val cleanup: CleanupRepository,
+    private val trashWithWarnings: TrashWithWarningsUseCase,
+    basket: BasketRepository,
+    actions: MediaActions,
+    albums: AlbumRepository,
+    share: ShareUseCase,
+) : ViewModel() {
+
+    val selectionActions = SelectionActions(basket, actions, albums, trashWithWarnings, share).also { it.attach(viewModelScope) }
+
+    /** 들어올 때의 묶음 순서("묶음 3 / 41" 의 분모). 정리한 묶음이 사라져도 번호는 그대로. */
+    private val _order = MutableStateFlow<List<Long>>(emptyList())
+    val order: StateFlow<List<Long>> = _order
+
+    private val _index = MutableStateFlow(0)
+    val index: StateFlow<Int> = _index
+
+    val group: StateFlow<CleanupGroup?> = _index.flatMapLatest { i ->
+        _order.value.getOrNull(i)?.let { cleanup.group(it) } ?: flowOf(null)
+    }.onEach { g -> if (g != null) loadProgress(g) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    private val _keep = MutableStateFlow<Set<MediaRef>>(emptySet())
+    val keep: StateFlow<Set<MediaRef>> = _keep
+
+    private val _discard = MutableStateFlow<Set<MediaRef>>(emptySet())
+    val discard: StateFlow<Set<MediaRef>> = _discard
+
+    private val _cursor = MutableStateFlow(0)
+    val cursor: StateFlow<Int> = _cursor
+    private val history = ArrayDeque<Decision>()
+
+    private val _mode = MutableStateFlow(PickMode.GRID)
+    val mode: StateFlow<PickMode> = _mode
+
+    private val _freed = MutableStateFlow(0L)
+    val freed: StateFlow<Long> = _freed
+
+    private val _warning = MutableStateFlow<TrashPlan.NeedsChoice?>(null)
+    val warning: StateFlow<TrashPlan.NeedsChoice?> = _warning
+
+    private var loadedFor: Long? = null
+
+    val done: Boolean get() = _order.value.isNotEmpty() && _index.value >= _order.value.size
+
+    fun start(kind: String, groupId: Long) {
+        if (_order.value.isNotEmpty()) return
+        viewModelScope.launch {
+            val ids = if (kind == DAY) listOf(groupId) else cleanup.groupIds(CleanupKind.valueOf(kind)).first()
+            val list = if (groupId in ids) ids else listOf(groupId) + ids
+            _order.value = list
+            _index.value = list.indexOf(groupId).coerceAtLeast(0)
+        }
+    }
+
+    private suspend fun loadProgress(g: CleanupGroup) {
+        if (loadedFor == g.id) return
+        loadedFor = g.id
+        history.clear()
+        val p = cleanup.pickProgress(g.id)
+        _keep.value = p?.keep.orEmpty()
+        _discard.value = p?.discard.orEmpty()
+        _cursor.value = (p?.cursor ?: 0).coerceIn(0, g.members.size)
+    }
+
+    fun setMode(m: PickMode) {
+        _mode.value = m
+    }
+
+    fun toggleKeep(ref: MediaRef) {
+        _keep.update { if (ref in it) it - ref else it + ref }
+        _discard.update { it - ref }
+        save()
+    }
+
+    fun setKeep(refs: Set<MediaRef>) {
+        _keep.value = refs
+        save()
+    }
+
+    /** 한 장씩: 위로 = 남기기, 아래로 = 정리 후보. */
+    fun decide(keep: Boolean) {
+        val g = group.value ?: return
+        val ref = g.members.getOrNull(_cursor.value)?.item?.ref ?: return
+        history.addLast(Decision(ref, keep))
+        if (keep) {
+            _keep.update { it + ref }
+            _discard.update { it - ref }
+        } else {
+            _discard.update { it + ref }
+            _keep.update { it - ref }
+        }
+        _cursor.update { it + 1 }
+        if (_cursor.value >= g.members.size) _mode.value = PickMode.GRID
+        save()
+    }
+
+    fun undoDecision() {
+        val d = history.removeLastOrNull() ?: return
+        _keep.update { it - d.ref }
+        _discard.update { it - d.ref }
+        _cursor.update { (it - 1).coerceAtLeast(0) }
+        save()
+    }
+
+    val canUndo: Boolean get() = history.isNotEmpty()
+
+    private fun save() {
+        val id = loadedFor ?: return
+        val p = PickProgress(_cursor.value, _keep.value, _discard.value)
+        viewModelScope.launch { cleanup.savePick(id, p) }
+    }
+
+    fun go(delta: Int) {
+        val next = (_index.value + delta).coerceIn(0, _order.value.size)
+        if (next != _index.value) _index.value = next
+    }
+
+    fun skip() = go(1)
+
+    /** 남김을 뺀 나머지를 휴지통으로. 챙긴 사진이 섞여 있으면 경고 시트 먼저. */
+    fun apply() = viewModelScope.launch {
+        val g = group.value ?: return@launch
+        val keep = _keep.value
+        if (keep.isEmpty()) return@launch
+        val rest = g.members.map { it.item.ref }.filterNot { it in keep }
+        if (rest.isEmpty()) {
+            skip()
+            return@launch
+        }
+        when (val plan = trashWithWarnings.check(rest)) {
+            is TrashPlan.Ready -> run(g, keep, rest)
+            is TrashPlan.NeedsChoice -> _warning.value = plan
+        }
+    }
+
+    fun resolveWarning(choice: TrashChoice?) = viewModelScope.launch {
+        val plan = _warning.value ?: return@launch
+        _warning.value = null
+        val g = group.value ?: return@launch
+        when (choice) {
+            null -> Unit
+            TrashChoice.ALL -> run(g, _keep.value, plan.refs)
+            TrashChoice.SKIP_FLAGGED -> {
+                val flagged = plan.warnings.flagged
+                val rest = plan.refs.filterNot { it in flagged }
+                if (rest.isEmpty()) skip() else run(g, _keep.value + flagged, rest)
+            }
+        }
+    }
+
+    private fun run(g: CleanupGroup, keep: Set<MediaRef>, rest: List<MediaRef>) {
+        val bytes = g.members.filter { it.item.ref in rest }.sumOf { it.item.sizeBytes }
+        viewModelScope.launch {
+            val r = cleanup.apply(g.id, keep)
+            selectionActions.handleResult(r, rest)
+            if (r is app.potoq.core.model.ActionResult.Done || r is app.potoq.core.model.ActionResult.NeedsUserConfirmation) {
+                _freed.update { it + bytes }
+                skip()
+            }
+        }
+    }
+
+    companion object {
+        const val DAY = "DAY"
+    }
+}

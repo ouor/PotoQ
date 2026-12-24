@@ -1,0 +1,144 @@
+package app.potoq.feature.cleanup
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.Icon
+import androidx.compose.material3.ListItem
+import androidx.compose.material3.ListItemDefaults
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.foundation.clickable
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.potoq.core.designsystem.PotoqTheme
+import app.potoq.core.designsystem.component.CleanupCard
+import app.potoq.core.designsystem.component.EmptyState
+import app.potoq.core.designsystem.component.PotoqTopBar
+import app.potoq.core.designsystem.component.StorageSummaryCard
+import app.potoq.core.designsystem.icon.PotoqIcons
+import app.potoq.core.model.CandidateParams
+import app.potoq.core.model.CleanupCard as CardModel
+import app.potoq.core.model.CleanupKind
+import app.potoq.core.model.CleanupSummary
+import app.potoq.core.ui.format.PotoqFormat
+import app.potoq.core.ui.image.MediaThumbnail
+import app.potoq.core.ui.status.AnalysisProgressChip
+import app.potoq.core.ui.status.StatusBanner
+import app.potoq.core.ui.status.StatusBannerActions
+
+data class CleanupNav(
+    val openPick: (CleanupKind, groupId: Long) -> Unit,
+    val openList: (CleanupKind) -> Unit,
+    val openTrash: () -> Unit,
+    val openAnalysisSettings: () -> Unit,
+)
+
+/**
+ * SC-11 정리 탭: "정리" + 분석 칩 / 저장 공간 막대("확보 가능 1.2GB") / 종류별 카드(장수·용량·미리보기) / 휴지통 줄.
+ * 카드 설명 문구 없음 — 제목·숫자·미리보기가 말한다.
+ */
+@Composable
+fun CleanupScreen(nav: CleanupNav, viewModel: CleanupViewModel = hiltViewModel()) {
+    val summary by viewModel.summary.collectAsStateWithLifecycle()
+    val bursts by viewModel.burstGroups.collectAsStateWithLifecycle()
+    val duplicates by viewModel.duplicateGroups.collectAsStateWithLifecycle()
+    val trash by viewModel.trash.collectAsStateWithLifecycle()
+    val status by viewModel.status.collectAsStateWithLifecycle()
+    val banner by viewModel.banner.collectAsStateWithLifecycle()
+    val params by viewModel.params.collectAsStateWithLifecycle()
+
+    Column(Modifier.fillMaxSize()) {
+        PotoqTopBar(
+            title = stringResource(R.string.cleanup_title),
+            actions = { AnalysisProgressChip(status, nav.openAnalysisSettings, compact = true) },
+        )
+        val s = summary ?: return@Column
+        val cards = s.cards.filter { it.ready && it.count > 0 }
+        LazyColumn(
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+            modifier = Modifier.fillMaxSize(),
+        ) {
+            banner?.let { b -> item("banner") { StatusBanner(b, StatusBannerActions(onOpen = nav.openAnalysisSettings)) } }
+            item("storage") { Storage(s) }
+            if (cards.isEmpty()) {
+                item("empty") { EmptyState(PotoqIcons.NothingToClean, stringResource(R.string.cleanup_nothing)) }
+            }
+            items(cards, key = { it.kind.name }) { card ->
+                val groups = when (card.kind) {
+                    CleanupKind.SIMILAR_BURST -> bursts
+                    CleanupKind.DUPLICATE -> duplicates
+                    else -> emptyList()
+                }
+                CleanupCard(
+                    title = stringResource(card.kind.title),
+                    meta = meta(card, groups.size, params),
+                    previewCount = card.previews.size.coerceAtMost(4),
+                    onClick = {
+                        if (card.kind.isGrouped) groups.firstOrNull()?.let { nav.openPick(card.kind, it) } else nav.openList(card.kind)
+                    },
+                ) { i -> MediaThumbnail(card.previews[i]) }
+            }
+            if (trash.count > 0) {
+                item("trash") {
+                    ListItem(
+                        modifier = Modifier.clickable(onClick = nav.openTrash),
+                        leadingContent = { Icon(PotoqIcons.Delete, null) },
+                        headlineContent = { Text(stringResource(R.string.cleanup_trash)) },
+                        supportingContent = { Text(stringResource(R.string.cleanup_trash_meta, PotoqFormat.photos(trash.count), PotoqFormat.bytes(trash.totalBytes))) },
+                        trailingContent = { Icon(PotoqIcons.Chevron, null) },
+                        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun Storage(s: CleanupSummary) {
+    val total = s.deviceTotalBytes.coerceAtLeast(1)
+    val used = (s.deviceTotalBytes - s.deviceFreeBytes).coerceAtLeast(0)
+    StorageSummaryCard(
+        label = stringResource(R.string.cleanup_reclaimable),
+        amount = PotoqFormat.bytes(s.reclaimableBytes),
+        usedFraction = used / total.toFloat(),
+        freeUpFraction = (s.reclaimableBytes / total.toFloat()).coerceAtMost(used / total.toFloat()),
+        legend = listOf(
+            stringResource(R.string.cleanup_used, PotoqFormat.bytes(used)) to PotoqTheme.colors.storageUsed,
+            stringResource(R.string.cleanup_free_up, PotoqFormat.bytes(s.reclaimableBytes)) to PotoqTheme.colors.storageFreeUp,
+            stringResource(R.string.cleanup_left, PotoqFormat.bytes(s.deviceFreeBytes)) to MaterialTheme.colorScheme.surfaceContainerHighest,
+        ),
+    )
+}
+
+@Composable
+private fun meta(card: CardModel, groups: Int, params: CandidateParams): String {
+    val n = PotoqFormat.photos(card.count)
+    val b = PotoqFormat.bytes(card.bytes)
+    return when (card.kind) {
+        CleanupKind.SIMILAR_BURST -> stringResource(R.string.meta_groups, groups, n, b)
+        CleanupKind.OLD_CAPTURE -> stringResource(R.string.meta_old, params.olderThanDays, n, b)
+        CleanupKind.LARGE_VIDEO -> stringResource(R.string.meta_videos, card.count, b)
+        else -> stringResource(R.string.meta_photos, n, b)
+    }
+}
+
+internal val CleanupKind.title: Int
+    get() = when (this) {
+        CleanupKind.SIMILAR_BURST -> R.string.kind_burst
+        CleanupKind.DUPLICATE -> R.string.kind_duplicate
+        CleanupKind.BLURRY -> R.string.kind_blurry
+        CleanupKind.OLD_CAPTURE -> R.string.kind_old_capture
+        CleanupKind.LARGE_VIDEO -> R.string.kind_large_video
+    }

@@ -158,6 +158,14 @@ class SearchResultsViewModel @Inject constructor(
         _selectionMode.value = true
     }
 
+    /** 비교 보기에서 고른 남김으로 선택을 바꾼다. */
+    fun selectRefs(refs: List<app.potoq.core.model.MediaRef>) {
+        val r = result.value ?: return
+        val keep = refs.toSet()
+        val items = (r.groups.flatMap { g -> g.hits.map { it.item } } + r.others.map { it.item }).filter { it.ref in keep }
+        setSelection(MediaSelection.EMPTY.plus(items))
+    }
+
     fun analyzeNow() = viewModelScope.launch { analysis.analyzeAllNow() }
     fun startDownload() = viewModelScope.launch { models.start(allowMetered = true) }
 

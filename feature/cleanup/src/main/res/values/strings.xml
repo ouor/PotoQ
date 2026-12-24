@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 정리·고르기. 정보·라벨만(DESIGN_SYSTEM 9.0). -->
+<resources>
+    <string name="cleanup_title">정리</string>
+    <string name="cleanup_reclaimable">확보 가능</string>
+    <string name="cleanup_used">사용 중 %1$s</string>
+    <string name="cleanup_free_up">확보 가능 %1$s</string>
+    <string name="cleanup_left">남은 공간 %1$s</string>
+    <string name="cleanup_nothing">정리할 사진 없음</string>
+    <string name="cleanup_trash">휴지통</string>
+    <string name="cleanup_trash_meta">%1$s · %2$s</string>
+
+    <string name="kind_burst">비슷한 컷 묶음</string>
+    <string name="kind_duplicate">중복</string>
+    <string name="kind_blurry">흐리거나 실수로 찍은 사진</string>
+    <string name="kind_old_capture">오래된 캡처</string>
+    <string name="kind_large_video">큰 동영상</string>
+
+    <string name="meta_groups">%1$d묶음 · %2$s · %3$s</string>
+    <string name="meta_photos">%1$s · %2$s</string>
+    <string name="meta_old">%1$d일 지남 · %2$s · %3$s</string>
+    <string name="meta_videos">%1$d개 · %2$s</string>
+
+    <string name="trash_n">%1$s 휴지통으로 · %2$s</string>
+    <string name="select_all">전체 선택</string>
+    <string name="select_none">선택 해제</string>
+
+    <string name="pick_group">묶음 %1$d / %2$d</string>
+    <string name="pick_prev">이전 묶음</string>
+    <string name="pick_next">다음 묶음</string>
+    <string name="pick_close">닫기</string>
+    <string name="pick_grid">모아 보기</string>
+    <string name="pick_single">한 장씩</string>
+    <string name="pick_compare">비교</string>
+    <string name="pick_kept">남김 %1$s</string>
+    <string name="pick_skip">건너뛰기</string>
+    <string name="pick_keep">남기기</string>
+    <string name="pick_discard">정리 후보</string>
+    <string name="pick_undo">되돌리기</string>
+    <string name="pick_position">%1$d / %2$d장</string>
+    <string name="pick_sub">%1$s · %2$s</string>
+    <string name="pick_done_title">%1$d / %1$d</string>
+    <string name="pick_done_freed">%1$s 확보</string>
+    <string name="pick_back_to_cleanup">정리로 돌아가기</string>
+    <string name="pick_trashed">%1$s 휴지통으로 옮김</string>
+    <string name="pick_keep_a11y">남기기 표시</string>
+</resources>
