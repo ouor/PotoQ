@@ -30,6 +30,7 @@ import javax.inject.Singleton
 class MediaSyncController @Inject constructor(
     private val syncer: MediaSyncer,
     private val access: MediaAccess,
+    private val motion: app.potoq.core.media.motion.MotionPhotos,
     @ApplicationScope private val scope: CoroutineScope,
 ) {
     private val attached = AtomicBoolean(false)
@@ -67,7 +68,10 @@ class MediaSyncController @Inject constructor(
     private fun onForeground(app: Application) {
         access.refresh()
         app.contentResolver.registerContentObserver(MediaStore.Files.getContentUri(MediaStore.VOLUME_EXTERNAL), true, observer)
-        scope.launch { syncer.sync(whileVisible = true) }
+        scope.launch {
+            syncer.sync(whileVisible = true)
+            scanMotion()
+        }
     }
 
     private fun onBackground(app: Application) {
@@ -80,10 +84,18 @@ class MediaSyncController @Inject constructor(
         pending = scope.launch {
             delay(DEBOUNCE_MS)
             syncer.sync(whileVisible = isVisible)
+            scanMotion()
         }
+    }
+
+    /** 동기화 뒤 움직이는 사진 판별을 조금씩(파일 앞·끝 몇 KB 만 읽는다). 파일 하나가 실패해도 그 사진만 NONE. */
+    private suspend fun scanMotion() {
+        while (motion.scanPending(MOTION_BATCH) == MOTION_BATCH) delay(MOTION_PAUSE_MS)
     }
 
     private companion object {
         const val DEBOUNCE_MS = 300L
+        const val MOTION_BATCH = 300
+        const val MOTION_PAUSE_MS = 200L
     }
 }

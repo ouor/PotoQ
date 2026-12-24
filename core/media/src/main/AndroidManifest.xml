@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application>
+        <!-- 위치 정보 뺀 임시 사본·PDF 공유(cacheDir/share, cacheDir/pdf). 권한 추가 없음. -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.potoq.share"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/potoq_share_paths" />
+        </provider>
+        <!-- 공유 선택기에서 고른 앱(EXTRA_CHOSEN_COMPONENT)을 받아 보냄 기록(B-06). 앱 안 PendingIntent 만 부른다. -->
+        <receiver
+            android:name="app.potoq.core.media.share.ShareChosenReceiver"
+            android:exported="false" />
+    </application>
+</manifest>

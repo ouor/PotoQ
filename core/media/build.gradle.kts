@@ -11,6 +11,7 @@ dependencies {
 
     api(libs.coil.core)
     implementation(libs.androidx.exifinterface)
+    implementation(libs.androidx.core.ktx)
 
     androidTestImplementation(libs.androidx.test.ext.junit)
     androidTestImplementation(libs.androidx.test.runner)

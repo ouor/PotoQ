@@ -111,6 +111,10 @@ class RealLibraryRepository @Inject constructor(
         queries.refsInDay(filter, scopes.of(filter.album), dayKey)
     }
 
+    override suspend fun totalBytes(refs: Collection<MediaRef>): Long = withContext(Dispatchers.IO) {
+        refs.mapTo(LinkedHashSet()) { it.id }.chunked(900).sumOf { mediaDao.sizeOf(it).bytes }
+    }
+
     override fun accessLevel(): Flow<AccessLevel> = access.levelFlow
 
     override suspend fun refresh() {

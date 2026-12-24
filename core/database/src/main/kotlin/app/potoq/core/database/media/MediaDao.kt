@@ -137,8 +137,15 @@ interface MediaDao {
     @Query("SELECT * FROM media WHERE is_trashed = 1 AND volume_present = 1 ORDER BY date_expires DESC, id DESC LIMIT :limit OFFSET :offset")
     suspend fun trashed(limit: Int, offset: Int): List<MediaEntity>
 
+    /** 있는 사진만 센다(없는 id 는 건너뜀). 크기 모름(<0)은 0. */
+    @Query("SELECT COUNT(*) AS count, COALESCE(SUM(MAX(size_bytes, 0)), 0) AS bytes FROM media WHERE id IN (:ids)")
+    suspend fun sizeOf(ids: List<Long>): CountBytes
+
     @Query("SELECT COUNT(*) AS count, COALESCE(SUM(size_bytes), 0) AS bytes FROM media WHERE is_trashed = 1 AND volume_present = 1")
     fun observeTrashSummary(): Flow<CountBytes>
+
+    @Query("SELECT COUNT(*) AS count, COALESCE(SUM(size_bytes), 0) AS bytes FROM media WHERE is_trashed = 1 AND volume_present = 1")
+    suspend fun trashSummary(): CountBytes
 
     @Query("SELECT COUNT(*) FROM media WHERE is_trashed = 1 AND volume_present = 1")
     suspend fun trashedCount(): Int
@@ -165,8 +172,13 @@ interface MediaDao {
     suspend fun folders(query: RoomRawQuery): List<FolderRow>
 
     @RawQuery(observedEntities = [MediaEntity::class])
+    suspend fun appCounts(query: RoomRawQuery): List<AppCount>
+
+    @RawQuery(observedEntities = [MediaEntity::class])
     suspend fun position(query: RoomRawQuery): SortPosition?
 }
+
+data class AppCount(val app: String, val count: Int)
 
 data class CountBytes(val count: Int, val bytes: Long)
 

@@ -59,17 +59,19 @@ object MediaThumbnails {
 
     /**
      * Potoq 기본 ImageLoader 설정: [MediaRef] Fetcher·Keyer, 메모리 캐시 힙 25%, 그리드 전용 스레드.
-     * 디스크 캐시는 두지 않는다(시스템 썸네일 캐시를 쓴다). 네트워크 Fetcher 없음(ADR-0007).
+     * 디스크 캐시는 끈다(시스템 썸네일 캐시를 쓴다, ARCHITECTURE 2.9 r4). 네트워크 Fetcher 없음(ADR-0007).
+     * [configure] 는 `:app` 이 덧붙일 것(디버그 가짜 이미지 등). 디스크 캐시를 다시 켜지 않는다.
      */
-    fun newImageLoader(context: Context, extra: ImageLoader.Builder.() -> Unit = {}): ImageLoader =
+    fun newImageLoader(context: Context, configure: ImageLoader.Builder.() -> Unit = {}): ImageLoader =
         ImageLoader.Builder(context)
             .components {
                 add(ThumbnailFetcher.Factory(context.contentResolver))
                 add(ThumbnailKeyer())
             }
             .memoryCache { MemoryCache.Builder().maxSizePercent(context, 0.25).build() }
+            .diskCache(null)
             .fetcherCoroutineContext(gridDispatcher)
-            .apply(extra)
+            .apply(configure)
             .build()
 }
 

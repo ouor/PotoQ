@@ -1,6 +1,10 @@
 package app.potoq.core.data.di
 
 import app.potoq.core.common.di.RealImpl
+import app.potoq.core.data.album.RealAlbumRepository
+import app.potoq.core.data.basket.RealBasketRepository
+import app.potoq.core.domain.AlbumRepository
+import app.potoq.core.domain.BasketRepository
 import app.potoq.core.data.library.RealLibraryRepository
 import app.potoq.core.data.media.RealMediaActions
 import app.potoq.core.data.media.RealTrashRepository
@@ -22,4 +26,6 @@ interface MediaLibraryBindings {
     @Binds @RealImpl fun mediaActions(impl: RealMediaActions): MediaActions
     @Binds @RealImpl fun trash(impl: RealTrashRepository): TrashRepository
     @Binds @RealImpl fun viewer(impl: RealViewerRepository): ViewerRepository
+    @Binds @RealImpl fun albums(impl: RealAlbumRepository): AlbumRepository
+    @Binds @RealImpl fun basket(impl: RealBasketRepository): BasketRepository
 }
