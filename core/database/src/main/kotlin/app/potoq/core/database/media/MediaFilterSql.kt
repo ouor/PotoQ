@@ -1,0 +1,143 @@
+package app.potoq.core.database.media
+
+import app.potoq.core.database.CategoryCodes
+import app.potoq.core.model.Category
+import app.potoq.core.model.KindChip
+import app.potoq.core.model.MediaFilter
+import app.potoq.core.model.MediaSource
+import app.potoq.core.model.SentFilter
+
+/**
+ * 앨범 범위. 저장된 앨범(`AlbumId.Stored`)은 종류에 따라 물질화된 항목 또는 분류 조건이 되므로
+ * 리포지토리가 먼저 종류를 확인해 이 값으로 바꿔 넘긴다.
+ */
+sealed interface AlbumScope {
+    /** `album_item` 에 든 사진(내 앨범, 물질화된 자동·장소 앨범). */
+    data class Items(val albumId: Long) : AlbumScope
+
+    /** 분류 앨범: 분석 결과 + 사용자 수정. */
+    data class OfCategory(val category: Category) : AlbumScope
+
+    data class Folder(val bucketId: Long) : AlbumScope
+
+    data object Favorites : AlbumScope
+
+    data object Videos : AlbumScope
+
+    /** 최근 추가(30일, `date_added` 기준). [sinceEpochSec] 은 호출 쪽이 계산(시각 주입). */
+    data class RecentlyAdded(val sinceEpochSec: Long) : AlbumScope
+
+    data object Archive : AlbumScope
+
+    /** 없는 앨범: 결과 없음. */
+    data object Nothing : AlbumScope
+}
+
+/** WHERE 절과 인자. 테이블 별칭은 언제나 `m`(= media). */
+class SqlWhere(val clause: String, val args: List<Any>)
+
+/**
+ * [MediaFilter] → SQL 조건(ARCHITECTURE 4.2 보관·보호 판정, PRD L-15/L-16/S-05/S-12).
+ * 레이아웃 집계·페이지 조회·indexOf·refsInDay 가 모두 이 한 곳을 쓰므로 서로 어긋나지 않는다.
+ */
+object MediaFilterSql {
+
+    /** 보관 판정: 사진 표시, 보관 폴더, 보관 앨범 소속. */
+    const val ARCHIVED =
+        "(EXISTS(SELECT 1 FROM media_flag f WHERE f.media_id = m.id AND f.is_archived = 1)" +
+            " OR EXISTS(SELECT 1 FROM folder_attr fa WHERE fa.bucket_id = m.bucket_id AND fa.is_archived = 1)" +
+            " OR EXISTS(SELECT 1 FROM album_item ai JOIN album a ON a.id = ai.album_id WHERE ai.media_id = m.id AND a.is_archived = 1))"
+
+    /** 보호 판정: 보호 폴더, 보호 앨범 소속, 보호 분류(영수증·서류 기본 보호 — 분류 앨범 행의 is_protected). */
+    val PROTECTED: String =
+        "(EXISTS(SELECT 1 FROM folder_attr fa WHERE fa.bucket_id = m.bucket_id AND fa.is_protected = 1)" +
+            " OR EXISTS(SELECT 1 FROM album_item ai JOIN album a ON a.id = ai.album_id WHERE ai.media_id = m.id AND a.is_protected = 1)" +
+            " OR EXISTS(SELECT 1 FROM album a WHERE a.type = 4 AND a.is_protected = 1 AND " + categoryOf("CAST(a.query_json AS INTEGER)") + "))"
+
+    /** 보낸 기록 있음. */
+    const val SENT = "EXISTS(SELECT 1 FROM sent_record s WHERE s.media_id = m.id)"
+
+    /** 분류 소속(사용자 수정이 우선): 넣기 수정이 있거나, 분석 결과가 그 분류이고 빼기 수정이 없다. */
+    fun categoryOf(codeExpr: String): String =
+        "(EXISTS(SELECT 1 FROM category_override co WHERE co.media_id = m.id AND co.category = $codeExpr AND co.included = 1)" +
+            " OR (EXISTS(SELECT 1 FROM media_features mf WHERE mf.media_id = m.id AND mf.category = $codeExpr)" +
+            " AND NOT EXISTS(SELECT 1 FROM category_override co WHERE co.media_id = m.id AND co.category = $codeExpr AND co.included = 0)))"
+
+    fun category(category: Category): String = categoryOf(CategoryCodes.of(category).toString())
+
+    fun sourceCode(source: MediaSource): Int = when (source) {
+        MediaSource.CAMERA -> SourceCodes.CAMERA
+        MediaSource.KAKAO -> SourceCodes.KAKAO
+        MediaSource.SCREENSHOT -> SourceCodes.SCREENSHOT
+        MediaSource.DOWNLOAD -> SourceCodes.DOWNLOAD
+        MediaSource.OTHER -> SourceCodes.OTHER
+    }
+
+    fun where(filter: MediaFilter, scope: AlbumScope?): SqlWhere {
+        val parts = ArrayList<String>()
+        val args = ArrayList<Any>()
+        parts += "m.volume_present = 1"
+
+        filter.period?.let {
+            parts += "m.sort_key >= ? AND m.sort_key < ?"
+            args += it.startMs
+            args += it.endMsExclusive
+        }
+        if (filter.kinds.isNotEmpty()) {
+            parts += filter.kinds.joinToString(" OR ", "(", ")") { kind ->
+                when (kind) {
+                    KindChip.PHOTO -> "(m.media_type = ${MediaTypes.IMAGE} AND m.source != ${SourceCodes.SCREENSHOT})"
+                    KindChip.VIDEO -> "m.media_type = ${MediaTypes.VIDEO}"
+                    KindChip.SCREENSHOT -> "m.source = ${SourceCodes.SCREENSHOT}"
+                    KindChip.RECEIPT_DOCUMENT -> category(Category.RECEIPT_DOCUMENT)
+                }
+            }
+        }
+        if (filter.sources.isNotEmpty()) {
+            parts += filter.sources.map(::sourceCode).sorted().joinToString(",", "m.source IN (", ")")
+        }
+        if (filter.screenshotApps.isNotEmpty()) {
+            parts += filter.screenshotApps.joinToString(",", "m.screenshot_app IN (", ")") { "?" }
+            args.addAll(filter.screenshotApps.sorted())
+        }
+        when (filter.sent) {
+            SentFilter.ANY -> Unit
+            SentFilter.SENT -> parts += SENT
+            SentFilter.NOT_SENT -> parts += "NOT $SENT"
+        }
+        if (filter.photosOnly) {
+            parts += "m.source != ${SourceCodes.SCREENSHOT} AND NOT ${category(Category.RECEIPT_DOCUMENT)}"
+        }
+        if (!filter.includeArchived && scope != AlbumScope.Archive) parts += "NOT $ARCHIVED"
+
+        when (scope) {
+            null -> Unit
+            is AlbumScope.Items -> {
+                parts += "EXISTS(SELECT 1 FROM album_item ai WHERE ai.album_id = ? AND ai.media_id = m.id)"
+                args += scope.albumId
+            }
+            is AlbumScope.OfCategory -> parts += category(scope.category)
+            is AlbumScope.Folder -> {
+                parts += "m.bucket_id = ?"
+                args += scope.bucketId
+            }
+            AlbumScope.Favorites -> parts += "m.is_favorite = 1"
+            AlbumScope.Videos -> parts += "m.media_type = ${MediaTypes.VIDEO}"
+            is AlbumScope.RecentlyAdded -> {
+                parts += "m.date_added >= ?"
+                args += scope.sinceEpochSec
+            }
+            AlbumScope.Archive -> parts += ARCHIVED
+            AlbumScope.Nothing -> parts += "0"
+        }
+        return SqlWhere(parts.joinToString(" AND "), args)
+    }
+
+    /** 그리드·뷰어가 쓰는 열(= [MediaRow]). */
+    const val ROW_COLUMNS =
+        "m.id, m.media_type, m.sort_key, m.day_key, m.width, m.height, m.orientation, m.size_bytes, m.duration_ms," +
+            " m.is_favorite, m.source, m.mime, m.motion_kind, $SENT AS is_sent"
+
+    /** 표시 순서. `media_sort` 색인과 같다. */
+    const val ORDER = "m.sort_key DESC, m.id DESC"
+}

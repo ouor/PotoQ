@@ -1,0 +1,161 @@
+package app.potoq.core.database.media
+
+import androidx.room.ColumnInfo
+import androidx.room.Dao
+import androidx.room.Query
+import androidx.room.RawQuery
+import androidx.room.RoomRawQuery
+import androidx.room.Transaction
+import androidx.room.Upsert
+import kotlinx.coroutines.flow.Flow
+
+/** 그리드·뷰어 한 칸([MediaFilterSql.ROW_COLUMNS]). `MediaItem` 으로 바꾸는 것은 `:core:data`. */
+data class MediaRow(
+    val id: Long,
+    @ColumnInfo(name = "media_type") val mediaType: Int,
+    @ColumnInfo(name = "sort_key") val sortKey: Long,
+    @ColumnInfo(name = "day_key") val dayKey: Int,
+    val width: Int?,
+    val height: Int?,
+    val orientation: Int?,
+    @ColumnInfo(name = "size_bytes") val sizeBytes: Long?,
+    @ColumnInfo(name = "duration_ms") val durationMs: Long?,
+    @ColumnInfo(name = "is_favorite") val isFavorite: Boolean,
+    val source: Int,
+    val mime: String?,
+    @ColumnInfo(name = "motion_kind") val motionKind: Int?,
+    @ColumnInfo(name = "is_sent") val isSent: Boolean,
+)
+
+data class DayCount(@ColumnInfo(name = "day_key") val dayKey: Int, val count: Int)
+
+/** 동기화 비교용(id → 내용 서명). */
+data class MediaStamp(
+    val id: Long,
+    @ColumnInfo(name = "date_modified") val dateModified: Long?,
+    @ColumnInfo(name = "size_bytes") val sizeBytes: Long?,
+)
+
+data class FolderRow(
+    @ColumnInfo(name = "bucket_id") val bucketId: Long,
+    @ColumnInfo(name = "bucket_name") val bucketName: String?,
+    @ColumnInfo(name = "relative_path") val relativePath: String?,
+    val count: Int,
+    @ColumnInfo(name = "cover_id") val coverId: Long,
+    @ColumnInfo(name = "cover_type") val coverType: Int,
+    @ColumnInfo(name = "latest") val latest: Long,
+    @ColumnInfo(name = "is_protected") val isProtected: Boolean,
+    @ColumnInfo(name = "is_archived") val isArchived: Boolean,
+)
+
+/** 정렬 위치 계산용. */
+data class SortPosition(val id: Long, @ColumnInfo(name = "sort_key") val sortKey: Long, @ColumnInfo(name = "day_key") val dayKey: Int)
+
+/** 바인딩 인자를 붙인 원시 질의. [MediaFilterSql] 결과를 그대로 넘긴다. */
+fun rawQuery(sql: String, args: List<Any>): RoomRawQuery = RoomRawQuery(sql) { stmt ->
+    args.forEachIndexed { i, arg ->
+        when (arg) {
+            is Long -> stmt.bindLong(i + 1, arg)
+            is Int -> stmt.bindLong(i + 1, arg.toLong())
+            is Boolean -> stmt.bindLong(i + 1, if (arg) 1 else 0)
+            is String -> stmt.bindText(i + 1, arg)
+            is Double -> stmt.bindDouble(i + 1, arg)
+            else -> error("bind type ${arg::class}")
+        }
+    }
+}
+
+@Dao
+interface MediaDao {
+    // ---- 동기화(쓰기: :core:media 만) ----
+
+    /** REPLACE 가 아니라 UPSERT: 행을 지웠다 넣지 않으므로 분석 테이블 FK(ON DELETE CASCADE)가 지워지지 않는다. */
+    @Upsert
+    suspend fun upsert(rows: List<MediaEntity>)
+
+    @Query("DELETE FROM media WHERE id IN (:ids)")
+    suspend fun deleteIds(ids: List<Long>)
+
+    @Query("SELECT id FROM media WHERE volume_name = :volume")
+    suspend fun idsIn(volume: String): List<Long>
+
+    @Query("SELECT id, date_modified, size_bytes FROM media WHERE id IN (:ids)")
+    suspend fun stamps(ids: List<Long>): List<MediaStamp>
+
+    @Query("UPDATE media SET volume_present = :present WHERE volume_name = :volume")
+    suspend fun setVolumePresent(volume: String, present: Boolean)
+
+    @Query("SELECT DISTINCT volume_name FROM media")
+    suspend fun volumes(): List<String>
+
+    @Query("SELECT id, sort_key, day_key FROM media")
+    suspend fun allSortKeys(): List<SortPosition>
+
+    @Query("UPDATE media SET day_key = :dayKey, month_key = :dayKey / 100 WHERE id = :id")
+    suspend fun setDayKey(id: Long, dayKey: Int)
+
+    @Transaction
+    suspend fun setDayKeys(changes: List<Pair<Long, Int>>) {
+        for ((id, day) in changes) setDayKey(id, day)
+    }
+
+    @Query("UPDATE media SET is_favorite = :favorite WHERE id IN (:ids)")
+    suspend fun setFavorite(ids: List<Long>, favorite: Boolean)
+
+    @Query("UPDATE media SET motion_kind = :kind, motion_offset = :offset, motion_length = :length WHERE id = :id")
+    suspend fun setMotion(id: Long, kind: Int, offset: Long?, length: Long?)
+
+    @Query("SELECT id, media_type FROM media WHERE motion_kind IS NULL AND media_type = 1 AND (mime = 'image/jpeg' OR mime = 'image/heic' OR mime = 'image/heif') ORDER BY sort_key DESC LIMIT :limit")
+    suspend fun motionUnchecked(limit: Int): List<IdType>
+
+    @Query("UPDATE media SET motion_kind = 0 WHERE motion_kind IS NULL AND NOT (media_type = 1 AND (mime = 'image/jpeg' OR mime = 'image/heic' OR mime = 'image/heif'))")
+    suspend fun markMotionNotApplicable()
+
+    // ---- 동기화 기준 ----
+
+    @Query("SELECT * FROM sync_state")
+    suspend fun syncStates(): List<SyncStateEntity>
+
+    @Upsert
+    suspend fun putSyncState(state: SyncStateEntity)
+
+    @Query("DELETE FROM sync_state")
+    suspend fun clearSyncStates()
+
+    // ---- 읽기 ----
+
+    @Query("SELECT * FROM media WHERE id = :id")
+    suspend fun byId(id: Long): MediaEntity?
+
+    @Query("SELECT * FROM media WHERE id IN (:ids)")
+    suspend fun byIds(ids: List<Long>): List<MediaEntity>
+
+    @Query("SELECT id FROM media WHERE media_sig = :sig AND volume_present = 1 LIMIT 1")
+    suspend fun idBySig(sig: String): Long?
+
+    @Query("SELECT COUNT(*) FROM media WHERE volume_present = 1")
+    suspend fun count(): Int
+
+    @Query("SELECT COUNT(*) FROM media WHERE volume_present = 1")
+    fun observeCount(): Flow<Int>
+
+    @RawQuery(observedEntities = [MediaEntity::class])
+    suspend fun dayCounts(query: RoomRawQuery): List<DayCount>
+
+    @RawQuery(observedEntities = [MediaEntity::class])
+    suspend fun rows(query: RoomRawQuery): List<MediaRow>
+
+    @RawQuery(observedEntities = [MediaEntity::class])
+    suspend fun ids(query: RoomRawQuery): List<IdType>
+
+    @RawQuery(observedEntities = [MediaEntity::class])
+    suspend fun countOf(query: RoomRawQuery): Int
+
+    @RawQuery(observedEntities = [MediaEntity::class])
+    suspend fun folders(query: RoomRawQuery): List<FolderRow>
+
+    @RawQuery(observedEntities = [MediaEntity::class])
+    suspend fun position(query: RoomRawQuery): SortPosition?
+}
+
+data class IdType(val id: Long, @ColumnInfo(name = "media_type") val mediaType: Int)
