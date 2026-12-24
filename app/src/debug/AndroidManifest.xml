@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application>
+        <!-- 디버그 메뉴: 가짜/실제 바인딩, 가짜 데이터 상황. 런처에 "Potoq 디버그" 로 따로 보인다(디버그 빌드만). -->
+        <activity
+            android:name=".debug.DebugMenuActivity"
+            android:exported="true"
+            android:label="@string/debug_menu_label"
+            android:taskAffinity="app.potoq.debugmenu">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+    </application>
+</manifest>
