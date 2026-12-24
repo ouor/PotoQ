@@ -1,0 +1,43 @@
+package app.potoq.core.ui.format
+
+import com.google.common.truth.Truth.assertThat
+import org.junit.Test
+import java.time.LocalDate
+
+class PotoqFormatTest {
+    @Test fun photos() {
+        assertThat(PotoqFormat.photos(1284)).isEqualTo("1,284장")
+        assertThat(PotoqFormat.photos(42_000)).isEqualTo("4만 2천 장")
+        assertThat(PotoqFormat.photos(26_040)).isEqualTo("2만 6천 장")
+        assertThat(PotoqFormat.photos(40_000)).isEqualTo("4만 장")
+        assertThat(PotoqFormat.number(2104)).isEqualTo("2,104")
+    }
+
+    @Test fun bytes() {
+        assertThat(PotoqFormat.bytes(2_100_000_000)).isEqualTo("2.1GB")
+        assertThat(PotoqFormat.bytes(380_000_000)).isEqualTo("380MB")
+        assertThat(PotoqFormat.bytes(500_000)).isEqualTo("0.5MB")
+        assertThat(PotoqFormat.bytesExact(0)).isEqualTo("0바이트")
+        assertThat(PotoqFormat.bytesProgress(140_000_000, 370_000_000)).isEqualTo("140 / 370MB")
+    }
+
+    @Test fun eta() {
+        assertThat(PotoqFormat.eta(25 * 60_000L)).isEqualTo("약 25분")
+        assertThat(PotoqFormat.eta(90 * 60_000L)).isEqualTo("약 1시간 30분")
+        assertThat(PotoqFormat.eta(30_000)).isEqualTo("곧 끝나요")
+    }
+
+    @Test fun duration() {
+        assertThat(PotoqFormat.duration(75_000)).isEqualTo("1:15")
+        assertThat(PotoqFormat.duration(3_723_000)).isEqualTo("1:02:03")
+    }
+
+    @Test fun dayHeader() {
+        val today = LocalDate.of(2026, 12, 25)
+        assertThat(PotoqFormat.dayHeader(20261225, today)).isEqualTo("오늘" to "12월 25일 금요일")
+        assertThat(PotoqFormat.dayHeader(20261224, today)).isEqualTo("어제" to "12월 24일 목요일")
+        assertThat(PotoqFormat.dayHeader(20261222, today)).isEqualTo("12월 22일 화요일" to null)
+        assertThat(PotoqFormat.dayHeader(20251225, today)).isEqualTo("2025년 12월 25일" to null)
+        assertThat(PotoqFormat.month(202309)).isEqualTo("2023년 9월")
+    }
+}

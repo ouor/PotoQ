@@ -1,0 +1,143 @@
+package app.potoq.core.ui.format
+
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
+import java.time.format.TextStyle
+import java.util.Locale
+import kotlin.math.roundToInt
+import kotlin.math.roundToLong
+
+/**
+ * 숫자·날짜 형식(DESIGN_SYSTEM 9.3). 모든 화면이 이 함수만 쓴다(형식이 화면마다 갈라지지 않게).
+ * 1차는 한국어만.
+ */
+object PotoqFormat {
+    private val KO = Locale.KOREAN
+
+    /** 장수: 1만 미만 "1,284장", 1만 이상 "4만 2천 장"(천 단위 반올림). */
+    fun photos(count: Int): String = if (count < 10_000) "${number(count)}장" else "${tenThousands(count)} 장"
+
+    /** 숫자만(앨범 타일): "1,284", 1만 이상 "4만 2천". */
+    fun number(count: Int): String = if (count < 10_000) String.format(Locale.ROOT, "%,d", count) else tenThousands(count)
+
+    private fun tenThousands(count: Int): String {
+        val thousands = (count / 1000.0).roundToInt()
+        val man = thousands / 10
+        val cheon = thousands % 10
+        return if (cheon == 0) "${man}만" else "${man}만 ${cheon}천"
+    }
+
+    /** 용량: 1GB 이상 "2.1GB", 미만 "380MB", 1MB 미만 "0.5MB", 0 이면 "0MB". */
+    fun bytes(bytes: Long): String {
+        val mb = bytes / 1_000_000.0
+        return when {
+            bytes >= 1_000_000_000L -> String.format(Locale.ROOT, "%.1fGB", bytes / 1_000_000_000.0)
+            mb >= 1 -> "${mb.roundToLong()}MB"
+            bytes <= 0L -> "0MB"
+            else -> String.format(Locale.ROOT, "%.1fMB", mb.coerceAtLeast(0.1))
+        }
+    }
+
+    /** 보낸 데이터처럼 바이트 단위가 의미 있는 곳: "0바이트", "812바이트", 그 이상은 [bytes]. */
+    fun bytesExact(bytes: Long): String = if (bytes < 1_000) "${bytes}바이트" else bytes(bytes)
+
+    /** 받기 진행: "140 / 370MB". */
+    fun bytesProgress(done: Long, total: Long): String = "${(done / 1_000_000.0).roundToLong()} / ${bytes(total)}"
+
+    /** 남은 시간: "약 25분", "약 1시간 30분", 1분 미만 "곧 끝나요". */
+    fun eta(ms: Long): String {
+        val minutes = (ms / 60_000.0).roundToInt()
+        return when {
+            ms < 60_000 -> "곧 끝나요"
+            minutes < 60 -> "약 ${minutes}분"
+            minutes % 60 == 0 -> "약 ${minutes / 60}시간"
+            else -> "약 ${minutes / 60}시간 ${minutes % 60}분"
+        }
+    }
+
+    /** 동영상 길이 "1:15", 한 시간 넘으면 "1:02:03". */
+    fun duration(ms: Long): String {
+        val total = (ms / 1000).coerceAtLeast(0)
+        val h = total / 3600
+        val m = (total % 3600) / 60
+        val s = total % 60
+        return if (h > 0) "%d:%02d:%02d".format(h, m, s) else "%d:%02d".format(m, s)
+    }
+
+    /** TalkBack 용 동영상 길이 "동영상 1분 15초". */
+    fun durationSpoken(ms: Long): String {
+        val total = (ms / 1000).coerceAtLeast(0)
+        val m = total / 60
+        val s = total % 60
+        return buildString {
+            append("동영상 ")
+            if (m > 0) append("${m}분 ")
+            append("${s}초")
+        }.trim()
+    }
+
+    fun percent(fraction: Float): Int = (fraction * 100).toInt().coerceIn(0, 100)
+
+    fun dayKeyToDate(dayKey: Int): LocalDate = LocalDate.of(dayKey / 10000, (dayKey / 100) % 100, dayKey % 100)
+
+    /**
+     * 날짜 머리글을 (첫 단어, 나머지) 로: 오늘/어제는 ("오늘", "12월 25일 금요일"),
+     * 올해는 ("12월 22일 화요일", null), 지난해 이전 ("2025년 12월 25일", null).
+     */
+    fun dayHeader(dayKey: Int, today: LocalDate = LocalDate.now()): Pair<String, String?> {
+        val date = dayKeyToDate(dayKey)
+        val md = "${date.monthValue}월 ${date.dayOfMonth}일 ${weekday(date)}"
+        return when {
+            date == today -> "오늘" to md
+            date == today.minusDays(1) -> "어제" to md
+            date.year == today.year -> md to null
+            else -> "${date.year}년 ${date.monthValue}월 ${date.dayOfMonth}일" to null
+        }
+    }
+
+    /** 검색·앨범 묶음 머리글: ("11월 25일 수요일", "4장"). */
+    fun dayHeaderWithCount(dayKey: Int, count: Int, today: LocalDate = LocalDate.now()): Pair<String, String> {
+        val (lead, rest) = dayHeader(dayKey, today)
+        return (if (rest != null) "$lead $rest" else lead) to photos(count)
+    }
+
+    /** 월 키(yyyyMM) → "2023년 9월". */
+    fun month(monthKey: Int): String = "${monthKey / 100}년 ${monthKey % 100}월"
+
+    private fun weekday(date: LocalDate) = date.dayOfWeek.getDisplayName(TextStyle.FULL, KO)
+
+    private fun zoned(epochMs: Long, zone: ZoneId) = Instant.ofEpochMilli(epochMs).atZone(zone)
+
+    /** "오후 3:12". */
+    fun time(epochMs: Long, zone: ZoneId = ZoneId.systemDefault()): String {
+        val t = zoned(epochMs, zone)
+        val ampm = if (t.hour < 12) "오전" else "오후"
+        val h = (t.hour % 12).let { if (it == 0) 12 else it }
+        return "$ampm $h:%02d".format(t.minute)
+    }
+
+    /** 뷰어 상단 날짜 "12월 24일" (지난해 이전이면 "2025년 12월 24일"). */
+    fun date(epochMs: Long, zone: ZoneId = ZoneId.systemDefault(), today: LocalDate = LocalDate.now(zone)): String {
+        val d = zoned(epochMs, zone).toLocalDate()
+        return if (d.year == today.year) "${d.monthValue}월 ${d.dayOfMonth}일" else "${d.year}년 ${d.monthValue}월 ${d.dayOfMonth}일"
+    }
+
+    /** 정보 패널 "12월 24일 목요일 오후 3:12". */
+    fun dateTimeLong(epochMs: Long, zone: ZoneId = ZoneId.systemDefault(), today: LocalDate = LocalDate.now(zone)): String {
+        val d = zoned(epochMs, zone).toLocalDate()
+        val y = if (d.year == today.year) "" else "${d.year}년 "
+        return "$y${d.monthValue}월 ${d.dayOfMonth}일 ${weekday(d)} ${time(epochMs, zone)}"
+    }
+
+    /** TalkBack 사진 칸: "12월 24일 오후 3시 12분 사진". */
+    fun photoSpoken(epochMs: Long, video: Boolean, zone: ZoneId = ZoneId.systemDefault()): String {
+        val t = zoned(epochMs, zone)
+        val ampm = if (t.hour < 12) "오전" else "오후"
+        val h = (t.hour % 12).let { if (it == 0) 12 else it }
+        return "${t.monthValue}월 ${t.dayOfMonth}일 $ampm ${h}시 ${t.minute}분 ${if (video) "동영상" else "사진"}"
+    }
+
+    /** "1280×960". */
+    fun resolution(width: Int, height: Int): String = "$width×$height"
+}

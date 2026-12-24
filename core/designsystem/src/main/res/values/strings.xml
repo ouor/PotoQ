@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 디자인 시스템 공통 라벨. 화면 글은 정보·라벨만(DESIGN_SYSTEM 9.0). -->
+<resources>
+    <string name="ds_back">뒤로</string>
+    <string name="ds_close">닫기</string>
+    <string name="ds_more">더보기</string>
+    <string name="ds_undo">되돌리기</string>
+    <string name="ds_view">보기</string>
+    <string name="ds_see_all">모두 보기</string>
+    <string name="ds_select_all">모두 선택</string>
+    <string name="ds_select_day">그날 전체 선택</string>
+    <string name="ds_unselect_day">그날 선택 해제</string>
+    <string name="ds_selected_count">%1$s 선택</string>
+    <string name="ds_analysis_percent">분석 %1$d%%</string>
+    <string name="ds_percent">%1$d%%</string>
+    <string name="ds_analysis_chip_a11y">사진 분석 %1$d퍼센트, 설정 열기</string>
+    <string name="ds_sent">보냄</string>
+    <string name="ds_sharp">선명</string>
+    <string name="ds_mic">음성 입력</string>
+    <string name="ds_clear">지우기</string>
+    <string name="ds_remove">빼기</string>
+    <string name="ds_cancel">취소</string>
+    <string name="ds_skip">건너뛰기</string>
+    <string name="ds_open">열기</string>
+    <string name="ds_add_to_basket">바구니에 담기</string>
+    <string name="ds_basket">바구니</string>
+    <string name="ds_cannot_open">열 수 없는 사진</string>
+</resources>

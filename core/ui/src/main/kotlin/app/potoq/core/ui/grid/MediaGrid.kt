@@ -1,0 +1,306 @@
+package app.potoq.core.ui.grid
+
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.calculateCentroid
+import androidx.compose.foundation.gestures.calculateZoom
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
+import androidx.compose.foundation.gestures.scrollBy
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyGridState
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.toIntRect
+import androidx.paging.compose.LazyPagingItems
+import app.potoq.core.designsystem.component.DateHeader
+import app.potoq.core.designsystem.component.DaySelectState
+import app.potoq.core.designsystem.component.MonthHeader
+import app.potoq.core.designsystem.component.PhotoCellFrame
+import app.potoq.core.designsystem.component.PhotoCellState
+import app.potoq.core.model.MediaItem
+import app.potoq.core.model.MediaKind
+import app.potoq.core.model.TimelineLayout
+import app.potoq.core.model.TimelineRow
+import app.potoq.core.ui.format.PotoqFormat
+import app.potoq.core.ui.image.MediaImages
+import app.potoq.core.ui.image.MediaThumbnail
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import java.time.LocalDate
+
+/** 칸 위에 보일 표지. 사진 탭은 둘 다 끔(사진 위에는 아무것도 얹지 않는다). */
+@Immutable
+data class CellBadges(val favorite: Boolean = false, val sent: Boolean = false)
+
+/**
+ * 날짜 머리글 + 사진 칸 그리드(10.2 PhotoGrid). 사진 탭·앨범 상세·검색 결과가 같이 쓴다.
+ *
+ * - 위치 기반 Paging(ADR-0009 r2): [layout] 이 머리글 위치를 정하고 [rows] 가 칸을 채운다.
+ *   안정 키(머리글 `h_<dayKey>`, 사진 id), contentType("header"/"cell"), 썸네일 크기 버킷 지정.
+ * - 핀치: [onStepChange] 가 있으면 두 손가락으로 [GridStep] 을 바꾼다(손가락 아래 칸 기준 위치 유지).
+ * - 길게 눌러 선택 시작 + 끌어서 연속 선택(지나간 범위), 화면 끝에서 자동 스크롤.
+ * - 선택 모드에서 날짜 머리글 원 → [onToggleDay].
+ * - 오른쪽 빠른 스크롤 + 월 말풍선.
+ *
+ * @param topContent 그리드 맨 위 한 칸(진행 배너·권한 카드). 함께 스크롤된다.
+ */
+@Composable
+fun MediaGrid(
+    rows: LazyPagingItems<TimelineRow>,
+    layout: TimelineLayout,
+    step: GridStep,
+    selection: MediaSelection,
+    selectionMode: Boolean,
+    onOpen: (item: MediaItem, index: Int) -> Unit,
+    onSelectionChange: (MediaSelection) -> Unit,
+    modifier: Modifier = Modifier,
+    state: LazyGridState = rememberLazyGridState(),
+    onStepChange: ((GridStep) -> Unit)? = null,
+    onToggleDay: (dayKey: Int) -> Unit = {},
+    badges: CellBadges = CellBadges(),
+    showDayCount: Boolean = false,
+    contentPadding: PaddingValues = PaddingValues(bottom = 96.dp),
+    topContent: (@Composable () -> Unit)? = null,
+) {
+    val lead = if (topContent != null) 1 else 0
+    val total = minOf(rows.itemCount, layout.totalItems)
+    val today = remember { LocalDate.now() }
+    val monthFirstDays = remember(layout) { layout.months.map { layout.days[layout.dayPositionAt(it.firstIndex)] }.toSet() }
+    val scope = rememberCoroutineScope()
+    val haptics = LocalHapticFeedback.current
+    val density = LocalDensity.current
+    val currentSelection by rememberUpdatedState(selection)
+    val currentSelectionMode by rememberUpdatedState(selectionMode)
+    val currentStep by rememberUpdatedState(step)
+
+    // 끌어 선택 상태
+    var dragStart by remember { mutableStateOf<Int?>(null) }
+    var dragBase by remember { mutableStateOf(MediaSelection.EMPTY) }
+    var dragSelecting by remember { mutableStateOf(true) }
+    var autoScroll by remember { mutableFloatStateOf(0f) }
+
+    fun itemAt(index: Int): MediaItem? = (rows.peek(index) as? TimelineRow.Cell)?.item
+
+    fun applyRange(from: Int, to: Int) {
+        val range = if (from <= to) from..to else to..from
+        val items = range.mapNotNull { itemAt(it) }
+        onSelectionChange(if (dragSelecting) dragBase.plus(items) else dragBase.minus(items.map { it.ref }))
+    }
+
+    fun indexAt(offset: Offset): Int? = state.layoutInfo.visibleItemsInfo.firstOrNull {
+        it.contentType == CELL && it.size.toIntRect().translate(it.offset).contains(androidx.compose.ui.unit.IntOffset(offset.x.toInt(), offset.y.toInt()))
+    }?.index?.minus(lead)
+
+    LaunchedEffect(autoScroll) {
+        if (autoScroll == 0f) return@LaunchedEffect
+        while (isActive) {
+            state.scrollBy(autoScroll)
+            delay(16)
+        }
+    }
+
+    BoxWithConstraints(modifier.fillMaxSize()) {
+        val cellPx = with(density) { (maxWidth / step.columns).roundToPx() }
+        val bucket = if (cellPx > 300) MediaImages.LARGE else MediaImages.SMALL
+        val viewportHeight = with(density) { maxHeight.toPx() }
+        val edge = with(density) { 64.dp.toPx() }
+
+        LazyVerticalGrid(
+            columns = GridCells.Fixed(step.columns),
+            state = state,
+            contentPadding = contentPadding,
+            horizontalArrangement = Arrangement.spacedBy(step.gap.dp),
+            verticalArrangement = Arrangement.spacedBy(step.gap.dp),
+            modifier = Modifier
+                .fillMaxSize()
+                .then(
+                    if (onStepChange == null) {
+                        Modifier
+                    } else {
+                        Modifier.pointerInput(Unit) {
+                            awaitEachGesture {
+                                awaitFirstDown(requireUnconsumed = false)
+                                var zoom = 1f
+                                do {
+                                    val event = awaitPointerEvent()
+                                    if (event.changes.count { it.pressed } >= 2) {
+                                        zoom *= event.calculateZoom()
+                                        val centroid = event.calculateCentroid()
+                                        val next = when {
+                                            zoom > 1.35f -> currentStep.zoomIn()
+                                            zoom < 0.74f -> currentStep.zoomOut()
+                                            else -> null
+                                        }
+                                        if (next != null && next != currentStep) {
+                                            val anchor = indexAt(centroid)?.plus(lead) ?: state.firstVisibleItemIndex
+                                            onStepChange(next)
+                                            scope.launch { state.scrollToItem(anchor) }
+                                            haptics.performHapticFeedback(HapticFeedbackType.SegmentTick)
+                                            zoom = 1f
+                                        }
+                                        event.changes.forEach { it.consume() }
+                                    }
+                                } while (event.changes.any { it.pressed })
+                            }
+                        }
+                    },
+                )
+                .pointerInput(Unit) {
+                    detectDragGesturesAfterLongPress(
+                        onDragStart = { offset ->
+                            val index = indexAt(offset) ?: return@detectDragGesturesAfterLongPress
+                            val item = itemAt(index) ?: return@detectDragGesturesAfterLongPress
+                            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                            dragStart = index
+                            dragBase = currentSelection
+                            dragSelecting = !(currentSelectionMode && item.ref in currentSelection)
+                            applyRange(index, index)
+                        },
+                        onDragEnd = { dragStart = null; autoScroll = 0f },
+                        onDragCancel = { dragStart = null; autoScroll = 0f },
+                        onDrag = { change, _ ->
+                            val start = dragStart ?: return@detectDragGesturesAfterLongPress
+                            val y = change.position.y
+                            autoScroll = when {
+                                y > viewportHeight - edge -> 18f
+                                y < edge -> -18f
+                                else -> 0f
+                            }
+                            indexAt(change.position)?.let { applyRange(start, it) }
+                        },
+                    )
+                },
+        ) {
+            if (topContent != null) {
+                item(key = "top", span = { GridItemSpan(maxLineSpan) }, contentType = "top") { topContent() }
+            }
+            items(
+                count = total,
+                key = { index -> gridKey(rows, layout, index) },
+                span = { index -> if (layout.isHeader(index)) GridItemSpan(maxLineSpan) else GridItemSpan(1) },
+                contentType = { index -> if (layout.isHeader(index)) HEADER else CELL },
+            ) { index ->
+                when (val row = rows[index]) {
+                    is TimelineRow.DayHeader -> Header(row, step, selection, selectionMode, showDayCount, today, monthFirstDays, onToggleDay)
+                    is TimelineRow.Cell -> {
+                        val item = row.item
+                        val selected = item.ref in selection
+                        val spoken = remember(item.ref) { cellDescription(item) }
+                        PhotoCellFrame(
+                            state = PhotoCellState(
+                                selectionMode = selectionMode,
+                                selected = selected,
+                                durationText = item.durationMs?.let(PotoqFormat::duration),
+                                motion = item.motion != app.potoq.core.model.MotionKind.NONE,
+                                favorite = badges.favorite && item.isFavorite,
+                                sent = badges.sent && item.isSent,
+                            ),
+                            modifier = Modifier
+                                .semantics(mergeDescendants = true) {
+                                    contentDescription = spoken
+                                    this.selected = selected
+                                }
+                                .clickable {
+                                    if (selectionMode) onSelectionChange(selection.toggle(item)) else onOpen(item, index)
+                                },
+                        ) {
+                            MediaThumbnail(item.ref, sizePx = bucket)
+                        }
+                    }
+                    null -> if (layout.isHeader(index)) Spacer(Modifier.fillMaxWidth().height(48.dp)) else Box(Modifier.aspectRatio(1f))
+                }
+            }
+        }
+        if (!step.monthly || total > 0) {
+            FastScroller(
+                state = state,
+                totalItems = total + lead,
+                labelAt = { i ->
+                    val idx = (i - lead).coerceIn(0, (total - 1).coerceAtLeast(0))
+                    if (layout.totalItems == 0) null else PotoqFormat.month(layout.days[layout.dayPositionAt(idx)] / 100)
+                },
+                modifier = Modifier.align(Alignment.TopEnd),
+            )
+        }
+    }
+}
+
+@Composable
+private fun Header(
+    row: TimelineRow.DayHeader,
+    step: GridStep,
+    selection: MediaSelection,
+    selectionMode: Boolean,
+    showDayCount: Boolean,
+    today: LocalDate,
+    monthFirstDays: Set<Int>,
+    onToggleDay: (Int) -> Unit,
+) {
+    if (step.monthly) {
+        // 월별 단계: 그 달 첫 날짜 머리글만 "2023년 9월", 나머지는 구분 없이.
+        if (row.dayKey in monthFirstDays) MonthHeader(PotoqFormat.month(row.dayKey / 100)) else Spacer(Modifier.height(0.dp))
+        return
+    }
+    val (lead, rest) = remember(row.dayKey, showDayCount) {
+        if (showDayCount) PotoqFormat.dayHeaderWithCount(row.dayKey, row.count, today) else PotoqFormat.dayHeader(row.dayKey, today)
+    }
+    val selectState = if (!selectionMode) {
+        null
+    } else {
+        when (selection.countInDay(row.dayKey)) {
+            0 -> DaySelectState.NONE
+            row.count -> DaySelectState.ALL
+            else -> DaySelectState.PARTIAL
+        }
+    }
+    DateHeader(lead = lead, rest = rest, selectState = selectState, onToggleDay = { onToggleDay(row.dayKey) })
+}
+
+private fun gridKey(rows: LazyPagingItems<TimelineRow>, layout: TimelineLayout, index: Int): Any =
+    when (val row = rows.peek(index)) {
+        is TimelineRow.DayHeader -> "h_${row.dayKey}"
+        is TimelineRow.Cell -> row.item.ref.id
+        null -> if (layout.isHeader(index)) "h_${layout.days[layout.dayPositionAt(index)]}" else "i_$index"
+    }
+
+private fun cellDescription(item: MediaItem): String = buildString {
+    append(PotoqFormat.photoSpoken(item.takenAt, item.kind == MediaKind.VIDEO))
+    item.durationMs?.let { append(", ").append(PotoqFormat.durationSpoken(it)) }
+}
+
+private const val HEADER = "header"
+private const val CELL = "cell"
+

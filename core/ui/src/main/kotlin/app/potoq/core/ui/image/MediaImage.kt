@@ -1,0 +1,74 @@
+package app.potoq.core.ui.image
+
+import android.content.ContentUris
+import android.net.Uri
+import android.provider.MediaStore
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import app.potoq.core.designsystem.component.BrokenPhoto
+import app.potoq.core.model.MediaKind
+import app.potoq.core.model.MediaRef
+import coil3.compose.AsyncImage
+import coil3.compose.AsyncImagePainter
+import coil3.request.ImageRequest
+import coil3.request.crossfade
+
+/**
+ * 사진 이미지 요청 모델(ADR-0009 r2).
+ * - 그리드·목록 썸네일: Coil 데이터 = [MediaRef]. `:core:media` 의 `loadThumbnail` Fetcher 가 받는다(디버그 가짜 모드는 합성 이미지).
+ * - 뷰어 원본: Coil 데이터 = [contentUri] (Coil 기본 경로, telephoto 서브샘플링).
+ */
+object MediaImages {
+    /** 썸네일 크기 버킷(px): 4열 이상 256, 3열·큰 칸 512. */
+    const val SMALL = 256
+    const val LARGE = 512
+
+    fun contentUri(ref: MediaRef): Uri = ContentUris.withAppendedId(
+        when (ref.kind) {
+            MediaKind.IMAGE -> MediaStore.Images.Media.EXTERNAL_CONTENT_URI
+            MediaKind.VIDEO -> MediaStore.Video.Media.EXTERNAL_CONTENT_URI
+        },
+        ref.id,
+    )
+}
+
+/**
+ * 썸네일 한 장. 불러오는 동안 바탕(photoPlaceholder, 깜빡임 없음)은 칸이 그린다. 실패하면 broken_image.
+ * 그리드에서 수천 번 호출되므로 요청 객체를 기억하고 crossfade 는 끈다.
+ */
+@Composable
+fun MediaThumbnail(
+    ref: MediaRef,
+    modifier: Modifier = Modifier,
+    sizePx: Int = MediaImages.SMALL,
+    contentDescription: String? = null,
+) {
+    val context = LocalContext.current
+    val request = remember(ref, sizePx) {
+        ImageRequest.Builder(context)
+            .data(ref)
+            .size(sizePx)
+            .memoryCacheKey("thumb:${ref.kind}:${ref.id}:$sizePx")
+            .crossfade(false)
+            .build()
+    }
+    var failed by remember(ref) { mutableStateOf(false) }
+    if (failed) {
+        BrokenPhoto(modifier)
+    } else {
+        AsyncImage(
+            model = request,
+            contentDescription = contentDescription,
+            contentScale = ContentScale.Crop,
+            modifier = modifier.fillMaxSize(),
+            onState = { if (it is AsyncImagePainter.State.Error) failed = true },
+        )
+    }
+}

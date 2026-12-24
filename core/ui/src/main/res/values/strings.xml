@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 공통 상태 문구: 정보·라벨만(DESIGN_SYSTEM 9.0). -->
+<resources>
+    <string name="ui_model_file">분석 파일</string>
+    <string name="ui_model_file_percent">분석 파일 %1$d%%</string>
+    <string name="ui_model_preparing">분석 파일 준비</string>
+    <string name="ui_wifi_wait">Wi-Fi 대기</string>
+    <string name="ui_download_now">지금 받기</string>
+    <string name="ui_download">받기</string>
+    <string name="ui_download_paused">받기 멈춤</string>
+    <string name="ui_retry">다시 시도</string>
+    <string name="ui_storage_full">공간 부족</string>
+    <string name="ui_bytes_needed">%1$s 필요</string>
+    <string name="ui_check_storage">공간 확인</string>
+    <string name="ui_analysis_ready">분석 준비 완료</string>
+    <string name="ui_analysis_done">분석 완료</string>
+    <string name="ui_analysis_percent">분석 %1$d%%</string>
+    <string name="ui_analysis_paused_percent">분석 멈춤 %1$d%%</string>
+    <string name="ui_analysis_resting_percent">분석 쉬는 중 %1$d%%</string>
+    <string name="ui_resume">다시 시작</string>
+    <string name="ui_analyze_now">지금 분석</string>
+    <string name="ui_slow">천천히</string>
+    <string name="ui_thermal">발열</string>
+    <string name="ui_battery">배터리</string>
+    <string name="ui_slow_mode">느린 모드</string>
+    <string name="ui_partial_count">%1$s만 표시 중</string>
+    <string name="ui_allow_all">모든 사진 허용</string>
+    <string name="ui_no_permission">사진 접근 권한 없음</string>
+    <string name="ui_allow_access">사진 접근 허용</string>
+    <string name="ui_open_settings">설정 열기</string>
+    <string name="ui_no_photos">사진 없음</string>
+</resources>
