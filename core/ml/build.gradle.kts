@@ -3,7 +3,7 @@ plugins {
     alias(libs.plugins.potoq.hilt)
 }
 
-// ORT: AAR 에서 libonnxruntime.so 와 헤더만 꺼내 쓴다(ADR-0001 보완, docs/dev/core-a/M1-npu.md).
+// ORT: AAR 에서 libonnxruntime.so 와 헤더만 꺼내 쓴다(ADR-0001 r4, ADR-0007 r4).
 //  - Java API 는 UINT16 텐서를 못 만든다 → C++ API(potoq_ort.cpp).
 //  - AAR 의 Java 부분은 1DS 텔레메트리(ai.onnxruntime.TelemetryInitializer ContentProvider + HttpURLConnection,
 //    INTERNET 권한)를 앱 시작 때 켠다 → 네트워크 격리(ADR-0007) 위반이라 AAR 를 의존성으로 넣지 않는다.
