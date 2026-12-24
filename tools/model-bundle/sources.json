@@ -1,0 +1,49 @@
+{
+  "_comment": "potoq-models v1 입력 원본. 모든 입력은 SHA-256 으로 고정한다. fetch_sources.py 가 models/sources/ 에 받고, build_bundle.py 는 해시가 맞을 때만 진행한다.",
+  "sources": {
+    "siglip2_zip": {
+      "kind": "file",
+      "what": "Qualcomm AI Hub siglip2 v0.70.0 siglip2-onnx-w8a16.zip (Apache-2.0)",
+      "url": "",
+      "local": "models/download/siglip2-onnx-w8a16.zip",
+      "sha256": "bc0706bfc4b4f3f05e3d9d2aa362bf72ef181e5b01979792904423e1503bbe69"
+    },
+    "ocr_det": {
+      "kind": "hf",
+      "what": "PP-OCRv5 mobile det ONNX (Apache-2.0)",
+      "repo": "PaddlePaddle/PP-OCRv5_mobile_det_onnx",
+      "revision": "e6f4fa85f00e168c862bc462aebca69eef9b3d3d",
+      "files": {
+        "inference.onnx": "a431985659dc921974177a95adcfbb90fd9e51989a5e04d70d0b75f597b6e61d",
+        "inference.yml": null
+      },
+      "local": "models/ocr/det"
+    },
+    "ocr_rec_korean": {
+      "kind": "hf",
+      "what": "korean PP-OCRv5 mobile rec ONNX (Apache-2.0)",
+      "repo": "PaddlePaddle/korean_PP-OCRv5_mobile_rec_onnx",
+      "revision": "5c6f574b8e2230adf4287b33e736d71b9fabd28e",
+      "files": {
+        "inference.onnx": "92f0b7785e64fc9090106a241cf4c1eb97472824558272751b88a2a4476d3a08",
+        "inference.yml": null
+      },
+      "local": "models/ocr/kor_rec"
+    },
+    "tokenizer": {
+      "kind": "hf",
+      "what": "google/siglip2-base-patch16-224 tokenizer (Apache-2.0)",
+      "repo": "google/siglip2-base-patch16-224",
+      "revision": "75de2d55ec2d0b4efc50b3e9ad70dba96a7b2fa2",
+      "files": {
+        "tokenizer.json": "cb9140fae3ac5122c972d37adf83e1248471a38147ad76f8215c8872c6fd8322",
+        "tokenizer.model": "61a7b147390c64585d6c3543dd6fc636906c9af3865a5548f27f31aee1d4c8e2",
+        "tokenizer_config.json": null,
+        "special_tokens_map.json": null,
+        "config.json": null,
+        "preprocessor_config.json": null
+      },
+      "local": "models/siglip2-hf-tokenizer"
+    }
+  }
+}
