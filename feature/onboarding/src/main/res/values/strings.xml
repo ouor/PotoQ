@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="onb_brand">Potoq</string>
+    <string name="onb_access_title">사진 접근 허용</string>
+    <string name="onb_allow">허용</string>
+    <string name="onb_allow_again">다시 허용</string>
+    <string name="onb_open_settings">설정 열기</string>
+    <string name="onb_selected">%1$s 선택됨</string>
+    <string name="onb_allow_all">모든 사진 허용</string>
+    <string name="onb_continue">계속</string>
+    <string name="onb_fact_upload">업로드 없음</string>
+    <string name="onb_fact_login">로그인 없음</string>
+    <string name="onb_fact_ads">광고 없음</string>
+    <string name="onb_download_title">분석 파일 받기</string>
+    <string name="onb_feature_text_search">말로 찾기</string>
+    <string name="onb_feature_ocr">글자 찾기</string>
+    <string name="onb_feature_similar">비슷한 사진</string>
+    <string name="onb_feature_cleanup">정리</string>
+    <string name="onb_connection">연결</string>
+    <string name="onb_free_space">남은 공간</string>
+    <string name="onb_wifi">Wi-Fi</string>
+    <string name="onb_mobile">모바일 데이터</string>
+    <string name="onb_offline">연결 없음</string>
+    <string name="onb_download">받기</string>
+    <string name="onb_later">나중에</string>
+    <string name="onb_download_when_connected">연결되면 받기</string>
+    <string name="onb_metered_title">모바일 데이터로 %1$s를 받을까요?</string>
+    <string name="onb_wait_wifi">Wi-Fi 연결되면 받기</string>
+    <string name="onb_now">지금 받기</string>
+</resources>

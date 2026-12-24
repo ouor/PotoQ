@@ -1,0 +1,68 @@
+package app.potoq.feature.onboarding
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import app.potoq.core.domain.LibraryRepository
+import app.potoq.core.domain.ModelRepository
+import app.potoq.core.domain.PermissionState
+import app.potoq.core.model.AccessLevel
+import app.potoq.core.model.MediaFilter
+import app.potoq.core.model.ModelRequirements
+import app.potoq.core.model.ModelState
+import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+import javax.inject.Inject
+
+enum class OnboardingStep { ACCESS, PARTIAL, DOWNLOAD }
+
+@HiltViewModel
+class OnboardingViewModel @Inject constructor(
+    private val permissions: PermissionState,
+    private val models: ModelRepository,
+    private val library: LibraryRepository,
+) : ViewModel() {
+    val access: StateFlow<AccessLevel?> = permissions.media().stateIn(viewModelScope, SharingStarted.Eagerly, null)
+    val modelState: StateFlow<ModelState?> = models.state().stateIn(viewModelScope, SharingStarted.Eagerly, null)
+    val partialCount: StateFlow<Int> = library.layout(MediaFilter.ALL).map { it.mediaCount }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0)
+
+    private val _requirements = MutableStateFlow<ModelRequirements?>(null)
+    val requirements: StateFlow<ModelRequirements?> = _requirements
+
+    private val _step = MutableStateFlow(OnboardingStep.ACCESS)
+    val step: StateFlow<OnboardingStep> = _step
+
+    init {
+        viewModelScope.launch { _requirements.value = models.requirements() }
+    }
+
+    /** 권한 대화상자에서 돌아왔을 때. */
+    fun onPermissionResult() = viewModelScope.launch {
+        permissions.refresh()
+        library.refresh()
+    }
+
+    /** 권한 상태가 바뀌면 다음 단계로(모두 허용 → 받기, 일부 → 고른 사진). */
+    fun advanceFor(level: AccessLevel) {
+        _step.value = when (level) {
+            AccessLevel.NONE -> OnboardingStep.ACCESS
+            AccessLevel.PARTIAL -> if (_step.value == OnboardingStep.DOWNLOAD) OnboardingStep.DOWNLOAD else OnboardingStep.PARTIAL
+            AccessLevel.FULL -> OnboardingStep.DOWNLOAD
+        }
+    }
+
+    fun continueFromPartial() {
+        _step.value = OnboardingStep.DOWNLOAD
+    }
+
+    fun back() {
+        _step.value = OnboardingStep.ACCESS
+    }
+
+    fun startDownload(allowMetered: Boolean) = viewModelScope.launch { models.start(allowMetered) }
+}
