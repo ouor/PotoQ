@@ -5,4 +5,5 @@
     <string name="tab_search">찾기</string>
     <string name="tab_albums">앨범</string>
     <string name="tab_cleanup">정리</string>
+    <string name="basket_count">바구니 %1$s</string>
 </resources>

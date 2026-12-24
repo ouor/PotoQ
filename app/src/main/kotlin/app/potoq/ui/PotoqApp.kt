@@ -1,71 +1,134 @@
 package app.potoq.ui
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Build
-import androidx.compose.material.icons.filled.Home
-import androidx.compose.material.icons.filled.List
-import androidx.compose.material.icons.filled.Search
-import androidx.compose.material3.Icon
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.runtime.entryProvider
 import androidx.navigation3.ui.NavDisplay
 import app.potoq.R
-import app.potoq.core.navigation.AlbumsKey
-import app.potoq.core.navigation.CleanupKey
+import app.potoq.core.designsystem.component.BasketBar
+import app.potoq.core.designsystem.component.PotoqNavItem
+import app.potoq.core.designsystem.component.PotoqNavigationBar
+import app.potoq.core.designsystem.component.PotoqSnackbarHost
+import app.potoq.core.designsystem.icon.PotoqIcons
+import app.potoq.core.navigation.BasketKey
 import app.potoq.core.navigation.EntryProviderInstaller
+import app.potoq.core.navigation.Navigator
+import app.potoq.core.navigation.OnboardingKey
 import app.potoq.core.navigation.PhotosKey
-import app.potoq.core.navigation.SearchKey
 import app.potoq.core.navigation.TopLevelKeys
+import app.potoq.core.ui.common.AppChrome
+import app.potoq.core.ui.common.LocalAppChrome
+import app.potoq.core.ui.format.PotoqFormat
+import app.potoq.core.ui.image.MediaThumbnail
 import app.potoq.navigation.PotoqNavigator
 import app.potoq.navigation.rememberNavigationState
 import app.potoq.navigation.toEntries
 
-/** 하단 탭 4개(SC-01/03/07/11). 아이콘·문구는 M0 임시, UI 담당이 디자인 시스템으로 바꾼다. */
-private data class Tab(val key: NavKey, val label: Int, val icon: ImageVector)
-
-@Suppress("DEPRECATION") // Icons.Filled.List: M0 임시 아이콘
-private val Tabs = listOf(
-    Tab(PhotosKey, R.string.tab_photos, Icons.Filled.Home),
-    Tab(SearchKey, R.string.tab_search, Icons.Filled.Search),
-    Tab(AlbumsKey, R.string.tab_albums, Icons.Filled.List),
-    Tab(CleanupKey, R.string.tab_cleanup, Icons.Filled.Build),
-)
+/**
+ * 앱 골격(DESIGN_SYSTEM 4.3): 하단 탭 4개(탭 홈에서만), 그 위 8dp 에 떠 있는 바구니 막대, 전역 스낵바.
+ * 덮이는 화면(뷰어·앨범 상세·설정 …)과 선택 모드에서는 하단 탭·바구니 막대를 숨긴다.
+ * 첫 실행(사진 권한 없음)이면 SC-00 을 탭 없이 전체 화면으로.
+ */
+@Composable
+fun PotoqApp(installers: Set<EntryProviderInstaller>, viewModel: AppViewModel = hiltViewModel()) {
+    val start by viewModel.start.collectAsStateWithLifecycle()
+    when (start) {
+        AppStart.Loading -> Box(Modifier.fillMaxSize())
+        AppStart.Onboarding -> OnboardingHost(installers, onDone = viewModel::finishOnboarding)
+        AppStart.Main -> MainHost(installers, viewModel)
+    }
+}
 
 @Composable
-fun PotoqApp(installers: Set<EntryProviderInstaller>) {
+private fun OnboardingHost(installers: Set<EntryProviderInstaller>, onDone: () -> Unit) {
+    val navigator = remember(onDone) {
+        object : Navigator {
+            override fun navigate(key: NavKey) {
+                if (key in TopLevelKeys) onDone()
+            }
+            override fun goBack() = Unit
+        }
+    }
+    val provider = entryProvider<NavKey> { installers.forEach { with(it) { install(navigator) } } }
+    NavDisplay(backStack = listOf<NavKey>(OnboardingKey), onBack = {}, entryProvider = provider)
+}
+
+private val TabIcons = listOf(
+    PotoqIcons.TabPhotos to PotoqIcons.TabPhotosSelected,
+    PotoqIcons.TabSearch to PotoqIcons.TabSearchSelected,
+    PotoqIcons.TabAlbums to PotoqIcons.TabAlbumsSelected,
+    PotoqIcons.TabCleanup to PotoqIcons.TabCleanupSelected,
+)
+private val TabLabels = listOf(R.string.tab_photos, R.string.tab_search, R.string.tab_albums, R.string.tab_cleanup)
+
+@Composable
+private fun MainHost(installers: Set<EntryProviderInstaller>, viewModel: AppViewModel) {
     val state = rememberNavigationState(PhotosKey, TopLevelKeys)
     val navigator = remember(state) { PotoqNavigator(state) }
+    val chrome = remember { AppChrome() }
     val provider = entryProvider<NavKey> {
         installers.forEach { with(it) { install(navigator) } }
     }
-    Scaffold(
-        bottomBar = {
-            NavigationBar {
-                Tabs.forEach { tab ->
-                    NavigationBarItem(
-                        selected = state.currentTopLevelKey == tab.key,
-                        onClick = { navigator.navigate(tab.key) },
-                        icon = { Icon(tab.icon, contentDescription = null) },
-                        label = { Text(stringResource(tab.label)) },
+    val basket by viewModel.basket.collectAsStateWithLifecycle()
+    val showTabs = state.isAtTopLevel && !chrome.bottomBarHidden
+    val navItems = TabLabels.mapIndexed { i, res -> PotoqNavItem(stringResource(res), TabIcons[i].first, TabIcons[i].second) }
+
+    CompositionLocalProvider(LocalAppChrome provides chrome) {
+        Scaffold(
+            contentWindowInsets = WindowInsets(0),
+            snackbarHost = { PotoqSnackbarHost(chrome.snackbar) },
+            bottomBar = {
+                if (showTabs) {
+                    PotoqNavigationBar(
+                        items = navItems,
+                        selectedIndex = TopLevelKeys.indexOf(state.currentTopLevelKey).coerceAtLeast(0),
+                        onSelect = { navigator.selectTab(TopLevelKeys[it]) },
                     )
                 }
+            },
+        ) { padding ->
+            Box(Modifier.fillMaxSize().padding(bottom = padding.calculateBottomPadding())) {
+                NavDisplay(
+                    entries = state.toEntries(provider),
+                    onBack = { navigator.goBack() },
+                    modifier = Modifier.fillMaxSize(),
+                )
+                AnimatedVisibility(
+                    visible = showTabs && basket.isNotEmpty(),
+                    enter = slideInVertically(tween(300)) { it * 2 },
+                    exit = slideOutVertically(tween(200)) { it * 2 },
+                    modifier = Modifier.align(Alignment.BottomCenter),
+                ) {
+                    Column(Modifier.padding(start = 12.dp, end = 12.dp, bottom = 8.dp)) {
+                        BasketBar(
+                            label = stringResource(R.string.basket_count, PotoqFormat.photos(basket.size)),
+                            count = basket.size,
+                            thumbnailCount = basket.size.coerceAtMost(3),
+                            onClick = { navigator.navigate(BasketKey) },
+                        ) { i -> basket.getOrNull(i)?.let { MediaThumbnail(it.ref) } }
+                    }
+                }
             }
-        },
-    ) { padding ->
-        NavDisplay(
-            entries = state.toEntries(provider),
-            onBack = { navigator.goBack() },
-            modifier = Modifier.padding(padding),
-        )
+        }
     }
 }
+

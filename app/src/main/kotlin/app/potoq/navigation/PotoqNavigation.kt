@@ -17,7 +17,13 @@ import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.runtime.rememberDecoratedNavEntries
 import androidx.navigation3.runtime.rememberNavBackStack
 import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
+import app.potoq.core.navigation.NavResult
 import app.potoq.core.navigation.Navigator
+import kotlinx.coroutines.channels.BufferOverflow
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.receiveAsFlow
 
 /** 프로세스 종료·회전에도 남는 탭별 스택. */
 @Composable
@@ -55,15 +61,36 @@ fun NavigationState.toEntries(entryProvider: (NavKey) -> NavEntry<NavKey>): Snap
 }
 
 class PotoqNavigator(private val state: NavigationState) : Navigator {
+    private val resultChannels = mutableMapOf<String, Channel<String>>()
+    private val _tabSignals = MutableSharedFlow<NavKey>(extraBufferCapacity = 1, onBufferOverflow = BufferOverflow.DROP_OLDEST)
+    override val tabSignals: Flow<NavKey> = _tabSignals
+
+    /** 코드에서 부른 이동. 탭 키면 그 탭으로 옮기고 탭 신호를 보낸다(DOMAIN_API 7.3). */
     override fun navigate(key: NavKey) {
-        when (key) {
-            state.currentTopLevelKey -> state.currentSubStack.run { if (size > 1) subList(1, size).clear() }
-            in state.topLevelKeys -> state.topLevelStack.apply {
-                if (key == state.startKey) clear() else remove(key)
+        if (key in state.topLevelKeys) {
+            switchTab(key)
+            _tabSignals.tryEmit(key)
+        } else {
+            state.currentSubStack.apply {
+                remove(key)
                 add(key)
             }
-            else -> state.currentSubStack.apply {
-                remove(key)
+        }
+    }
+
+    /** 하단 막대에서 탭을 눌렀을 때. 다른 탭에 처음 들어가면 신호 없음, 현재 탭을 다시 누르면 맨 위로 + 신호. */
+    fun selectTab(key: NavKey) {
+        val again = key == state.currentTopLevelKey
+        switchTab(key)
+        if (again) _tabSignals.tryEmit(key)
+    }
+
+    private fun switchTab(key: NavKey) {
+        if (key == state.currentTopLevelKey) {
+            state.currentSubStack.run { if (size > 1) subList(1, size).clear() }
+        } else {
+            state.topLevelStack.apply {
+                if (key == state.startKey) clear() else remove(key)
                 add(key)
             }
         }
@@ -76,4 +103,14 @@ class PotoqNavigator(private val state: NavigationState) : Navigator {
             else -> Unit // 사진 탭 맨 아래: 시스템이 앱을 닫는다(NavDisplay onBack 이 처리하지 않음)
         }
     }
+
+    override fun goBack(result: NavResult) {
+        channel(result.requestKey).trySend(result.payload)
+        goBack()
+    }
+
+    /** 결과는 하나까지 보관(CONFLATED): 받는 화면이 아직 구독 전이어도 돌아오면 받는다. 한 번 받으면 사라진다. */
+    override fun results(requestKey: String): Flow<String> = channel(requestKey).receiveAsFlow()
+
+    private fun channel(requestKey: String) = resultChannels.getOrPut(requestKey) { Channel(Channel.CONFLATED) }
 }

@@ -51,6 +51,7 @@ dependencies {
     implementation(projects.core.domain)
     implementation(projects.core.common)
     implementation(projects.core.data)
+    implementation(projects.core.media) // 썸네일 Fetcher(MediaThumbnails), 동기화(MediaSyncController)
 
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.activity.compose)
@@ -61,6 +62,8 @@ dependencies {
     implementation(libs.androidx.navigation3.runtime)
     implementation(libs.androidx.navigation3.ui)
     implementation(libs.androidx.hilt.lifecycle.viewmodel.compose)
+    implementation(libs.coil.compose)
+    implementation(libs.androidx.paging.compose)
 
     // 디버그 빌드만: 가짜 데이터(디버그 메뉴에서 실제/가짜 전환). 릴리스 APK 에는 없다.
     debugImplementation(projects.core.testing)
