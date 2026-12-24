@@ -9,6 +9,7 @@
     <string name="photos_archive">보관함</string>
     <string name="photos_select">선택</string>
     <string name="photos_pick_more">사진 더 고르기</string>
+    <string name="photos_today_pick">오늘 %1$s 고르기</string>
     <string name="action_share">공유</string>
     <string name="action_basket">바구니</string>
     <string name="action_add_album">앨범에</string>

@@ -28,6 +28,10 @@ sealed interface StatusBannerKind {
     data class WaitingForWifi(val totalBytes: Long) : StatusBannerKind
     data class Preparing(val fraction: Float) : StatusBannerKind
     data class DownloadFailed(val done: Long, val total: Long) : StatusBannerKind
+    /** 사용자가 받기를 멈춤(ModelState.Paused). 받은 만큼 진행 막대 + [이어 받기]. */
+    data class DownloadPaused(val done: Long, val total: Long) : StatusBannerKind {
+        val fraction: Float get() = if (total > 0) (done.toFloat() / total).coerceIn(0f, 1f) else 0f
+    }
     data class StorageFull(val total: Long) : StatusBannerKind
     /** 분석 파일은 준비됐고 분석은 아직(충전 대기, 0%). */
     data object ReadyToAnalyze : StatusBannerKind
@@ -52,8 +56,7 @@ sealed interface StatusBannerKind {
             is ModelState.Verifying -> Preparing(0.9f + 0.05f * model.filesDone / model.filesTotal.coerceAtLeast(1))
             is ModelState.Preparing -> Preparing(0.95f + 0.05f * model.stepsDone / model.stepsTotal.coerceAtLeast(1))
             ModelState.NotInstalled -> ModelMissing(downloadBytes)
-            // 코어 C(r4 ModelState.Paused): 빌드 유지용 임시 대응. [이어 받기]·남은 크기 표시는 UI 가 다듬는다.
-            is ModelState.Paused -> DownloadFailed(model.bytesDone, model.totalBytes)
+            is ModelState.Paused -> DownloadPaused(model.bytesDone, model.totalBytes)
             is ModelState.Ready -> analysis?.let { fromAnalysis(it, model.slowMode) }
         }
 
@@ -109,6 +112,12 @@ fun StatusBanner(kind: StatusBannerKind, actions: StatusBannerActions, modifier:
             PotoqIcons.WifiOff, p(stringResource(R.string.ui_download_paused)), modifier,
             info = PotoqFormat.bytesProgress(kind.done, kind.total),
             trailing = BannerTrailing.Action(stringResource(R.string.ui_retry), actions.onRetry), warning = true,
+        )
+        is StatusBannerKind.DownloadPaused -> ProgressBanner(
+            PotoqIcons.Paused, p(stringResource(R.string.ui_download_paused)), modifier,
+            info = PotoqFormat.bytesProgress(kind.done, kind.total),
+            progress = kind.fraction, progressActive = false,
+            trailing = BannerTrailing.Action(stringResource(R.string.ui_resume_download), actions.onDownload),
         )
         is StatusBannerKind.StorageFull -> ProgressBanner(
             PotoqIcons.StorageFull, p(stringResource(R.string.ui_storage_full)), modifier,

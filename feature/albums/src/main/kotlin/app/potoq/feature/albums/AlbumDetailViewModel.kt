@@ -52,7 +52,7 @@ class AlbumDetailViewModel @Inject constructor(
     private val actions: MediaActions,
     private val share: ShareUseCase,
     private val trashUseCase: TrashWithWarningsUseCase,
-    library: LibraryRepository,
+    private val library: LibraryRepository,
 ) : ViewModel() {
     private val id = MutableStateFlow<AlbumId?>(null)
     private val filter = MediaFilter()
@@ -93,10 +93,12 @@ class AlbumDetailViewModel @Inject constructor(
         _selectionMode.value = false
     }
 
-    /** 그날 고른 사진이 있으면 푼다. 앨범 안 그날 전체 담기는 날짜별 refs API가 생기면(코어 요청) 붙인다. */
-    fun toggleDay(dayKey: Int) {
+    /** 날짜 머리글 원: 그날 앨범 사진이 다 골라져 있으면 풀고, 아니면 전부 고른다(L-04). */
+    fun toggleDay(dayKey: Int) = viewModelScope.launch {
+        val albumId = id.value ?: return@launch
+        val refs = library.refsInDay(filter.copy(album = albumId, includeArchived = true), dayKey)
         val current = _selection.value
-        if (current.countInDay(dayKey) > 0) setSelection(current.minus(current.refsInDay(dayKey)))
+        setSelection(if (refs.isNotEmpty() && refs.all { it in current }) current.minus(refs) else current.plusRefs(dayKey, refs))
     }
 
     fun addAllToBasket() = viewModelScope.launch { basket.add(albums.refs(id.value ?: return@launch, filter)) }

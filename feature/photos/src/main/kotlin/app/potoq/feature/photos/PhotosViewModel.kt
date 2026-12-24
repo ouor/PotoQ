@@ -7,6 +7,7 @@ import androidx.paging.cachedIn
 import app.potoq.core.domain.AlbumRepository
 import app.potoq.core.domain.AnalysisRepository
 import app.potoq.core.domain.BasketRepository
+import app.potoq.core.domain.CleanupRepository
 import app.potoq.core.domain.LibraryRepository
 import app.potoq.core.domain.MediaActions
 import app.potoq.core.domain.ModelRepository
@@ -47,6 +48,7 @@ import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import java.time.LocalDate
 import javax.inject.Inject
 
 /** 사진 탭에서 한 번만 보여줄 것(스낵바, 시스템 요청). */
@@ -69,6 +71,7 @@ class PhotosViewModel @Inject constructor(
     private val trashWithWarnings: TrashWithWarningsUseCase,
     private val selectAllInDay: SelectAllInDayUseCase,
     private val share: ShareUseCase,
+    private val cleanup: CleanupRepository,
 ) : ViewModel() {
 
     val photosOnly: StateFlow<Boolean> = settings.settings().map { it.photosOnly }.distinctUntilChanged()
@@ -121,6 +124,13 @@ class PhotosViewModel @Inject constructor(
     fun setStep(step: GridStep) = viewModelScope.launch {
         settings.update { it.copy(gridColumns = step.columns.coerceAtMost(6), monthlyGrid = step.monthly) }
     }
+
+    /** "오늘 찍은 사진 고르기": 오늘 사진이 2장 이상일 때만 (묶음 id, 장수). 없으면 null → 칩을 그리지 않는다. */
+    val todayPick: StateFlow<Pair<Long, Int>?> = layout.mapLatest { l ->
+        val today = LocalDate.now().let { it.year * 10000 + it.monthValue * 100 + it.dayOfMonth }
+        val count = if (l != null && l.days.isNotEmpty() && l.days[0] == today) l.counts[0] else 0
+        if (count < 2) null else cleanup.dayPickGroup(today)?.let { it to count }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     init {
         viewModelScope.launch { downloadBytes.value = models.requirements().downloadBytes }

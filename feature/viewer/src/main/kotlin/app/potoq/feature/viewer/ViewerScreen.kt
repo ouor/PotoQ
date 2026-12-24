@@ -58,9 +58,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.media3.common.MediaItem as ExoItem
 import androidx.media3.common.Player
-import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.compose.PlayerSurface
 import androidx.paging.compose.collectAsLazyPagingItems
 import androidx.paging.compose.itemKey
@@ -308,8 +306,7 @@ private fun VideoPage(item: MediaItem, current: Boolean, onTap: () -> Unit) {
     Box(Modifier.fillMaxSize().clickable(onClick = onTap), contentAlignment = Alignment.Center) {
         if (started) {
             val player = remember(item.ref) {
-                ExoPlayer.Builder(context).build().apply {
-                    setMediaItem(ExoItem.fromUri(MediaImages.contentUri(item.ref)))
+                localPlayer(context, MediaImages.contentUri(item.ref)).apply {
                     repeatMode = Player.REPEAT_MODE_OFF
                     prepare()
                     playWhenReady = true
