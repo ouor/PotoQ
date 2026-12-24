@@ -20,6 +20,8 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
@@ -54,8 +56,8 @@ class PickViewModel @Inject constructor(
     private val _index = MutableStateFlow(0)
     val index: StateFlow<Int> = _index
 
-    val group: StateFlow<CleanupGroup?> = _index.flatMapLatest { i ->
-        _order.value.getOrNull(i)?.let { cleanup.group(it) } ?: flowOf(null)
+    val group: StateFlow<CleanupGroup?> = combine(_order, _index) { o, i -> o.getOrNull(i) }.distinctUntilChanged().flatMapLatest { id ->
+        id?.let { cleanup.group(it) } ?: flowOf(null)
     }.onEach { g -> if (g != null) loadProgress(g) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
