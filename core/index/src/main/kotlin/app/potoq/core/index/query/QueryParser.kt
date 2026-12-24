@@ -31,6 +31,28 @@ class QueryParser(private val zone: () -> ZoneId = { ZoneId.systemDefault() }, p
         return ParsedQuery(text, rest, RecognizedPeriod(period.first, range, m.range.first, m.range.last + 1))
     }
 
+    /**
+     * 상대 기간(DOMAIN_API 7.4 `SearchQuery.relativePeriod`)을 지금 시각·시간대로 범위로 바꾼다.
+     * 검색과 자동 앨범 갱신(코어 B)이 같은 함수를 쓴다. MONTH·YEAR·SEASON 은 고정 범위라 null.
+     */
+    fun rangeOf(preset: PeriodPreset): DateRange? {
+        val t = today()
+        val (s, e) = when (preset) {
+            PeriodPreset.TODAY -> t to t.plusDays(1)
+            PeriodPreset.YESTERDAY -> t.minusDays(1) to t
+            PeriodPreset.THIS_WEEK -> monday(t) to monday(t).plusWeeks(1)
+            PeriodPreset.LAST_WEEK -> monday(t).minusWeeks(1) to monday(t)
+            PeriodPreset.THIS_MONTH -> t.withDayOfMonth(1) to t.withDayOfMonth(1).plusMonths(1)
+            PeriodPreset.LAST_MONTH -> t.withDayOfMonth(1).minusMonths(1) to t.withDayOfMonth(1)
+            PeriodPreset.THIS_YEAR -> LocalDate.of(t.year, 1, 1) to LocalDate.of(t.year + 1, 1, 1)
+            PeriodPreset.LAST_YEAR -> LocalDate.of(t.year - 1, 1, 1) to LocalDate.of(t.year, 1, 1)
+            PeriodPreset.YEAR_BEFORE_LAST -> LocalDate.of(t.year - 2, 1, 1) to LocalDate.of(t.year - 1, 1, 1)
+            PeriodPreset.MONTH, PeriodPreset.YEAR, PeriodPreset.SEASON -> return null
+        }
+        val z = zone()
+        return DateRange(s.atStartOfDay(z).toInstant().toEpochMilli(), e.atStartOfDay(z).toInstant().toEpochMilli())
+    }
+
     private fun resolve(m: MatchResult, t: LocalDate): Pair<PeriodPreset, Pair<LocalDate, LocalDate>>? {
         val g = m.groups
         g["rel"]?.value?.let { rel ->

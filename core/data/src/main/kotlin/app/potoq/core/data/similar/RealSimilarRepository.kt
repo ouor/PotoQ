@@ -1,0 +1,122 @@
+package app.potoq.core.data.similar
+
+import app.potoq.core.data.search.SearchCore
+import app.potoq.core.database.index.GroupingRow
+import app.potoq.core.database.index.IndexQueryDao
+import app.potoq.core.database.media.MediaFilterSql
+import app.potoq.core.database.media.rawQuery
+import app.potoq.core.domain.SimilarRepository
+import app.potoq.core.index.rank.SimilarBasis
+import app.potoq.core.index.rank.SimilarCandidate
+import app.potoq.core.index.rank.SimilarConfig
+import app.potoq.core.index.rank.SimilarRanker
+import app.potoq.core.index.vector.VectorIndex
+import app.potoq.core.media.boundary.DecodeRequest
+import app.potoq.core.media.boundary.DecodeResult
+import app.potoq.core.media.boundary.MediaDecoder
+import app.potoq.core.ml.runtime.HtpPerfMode
+import app.potoq.core.ml.runtime.ModelRuntime
+import app.potoq.core.ml.util.Vectors
+import app.potoq.core.model.AnalysisCoverage
+import app.potoq.core.model.MediaItem
+import app.potoq.core.model.MediaRef
+import app.potoq.core.model.OriginalCandidate
+import app.potoq.core.model.SimilarDayGroup
+import app.potoq.core.model.SimilarHit
+import app.potoq.core.model.SimilarResult
+import javax.inject.Inject
+import javax.inject.Singleton
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+
+/** 비슷한 사진(R-01~R-04). 보이는 사진만 후보(휴지통 벡터는 남아 있어도 거른다). */
+@Singleton
+class RealSimilarRepository @Inject constructor(
+    private val queries: IndexQueryDao,
+    private val vectors: VectorIndex,
+    private val core: SearchCore,
+    private val runtime: ModelRuntime,
+    private val decoder: MediaDecoder,
+) : SimilarRepository {
+    private val config = SimilarConfig()
+    private val ranker = SimilarRanker(config)
+
+    override suspend fun similarTo(refs: List<MediaRef>): SimilarResult = withContext(Dispatchers.IO) {
+        require(refs.size in 1..MAX_BASIS) { "1..$MAX_BASIS refs" }
+        val cov = coverage()
+        val basisVecs = refs.mapNotNull { vectors.vectors(it.id).firstOrNull() }
+        if (basisVecs.size < refs.size) return@withContext unavailable(refs, cov)
+        val basis = if (refs.size == 1) rows(listOf(refs[0].id)).firstOrNull()?.let(::basisOf) else null
+        val split = search(Vectors.meanNormalized(basisVecs), refs.map { it.id }.toSet(), basis)
+        result(refs, split, cov)
+    }
+
+    override suspend fun similarToExternal(uri: String): SimilarResult = withContext(Dispatchers.IO) {
+        val cov = coverage()
+        val enc = runtime.image() ?: return@withContext unavailable(emptyList(), cov)
+        val img = when (val r = decoder.decodeExternal(uri, DecodeRequest(embed = true))) {
+            is DecodeResult.Ok -> r.value
+            is DecodeResult.Failed -> return@withContext unavailable(emptyList(), cov)
+        }
+        val v = img.use { d -> val bmp = d.embed ?: return@withContext unavailable(emptyList(), cov); runtime.run { enc.embed(bmp, runtime.runConfig(HtpPerfMode.BURST)) } }
+        val basis = SimilarBasis(null, img.sourceWidth, img.sourceHeight, 0, null)
+        result(emptyList(), search(v, emptySet(), basis), cov)
+    }
+
+    override suspend fun previewRow(ref: MediaRef, limit: Int): List<MediaItem> = withContext(Dispatchers.IO) {
+        val v = vectors.vectors(ref.id).firstOrNull() ?: return@withContext emptyList()
+        val hits = vectors.search(v, visibleIds(), limit + 1, config.minCosine).filter { it.mediaId != ref.id }.take(limit)
+        val items = core.items(hits.map { it.mediaId })
+        hits.mapNotNull { items[it.mediaId] }
+    }
+
+    private suspend fun search(query: FloatArray, exclude: Set<Long>, basis: SimilarBasis?) =
+        vectors.search(query, visibleIds(), config.topK + exclude.size, config.minCosine)
+            .filter { it.mediaId !in exclude }
+            .take(config.topK)
+            .let { hits ->
+                val byId = rows(hits.map { it.mediaId }).associateBy { it.mediaId }
+                hits.mapNotNull { h ->
+                    byId[h.mediaId]?.let { r -> SimilarCandidate(h.mediaId, h.cosine, r.dayKey, r.sortKey, r.width, r.height, r.sizeBytes, r.dhash) }
+                }
+            }
+            .let { ranker.split(basis, it) }
+
+    private suspend fun result(basis: List<MediaRef>, s: app.potoq.core.index.rank.SimilarSplit, cov: AnalysisCoverage): SimilarResult {
+        val ids = s.originals.map { it.first.mediaId } + s.sameDay.map { it.mediaId } + s.otherDays.flatMap { d -> d.second.map { it.mediaId } }
+        val items = core.items(ids)
+        return SimilarResult(
+            basis = basis,
+            originals = s.originals.mapNotNull { (c, r) -> items[c.mediaId]?.let { OriginalCandidate(it, c.cosine, r.first, r.second) } },
+            sameDay = s.sameDay.mapNotNull { c -> items[c.mediaId]?.let { SimilarHit(it, c.cosine) } },
+            otherDays = s.otherDays.mapNotNull { (day, cs) ->
+                cs.mapNotNull { c -> items[c.mediaId]?.let { SimilarHit(it, c.cosine) } }.takeIf { it.isNotEmpty() }?.let { SimilarDayGroup(day, it) }
+            },
+            coverage = cov,
+            available = true,
+        )
+    }
+
+    private fun basisOf(r: GroupingRow) = SimilarBasis(r.dayKey, r.width, r.height, r.sizeBytes, r.dhash)
+
+    private suspend fun rows(ids: List<Long>): List<GroupingRow> = ids.chunked(900).flatMap { chunk ->
+        queries.features(rawQuery(
+            "SELECT m.id AS media_id, m.sort_key, m.day_key, COALESCE(m.width, 0) AS width, COALESCE(m.height, 0) AS height, " +
+                "COALESCE(m.size_bytes, 0) AS size_bytes, f.dhash, f.sharpness FROM media m LEFT JOIN media_features f ON f.media_id = m.id " +
+                "WHERE m.id IN (${chunk.joinToString(",")})",
+            emptyList(),
+        ))
+    }
+
+    private suspend fun visibleIds(): List<Long> =
+        queries.keys(rawQuery("SELECT m.id AS media_id, m.day_key, m.sort_key FROM media m WHERE ${MediaFilterSql.VISIBLE}", emptyList())).map { it.mediaId }
+
+    private suspend fun coverage() = queries.coverageNow().let { AnalysisCoverage(it.analyzed, it.total) }
+
+    private fun unavailable(basis: List<MediaRef>, cov: AnalysisCoverage) =
+        SimilarResult(basis, emptyList(), emptyList(), emptyList(), cov, available = false)
+
+    companion object {
+        const val MAX_BASIS = 10
+    }
+}

@@ -64,5 +64,8 @@ object DatabaseModule {
     @Provides fun sentRecordDao(db: PotoqDatabase) = db.sentRecordDao()
     @Provides fun relinkDao(db: PotoqDatabase) = db.relinkDao()
     @Provides fun indexDao(db: PotoqDatabase) = db.indexDao()
+    @Provides fun indexQueryDao(db: PotoqDatabase) = db.indexQueryDao()
+    @Provides fun searchHistoryDao(db: PotoqDatabase) = db.searchHistoryDao()
+    @Provides fun pickProgressDao(db: PotoqDatabase) = db.pickProgressDao()
     @Provides fun analysisDao(db: PotoqDatabase) = db.analysisDao()
 }

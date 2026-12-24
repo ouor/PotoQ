@@ -1,0 +1,71 @@
+package app.potoq.core.analysis.stage
+
+import android.graphics.Bitmap
+import app.potoq.core.analysis.api.AnalysisStage
+import app.potoq.core.analysis.api.PendingMedia
+import app.potoq.core.analysis.api.PerformanceProfile
+import app.potoq.core.analysis.api.StageId
+import app.potoq.core.analysis.api.StageInput
+import app.potoq.core.analysis.api.StageOutcome
+import app.potoq.core.analysis.api.StageReadiness
+import app.potoq.core.database.index.IndexDao
+import app.potoq.core.index.classify.PromptBank
+import app.potoq.core.index.classify.Prompts
+import app.potoq.core.index.quality.ImageQuality
+import app.potoq.core.index.rank.RankingConfig
+import app.potoq.core.index.vector.VectorIndex
+import app.potoq.core.media.boundary.DecodeRequest
+import app.potoq.core.model.ComputeBackend
+import javax.inject.Inject
+
+/**
+ * 품질(지각 해시·선명도·밝기, ARCHITECTURE 2.5) + 글자성(OCR 대상 선정, 2.4). 디코딩은 OCR 과 같은 960 detail 을 함께 쓴다.
+ * 동영상은 가운데 장면으로 품질만(글자성 없음).
+ */
+class QualityStage @Inject constructor(
+    private val dao: IndexDao,
+    private val index: VectorIndex,
+    private val prompts: PromptBank,
+) : AnalysisStage {
+    override val id = StageId.QUALITY
+    /** 글자성 프롬프트가 바뀌면 다시 계산한다. */
+    override val version = Prompts.VERSION
+    override val order = 20
+    override val dependsOn = setOf(StageId.EMBED)
+    private val cfg = RankingConfig()
+
+    override fun decodeNeeds(media: PendingMedia) = DecodeRequest(embed = false, detailMaxSide = DETAIL_SIDE)
+
+    override suspend fun open(profile: PerformanceProfile): StageReadiness {
+        prompts.get() ?: return StageReadiness.Unavailable("text model not ready")
+        return StageReadiness.Ready(ComputeBackend.CPU)
+    }
+
+    override suspend fun process(input: StageInput): StageOutcome = stageCatching {
+        val bmp: Bitmap = input.image?.detail
+            ?: input.frames.getOrNull(input.frames.size / 2)?.image?.detail
+            ?: return@stageCatching StageOutcome.Failed(false, "NO_BITMAP")
+        val px = IntArray(bmp.width * bmp.height)
+        bmp.getPixels(px, 0, bmp.width, 0, 0, bmp.width, bmp.height)
+        val q = ImageQuality.compute(px, bmp.width, bmp.height)
+        val textScore = if (input.image != null) {
+            val v = index.vectors(input.media.ref.id).firstOrNull()
+            val bank = prompts.get()
+            if (v != null && bank != null) bank.textScore(v, cfg) else null
+        } else {
+            null
+        }
+        dao.setQuality(input.media.ref.id, q.dHash, q.sharpness, q.lumaMean, q.lumaStd, textScore)
+        StageOutcome.Done(ComputeBackend.CPU)
+    }
+
+    override suspend fun forget(mediaIds: List<Long>) {
+        mediaIds.chunked(900).forEach { dao.clearFeatures(it) }
+    }
+
+    override suspend fun close() = Unit
+
+    companion object {
+        const val DETAIL_SIDE = 960
+    }
+}

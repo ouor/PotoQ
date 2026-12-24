@@ -63,4 +63,11 @@ class QueryParserTest {
         val p = QueryParser({ ZoneOffset.UTC }) { LocalDate.of(2026, 12, 25) }.parse("오늘")
         assertThat(p.period!!.range.endMsExclusive - p.period!!.range.startMs).isEqualTo(86_400_000L)
     }
+
+    @Test fun relativeRangeMatchesParse() {
+        for ((word, preset) in listOf("지난달" to PeriodPreset.LAST_MONTH, "이번 주" to PeriodPreset.THIS_WEEK, "작년" to PeriodPreset.LAST_YEAR)) {
+            assertThat(parser.rangeOf(preset)).isEqualTo(parser.parse(word).period!!.range)
+        }
+        assertThat(parser.rangeOf(PeriodPreset.MONTH)).isNull()
+    }
 }

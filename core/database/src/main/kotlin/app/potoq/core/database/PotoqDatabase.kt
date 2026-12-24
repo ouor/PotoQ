@@ -5,6 +5,9 @@ import androidx.room.RoomDatabase
 import app.potoq.core.database.analysis.AnalysisDao
 import app.potoq.core.database.analysis.AnalysisEntity
 import app.potoq.core.database.index.IndexDao
+import app.potoq.core.database.index.IndexQueryDao
+import app.potoq.core.database.index.PickProgressDao
+import app.potoq.core.database.index.SearchHistoryDao
 import app.potoq.core.database.index.MediaFeaturesEntity
 import app.potoq.core.database.index.OcrTextEntity
 import app.potoq.core.database.index.SearchFtsEntity
@@ -71,6 +74,9 @@ abstract class PotoqDatabase : RoomDatabase() {
     abstract fun sentRecordDao(): SentRecordDao
     abstract fun relinkDao(): RelinkDao
     abstract fun indexDao(): IndexDao
+    abstract fun indexQueryDao(): IndexQueryDao
+    abstract fun searchHistoryDao(): SearchHistoryDao
+    abstract fun pickProgressDao(): PickProgressDao
     abstract fun analysisDao(): AnalysisDao
 
     companion object {

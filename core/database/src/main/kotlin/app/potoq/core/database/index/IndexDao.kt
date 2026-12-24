@@ -138,6 +138,75 @@ interface IndexDao {
         }
     }
 
+    /** 묶음 계산 입력: 보이는 사진(동영상 제외)의 크기·품질. */
+    @Query(
+        "SELECT m.id AS media_id, m.sort_key, m.day_key, COALESCE(m.width, 0) AS width, COALESCE(m.height, 0) AS height, " +
+            "COALESCE(m.size_bytes, 0) AS size_bytes, f.dhash, f.sharpness FROM media m LEFT JOIN media_features f ON f.media_id = m.id " +
+            "WHERE m.day_key IN (:dayKeys) AND m.media_type = 1 AND m.volume_present = 1 AND m.is_trashed = 0",
+    )
+    suspend fun groupingRowsByDay(dayKeys: List<Int>): List<GroupingRow>
+
+    @Query(
+        "SELECT m.id AS media_id, m.sort_key, m.day_key, COALESCE(m.width, 0) AS width, COALESCE(m.height, 0) AS height, " +
+            "COALESCE(m.size_bytes, 0) AS size_bytes, f.dhash, f.sharpness FROM media m LEFT JOIN media_features f ON f.media_id = m.id " +
+            "WHERE m.id IN (:ids) AND m.media_type = 1 AND m.volume_present = 1 AND m.is_trashed = 0",
+    )
+    suspend fun groupingRows(ids: List<Long>): List<GroupingRow>
+
+    @Query("SELECT m.id FROM media m WHERE m.media_type = 1 AND m.volume_present = 1 AND m.is_trashed = 0")
+    suspend fun visibleImageIds(): List<Long>
+
+    @Query("SELECT DISTINCT s.group_id FROM similar_member s JOIN similar_group g ON g.id = s.group_id WHERE g.kind = :kind AND s.media_id IN (:mediaIds)")
+    suspend fun groupIdsContaining(kind: Int, mediaIds: List<Long>): List<Long>
+
+    @Query("SELECT media_id FROM similar_member WHERE group_id IN (:groupIds)")
+    suspend fun memberIdsOf(groupIds: List<Long>): List<Long>
+
+    @Query("DELETE FROM similar_group WHERE id IN (:groupIds)")
+    suspend fun deleteGroupIds(groupIds: List<Long>)
+
+    /**
+     * 사진이 지워졌을 때: best_media_id 는 외래 키가 없으므로 그 사진이 든 묶음을 지운다(다음 배치에서 다시 계산).
+     * 하루 고르기 묶음(GROUP_DAY)은 id 를 유지해야 하므로 지우지 않는다(구성원은 CASCADE 로 빠지고 dayPickGroup 이 다시 맞춘다).
+     */
+    @Query("DELETE FROM similar_group WHERE kind != 3 AND (best_media_id IN (:mediaIds) OR id IN (SELECT group_id FROM similar_member WHERE media_id IN (:mediaIds)))")
+    suspend fun deleteGroupsWith(mediaIds: List<Long>)
+
+    @Transaction
+    suspend fun replaceGroupIds(remove: List<Long>, groups: List<Pair<SimilarGroupEntity, List<SimilarMemberEntity>>>) {
+        if (remove.isNotEmpty()) deleteGroupIds(remove)
+        for ((g, members) in groups) {
+            val id = insertGroup(g)
+            insertMembers(members.map { it.copy(groupId = id) })
+        }
+    }
+
+    @Query("SELECT * FROM similar_group WHERE kind = :kind ORDER BY end_ms DESC, id DESC")
+    suspend fun groupsOfKind(kind: Int): List<SimilarGroupEntity>
+
+    @Query("SELECT * FROM similar_member WHERE group_id IN (:groupIds) ORDER BY group_id, position")
+    suspend fun membersOf(groupIds: List<Long>): List<SimilarMemberEntity>
+
+    @Query("SELECT * FROM similar_group WHERE kind = 3 AND day_key = :dayKey LIMIT 1")
+    suspend fun dayGroup(dayKey: Int): SimilarGroupEntity?
+
+    @Query("DELETE FROM similar_member WHERE group_id = :groupId")
+    suspend fun clearMembers(groupId: Long)
+
+    @Query("UPDATE similar_group SET start_ms = :startMs, end_ms = :endMs, best_media_id = :best, total_bytes = :bytes, count = :count WHERE id = :id")
+    suspend fun updateGroup(id: Long, startMs: Long, endMs: Long, best: Long, bytes: Long, count: Int)
+
+    /** 하루 고르기 묶음을 만들거나 구성원을 다시 맞춘다. id 는 유지(진행 기억). */
+    @Transaction
+    suspend fun upsertDayGroup(template: SimilarGroupEntity, members: List<SimilarMemberEntity>): Long {
+        val id = dayGroup(template.dayKey)?.id?.also {
+            updateGroup(it, template.startMs, template.endMs, template.bestMediaId, template.totalBytes, template.count)
+            clearMembers(it)
+        } ?: insertGroup(template)
+        insertMembers(members.map { it.copy(groupId = id) })
+        return id
+    }
+
     @Query("SELECT * FROM similar_group WHERE id = :id")
     suspend fun group(id: Long): SimilarGroupEntity?
 
@@ -164,6 +233,9 @@ interface IndexDao {
         }
         const val GROUP_BURST = 1
         const val GROUP_DUPLICATE = 2
+
+        /** 하루 고르기(DOMAIN_API 7.2 dayPickGroup). groups()/groupIds() 에 나오지 않는다. */
+        const val GROUP_DAY = 3
         const val BACKEND_NPU = 1
         const val BACKEND_CPU = 2
     }
@@ -172,3 +244,14 @@ interface IndexDao {
 data class IdText(@ColumnInfo(name = "media_id") val mediaId: Long, val norm: String)
 
 data class IdOnly(val id: Long)
+
+data class GroupingRow(
+    @ColumnInfo(name = "media_id") val mediaId: Long,
+    @ColumnInfo(name = "sort_key") val sortKey: Long,
+    @ColumnInfo(name = "day_key") val dayKey: Int,
+    val width: Int,
+    val height: Int,
+    @ColumnInfo(name = "size_bytes") val sizeBytes: Long,
+    val dhash: Long?,
+    val sharpness: Float?,
+)
