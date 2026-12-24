@@ -119,7 +119,7 @@ private class IndexEnv {
 class RealSearchContractTest : SearchRepositoryContract() {
     private lateinit var env: IndexEnv
     @Before fun setUp() { env = IndexEnv() }
-    @After fun tearDown() = env.close()
+    @After fun tearDown() { if (::env.isInitialized) env.close() }
     override fun subject() = env.search
 }
 
@@ -127,7 +127,7 @@ class RealSearchContractTest : SearchRepositoryContract() {
 class SearchIndexBehaviourTest {
     private lateinit var env: IndexEnv
     @Before fun setUp() { env = IndexEnv() }
-    @After fun tearDown() = env.close()
+    @After fun tearDown() { if (::env.isInitialized) env.close() }
 
     private fun unit(seed: Int) = Random(seed).let { r -> Vectors.l2Normalize(FloatArray(768) { r.nextFloat() - 0.5f }) }
 
