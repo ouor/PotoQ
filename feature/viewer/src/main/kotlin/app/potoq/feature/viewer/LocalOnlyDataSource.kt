@@ -30,10 +30,10 @@ class LocalOnlyDataSource(private val context: Context) : DataSource {
     }
 
     override fun open(dataSpec: DataSpec): Long {
-        val source: DataSource = when (dataSpec.uri.scheme) {
-            "content" -> ContentDataSource(context)
-            "file" -> FileDataSource()
-            else -> throw IOException("not a local uri")
+        val source: DataSource = when (localSchemeOf(dataSpec.uri.scheme)) {
+            LocalScheme.CONTENT -> ContentDataSource(context)
+            LocalScheme.FILE -> FileDataSource()
+            null -> throw IOException("not a local uri")
         }
         listeners.forEach(source::addTransferListener)
         current = source
@@ -73,6 +73,15 @@ class RangeDataSource(private val delegate: DataSource, private val offset: Long
     class Factory(private val inner: DataSource.Factory, private val offset: Long, private val length: Long) : DataSource.Factory {
         override fun createDataSource(): DataSource = RangeDataSource(inner.createDataSource(), offset, length)
     }
+}
+
+internal enum class LocalScheme { CONTENT, FILE }
+
+/** 열어도 되는 주소 종류. content·file 만, 그 밖(http·https·rtsp·rtmp·udp·data·asset 등)은 null → 열지 않는다. */
+internal fun localSchemeOf(scheme: String?): LocalScheme? = when (scheme?.lowercase()) {
+    "content" -> LocalScheme.CONTENT
+    "file" -> LocalScheme.FILE
+    else -> null
 }
 
 /** 로컬 전용 플레이어. 미디어 소스도 직접 만든다(기본 팩토리 없이). [range] 가 있으면 그 바이트 구간만. */
