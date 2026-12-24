@@ -21,17 +21,31 @@ data class SearchQuery(
     val text: String = "",
     val filter: MediaFilter = MediaFilter(includeArchived = true),
     val sort: SearchSort = SearchSort.RELEVANCE,
+    /** 상대 기간("지난달"이 매달 바뀜). null 이 아니면 filter.period 는 null 이어야 한다. 검색·자동 앨범 갱신 때마다 지금 시각으로 푼다. */
+    val relativePeriod: PeriodPreset? = null,
 ) {
-    val isEmpty: Boolean get() = text.isBlank() && filter == MediaFilter(includeArchived = true)
+    init {
+        require(relativePeriod == null || filter.period == null) { "relativePeriod and filter.period are exclusive" }
+        require(relativePeriod == null || relativePeriod in RELATIVE) { "not a relative preset: $relativePeriod" }
+    }
+
+    val isEmpty: Boolean get() = text.isBlank() && filter == MediaFilter(includeArchived = true) && relativePeriod == null
 
     fun encode(): String = ModelJson.encodeToString(serializer(), this)
 
     companion object {
+        /** [relativePeriod] 허용 값(MONTH·YEAR·SEASON 은 고정 범위로만, filter.period). */
+        val RELATIVE = setOf(
+            PeriodPreset.TODAY, PeriodPreset.YESTERDAY, PeriodPreset.THIS_WEEK, PeriodPreset.LAST_WEEK, PeriodPreset.THIS_MONTH,
+            PeriodPreset.LAST_MONTH, PeriodPreset.THIS_YEAR, PeriodPreset.LAST_YEAR, PeriodPreset.YEAR_BEFORE_LAST,
+        )
+
         fun decode(text: String): SearchQuery = ModelJson.decodeFromString(serializer(), text)
     }
 }
 
 /** 기간 표현 종류(S-06). 칩 문구는 UI 가 [PeriodPreset]·[RecognizedPeriod.range] 로 만든다. */
+@Serializable
 enum class PeriodPreset {
     TODAY, YESTERDAY, THIS_WEEK, LAST_WEEK, THIS_MONTH, LAST_MONTH, THIS_YEAR, LAST_YEAR, YEAR_BEFORE_LAST,
     /** "3월" — 가장 최근의 그 달. */

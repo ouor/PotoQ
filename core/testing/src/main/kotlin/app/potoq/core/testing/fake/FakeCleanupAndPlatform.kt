@@ -95,7 +95,7 @@ class FakeCleanupRepository @Inject constructor(
         }.map { world.item(s, it) }
     }
 
-    override fun summary(): Flow<CleanupSummary> = world.both.map { (s, _) ->
+    override fun summary(params: CandidateParams): Flow<CleanupSummary> = world.both.map { (s, _) ->
         val analyzed = world.analyzedIds(s)
         val coverage = AnalysisCoverage(analyzed.size, s.visible.count { world.accessible(s, it) })
         val ready = world.modelReady()
@@ -106,7 +106,7 @@ class FakeCleanupRepository @Inject constructor(
                 val reclaim = groups.flatMap { g -> g.members.filterNot { it.isRecommended } }
                 CleanupCard(kind, reclaim.size, reclaim.sumOf { it.item.sizeBytes }, groups.take(4).mapNotNull { it.recommended }, ready)
             } else {
-                val list = if (ready || kind != CleanupKind.BLURRY) candidatesOf(s, kind, CandidateParams()) else emptyList()
+                val list = if (ready || kind != CleanupKind.BLURRY) candidatesOf(s, kind, params) else emptyList()
                 CleanupCard(kind, list.size, list.sumOf { it.sizeBytes }, list.take(4).map { it.ref }, ready || kind != CleanupKind.BLURRY)
             }
         }
@@ -122,14 +122,33 @@ class FakeCleanupRepository @Inject constructor(
     override fun groupIds(kind: CleanupKind): Flow<List<Long>> =
         world.both.map { (s, _) -> groupsOf(s, kind).map { it.id } }.distinctUntilChanged()
 
-    override fun group(id: Long): Flow<CleanupGroup?> = world.both.map { (s, _) ->
-        (groupsOf(s, CleanupKind.SIMILAR_BURST) + groupsOf(s, CleanupKind.DUPLICATE)).firstOrNull { it.id == id }
-    }.distinctUntilChanged()
+    override fun group(id: Long): Flow<CleanupGroup?> = world.both.map { (s, _) -> anyGroup(s, id) }.distinctUntilChanged()
 
     override fun candidates(kind: CleanupKind, params: CandidateParams): Flow<PagingData<MediaItem>> {
         require(!kind.isGrouped) { "$kind is grouped" }
         return world.both.map { (s, _) -> candidatesOf(s, kind, params) }.distinctUntilChanged().flatMapLatest { it.asPagingFlow() }
     }
+
+    override suspend fun candidateRefs(kind: CleanupKind, params: CandidateParams): List<MediaRef> {
+        require(!kind.isGrouped) { "$kind is grouped" }
+        return candidatesOf(world.current, kind, params).map { it.ref }
+    }
+
+    /** 하루 고르기 묶음(가짜): id = DAY_GROUP_BASE + dayKey. group(id)·apply 가 같은 묶음을 찾는다. */
+    override suspend fun dayPickGroup(dayKey: Int): Long? =
+        dayGroup(world.current, dayKey)?.id
+
+    private fun dayGroup(s: FakeWorld.State, dayKey: Int): CleanupGroup? {
+        val list = s.visible.filter { eligible(s, it) && it.item.dayKey == dayKey && it.item.kind == MediaKind.IMAGE }
+        if (list.size < 2) return null
+        val best = list.maxBy { it.sharpness }
+        return CleanupGroup(DAY_GROUP_BASE + dayKey, CleanupKind.SIMILAR_BURST, list.minOf { it.item.takenAt }, list.maxOf { it.item.takenAt },
+            list.map { CleanupMember(world.item(s, it), it.sharpness, it == best, false) }, list.sumOf { it.item.sizeBytes })
+    }
+
+    private fun anyGroup(s: FakeWorld.State, id: Long): CleanupGroup? =
+        if (id >= DAY_GROUP_BASE) dayGroup(s, (id - DAY_GROUP_BASE).toInt())
+        else (groupsOf(s, CleanupKind.SIMILAR_BURST) + groupsOf(s, CleanupKind.DUPLICATE)).firstOrNull { it.id == id }
 
     override suspend fun pickProgress(groupId: Long): PickProgress? = world.current.picks[groupId]
 
@@ -137,12 +156,15 @@ class FakeCleanupRepository @Inject constructor(
 
     override suspend fun apply(groupId: Long, keep: Set<MediaRef>): ActionResult {
         val s = world.current
-        val g = (groupsOf(s, CleanupKind.SIMILAR_BURST) + groupsOf(s, CleanupKind.DUPLICATE)).firstOrNull { it.id == groupId }
-            ?: return ActionResult.Failed(FailReason.NOT_FOUND)
+        val g = anyGroup(s, groupId) ?: return ActionResult.Failed(FailReason.NOT_FOUND)
         val discard = g.members.map { it.item.ref }.filterNot { it in keep }
         if (discard.isEmpty()) return ActionResult.Done
         world.update { it.copy(picks = it.picks - groupId) }
         return actions.trash(discard)
+    }
+
+    private companion object {
+        const val DAY_GROUP_BASE = 2_000_000_000L
     }
 }
 
