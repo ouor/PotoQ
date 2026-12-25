@@ -82,8 +82,14 @@ interface NetworkLogRepository {
 interface SettingsRepository {
     fun settings(): Flow<Settings>
 
-    /** 원자적 갱신. 저장이 끝나면 돌아온다. */
+    /** 원자적 갱신. 저장이 끝나면 돌아온다. [Settings.saveSearchHistory] 를 끄면 저장된 검색 기록도 지운다. */
     suspend fun update(transform: (Settings) -> Settings)
+
+    /**
+     * 최근 검색 저장 켜기·끄기(S2-41, 2B-14). 끄면 저장된 기록을 모두 지우고 지운 개수를 돌려준다("최근 검색 N개 지움").
+     * 켜기·이미 꺼짐은 0. 다시 켜도 지운 기록은 돌아오지 않는다.
+     */
+    suspend fun setSaveSearchHistory(on: Boolean): Int
 }
 
 /** 저장 공간(X-07). */

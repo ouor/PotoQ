@@ -225,4 +225,13 @@ class RealPathContractTest {
         env.settings.update { it.copy(saveSearchHistory = true) }
         assertThat(history.recent().first()).hasSize(1)
     }
+
+    @Test fun setSaveSearchHistoryReturnsWipedCountAndNothingComesBack() = runBlocking {
+        val history = env.db.searchHistoryDao()
+        repeat(3) { history.record("q$it", "{\"t\":\"q$it\"}", env.now + it) }
+        assertThat(env.settings.setSaveSearchHistory(false)).isEqualTo(3)
+        assertThat(env.settings.setSaveSearchHistory(false)).isEqualTo(0)
+        assertThat(env.settings.setSaveSearchHistory(true)).isEqualTo(0)
+        assertThat(history.recent().first()).isEmpty()
+    }
 }

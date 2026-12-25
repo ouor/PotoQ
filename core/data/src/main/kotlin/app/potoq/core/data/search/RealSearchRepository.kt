@@ -147,6 +147,7 @@ class RealSearchRepository @Inject constructor(
 
     override suspend fun deleteHistory(id: Long?) = withContext(Dispatchers.IO) {
         if (id == null) history.deleteAll() else history.delete(id)
+        Unit
     }
 
     override suspend fun saveAsAlbum(query: SearchQuery, name: String): Long = withContext(Dispatchers.IO) {

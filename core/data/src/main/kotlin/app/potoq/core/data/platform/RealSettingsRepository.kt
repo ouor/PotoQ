@@ -17,8 +17,15 @@ internal class RealSettingsRepository @Inject constructor(
     override fun settings(): Flow<Settings> = store.settings
 
     override suspend fun update(transform: (Settings) -> Settings) {
+        updateCounting(transform)
+    }
+
+    override suspend fun setSaveSearchHistory(on: Boolean): Int = updateCounting { it.copy(saveSearchHistory = on) }
+
+    /** 설정을 먼저 쓰고 지운다: 그 뒤의 recordHistory 는 트랜잭션 안에서 꺼짐을 보고 쓰지 않는다(48490ab). */
+    private suspend fun updateCounting(transform: (Settings) -> Settings): Int {
         var turnedOff = false
         store.update { old -> transform(old).also { turnedOff = old.saveSearchHistory && !it.saveSearchHistory } }
-        if (turnedOff) withContext(Dispatchers.IO) { history.deleteAll() }
+        return if (turnedOff) withContext(Dispatchers.IO) { history.deleteAll() } else 0
     }
 }

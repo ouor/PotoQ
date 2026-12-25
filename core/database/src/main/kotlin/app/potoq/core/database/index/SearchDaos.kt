@@ -35,8 +35,9 @@ interface SearchHistoryDao {
     @Query("DELETE FROM search_history WHERE id = :id")
     suspend fun delete(id: Long)
 
+    /** 지운 행 수. */
     @Query("DELETE FROM search_history")
-    suspend fun deleteAll()
+    suspend fun deleteAll(): Int
 
     /** 같은 질의(전체 JSON 동일)는 시각만 올린다. 10개 넘으면 오래된 것부터 지운다. */
     @Transaction

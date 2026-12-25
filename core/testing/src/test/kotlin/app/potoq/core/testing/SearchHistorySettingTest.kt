@@ -25,4 +25,18 @@ class SearchHistorySettingTest {
         f.search.recordHistory(SearchQuery("산"))
         assertEquals(listOf("산"), f.search.history().first().map { it.query.text })
     }
+
+    @Test
+    fun turningOffReturnsWipedCountAndNothingComesBack() = runTest {
+        val f = FakeDomain()
+        f.search.recordHistory(SearchQuery("바다"))
+        f.search.recordHistory(SearchQuery("고양이"))
+        val before = f.search.history().first().size
+        assertTrue(before >= 2)
+
+        assertEquals(before, f.settings.setSaveSearchHistory(false))
+        assertEquals(0, f.settings.setSaveSearchHistory(false))
+        assertEquals(0, f.settings.setSaveSearchHistory(true))
+        assertTrue(f.search.history().first().isEmpty())
+    }
 }

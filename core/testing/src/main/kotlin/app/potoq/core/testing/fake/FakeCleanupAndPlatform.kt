@@ -359,10 +359,19 @@ class FakeSettingsRepository @Inject constructor(private val world: FakeWorld) :
     val current: Settings get() = state.value
     override fun settings(): Flow<Settings> = state
     override suspend fun update(transform: (Settings) -> Settings) {
+        updateCounting(transform)
+    }
+
+    override suspend fun setSaveSearchHistory(on: Boolean): Int = updateCounting { it.copy(saveSearchHistory = on) }
+
+    private fun updateCounting(transform: (Settings) -> Settings): Int {
         val old = state.value
         state.update(transform)
-        // 최근 검색 저장을 끄면 저장된 기록도 지운다(S2-41).
-        if (old.saveSearchHistory && !state.value.saveSearchHistory) world.update { it.copy(history = emptyList()) }
+        // 최근 검색 저장을 끄면 저장된 기록도 지우고 지운 개수를 돌려준다(S2-41, 2B-14).
+        if (!(old.saveSearchHistory && !state.value.saveSearchHistory)) return 0
+        val n = world.current.history.size
+        world.update { it.copy(history = emptyList()) }
+        return n
     }
 }
 
