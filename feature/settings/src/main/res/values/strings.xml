@@ -20,6 +20,7 @@
     <string name="st_strip_location">위치 정보 빼고 보내기</string>
     <string name="st_privacy">개인정보</string>
     <string name="st_privacy_value">연결 %1$d건 · 보낸 데이터 %2$s</string>
+    <string name="st_save_search_history">최근 검색 저장</string>
     <string name="st_model">찾기 기능</string>
     <string name="st_model_ready">%1$s · %2$s 받음</string>
     <string name="st_model_missing">받지 않음</string>

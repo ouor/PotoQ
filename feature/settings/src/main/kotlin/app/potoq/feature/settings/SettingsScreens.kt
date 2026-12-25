@@ -151,6 +151,12 @@ fun SettingsScreen(nav: SettingsNav, viewModel: SettingsViewModel = hiltViewMode
                 trailing = SettingsTrailing.Chevron,
                 onClick = nav.openPrivacy,
             )
+            // S2-41: 끄면 지금까지의 최근 검색이 지워지고(Core B update 안에서) 새로 쌓이지 않는다.
+            SettingsItem(
+                title = stringResource(R.string.st_save_search_history),
+                icon = PotoqIcons.History,
+                trailing = SettingsTrailing.Toggle(s.saveSearchHistory) { on -> viewModel.update { it.copy(saveSearchHistory = on) } },
+            )
             val m = model
             SettingsItem(
                 title = stringResource(R.string.st_model),
