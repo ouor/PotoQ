@@ -207,7 +207,11 @@ private fun DownloadPage(
 ) {
     OnboardingPage(
         title = stringResource(R.string.onb_download_title),
-        primaryLabel = stringResource(if (connection == Connection.NONE) R.string.onb_download_when_connected else R.string.onb_download),
+        primaryLabel = when {
+            connection == Connection.NONE -> stringResource(R.string.onb_download_when_connected)
+            requirements != null -> stringResource(R.string.onb_download_size, PotoqFormat.bytes(requirements.downloadBytes))
+            else -> stringResource(R.string.onb_download_title)
+        },
         onPrimary = onDownload,
         onBack = onBack,
         secondaryLabel = stringResource(R.string.onb_later),

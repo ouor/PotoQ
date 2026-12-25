@@ -1,9 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- 공통 상태 문구: 정보·라벨만(DESIGN_SYSTEM 9.0). -->
 <resources>
-    <string name="ui_model_file">분석 파일</string>
-    <string name="ui_model_file_percent">분석 파일 %1$d%%</string>
-    <string name="ui_model_preparing">분석 파일 준비</string>
+    <string name="ui_model_file">찾기 기능</string>
+    <string name="ui_model_file_percent">받는 중 %1$d%%</string>
+    <string name="ui_model_preparing">찾기 기능 준비 중</string>
     <string name="ui_wifi_wait">Wi-Fi 대기</string>
     <string name="ui_download_now">지금 받기</string>
     <string name="ui_download">받기</string>

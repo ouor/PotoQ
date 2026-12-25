@@ -75,7 +75,7 @@ fun OnboardingPage(
 @PotoqPreviews
 @Composable
 private fun OnboardingPreview() = PreviewSurface {
-    OnboardingPage("분석 파일 받기", "받기", {}, onBack = {}, secondaryLabel = "나중에") {
+    OnboardingPage("찾기 기능 받기", "찾기 기능 받기 · 370MB", {}, onBack = {}, secondaryLabel = "나중에") {
         Text("370MB", style = MaterialTheme.typography.displaySmall)
     }
 }

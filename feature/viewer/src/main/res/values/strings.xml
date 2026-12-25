@@ -38,9 +38,9 @@
     <string name="v_pause">일시정지</string>
     <string name="v_mute">음소거</string>
     <string name="v_unmute">소리 켜기</string>
-    <string name="v_similar_preparing">비슷한 사진 · 분석 파일 %1$d%%</string>
+    <string name="v_similar_preparing">비슷한 사진 · 받는 중 %1$d%%</string>
     <string name="v_delete_record">기록 지우기</string>
     <string name="v_to_album">앨범에</string>
     <string name="v_info">정보</string>
-    <string name="v_similar_wait">비슷한 사진 · 분석 파일 %1$s</string>
+    <string name="v_similar_wait">비슷한 사진 · 받는 중 %1$s</string>
 </resources>

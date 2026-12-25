@@ -109,7 +109,13 @@ fun PhotoCellFrame(
                 )
             }
             if (state.sent) {
-                PhotoBadge(stringResource(R.string.ds_sent), PotoqIcons.Sent, Modifier.align(Alignment.BottomEnd).padding(6.dp))
+                // 표지 M5: 글자 없이 send 16dp. 글은 TalkBack 만(9.4).
+                Icon(
+                    PotoqIcons.Sent,
+                    contentDescription = stringResource(R.string.ds_sent),
+                    tint = PotoqTheme.colors.onPhoto,
+                    modifier = Modifier.align(Alignment.BottomEnd).padding(6.dp).size(16.dp),
+                )
             }
             if (state.sharp) {
                 PhotoBadge(stringResource(R.string.ds_sharp), PotoqIcons.Sharp, Modifier.align(Alignment.BottomStart).padding(6.dp))

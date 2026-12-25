@@ -38,6 +38,6 @@ fun FailReason.message(): String = when (this) {
     FailReason.STORAGE_FULL -> "공간 부족"
     FailReason.IO_ERROR, FailReason.UNKNOWN -> "실패"
     FailReason.UNSUPPORTED -> "지원하지 않는 형식"
-    FailReason.MODEL_NOT_READY -> "분석 파일 준비 중"
+    FailReason.MODEL_NOT_READY -> "찾기 기능 준비 중"
     FailReason.INVALID_INPUT -> "입력 확인"
 }

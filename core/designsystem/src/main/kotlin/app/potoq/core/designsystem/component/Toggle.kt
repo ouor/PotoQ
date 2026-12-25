@@ -82,7 +82,7 @@ fun SegmentedToggle(
 @Composable
 private fun SegmentedTogglePreview() = PreviewSurface {
     Column(Modifier.padding(16.dp)) {
-        SegmentedToggle(listOf("전체", "사진만"), 0, {}, compact = true)
+        SegmentedToggle(listOf("전체", "찍은 사진"), 0, {}, compact = true)
         SegmentedToggle(listOf("모아 보기", "한 장씩", "비교"), 1, {})
     }
 }

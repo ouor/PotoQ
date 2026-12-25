@@ -142,7 +142,7 @@ fun PermissionCard(text: String, actionLabel: String, onAction: () -> Unit, modi
 @Composable
 private fun BannersPreview() = PreviewSurface {
     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        ProgressBanner(PotoqIcons.ModelDownload, "분석 파일 38%", info = "약 6분", progress = 0.38f, onClick = {})
+        ProgressBanner(PotoqIcons.ModelDownload, "받는 중 38%", info = "약 6분", progress = 0.38f, onClick = {})
         ProgressBanner(PotoqIcons.Wifi, "Wi-Fi 대기", info = "370MB", trailing = BannerTrailing.Action("지금 받기") {})
         ProgressBanner(PotoqIcons.WifiOff, "받기 멈춤", info = "140 / 370MB", trailing = BannerTrailing.Action("다시 시도") {}, warning = true)
         ProgressBanner(PotoqIcons.Done, "분석 준비 완료", trailing = BannerTrailing.Close {})

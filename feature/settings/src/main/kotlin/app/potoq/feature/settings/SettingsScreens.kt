@@ -214,6 +214,9 @@ fun SettingsScreen(nav: SettingsNav, viewModel: SettingsViewModel = hiltViewMode
             title = { Text(stringResource(R.string.st_licenses)) },
             text = {
                 Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    // 모델 이름·라이선스는 여기(9.4: 개인정보 화면에는 "찾기 기능 제공 · Google · 검증됨"만).
+                    ModelSourceRow(stringResource(R.string.pv_src_siglip), stringResource(R.string.pv_src_siglip_detail))
+                    ModelSourceRow(stringResource(R.string.pv_src_ocr), stringResource(R.string.pv_src_ocr_detail))
                     OpenSourceLicenses.forEach { (name, license) -> ModelSourceRow(name, license) }
                 }
             },
@@ -272,7 +275,6 @@ fun PrivacyScreen(nav: SettingsNav, viewModel: SettingsViewModel = hiltViewModel
     val log by viewModel.log.collectAsStateWithLifecycle()
     val sent by viewModel.sentBytes.collectAsStateWithLifecycle()
     var clearing by rememberSaveable { mutableStateOf(false) }
-    var licenses by rememberSaveable { mutableStateOf(false) }
     Column(Modifier.fillMaxSize()) {
         PotoqTopBar(title = stringResource(R.string.st_privacy), onBack = nav.back)
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(bottom = 24.dp)) {
@@ -304,23 +306,8 @@ fun PrivacyScreen(nav: SettingsNav, viewModel: SettingsViewModel = hiltViewModel
                 title = stringResource(R.string.pv_model_sources),
                 value = stringResource(R.string.pv_model_sources_value),
                 icon = PotoqIcons.Info,
-                trailing = SettingsTrailing.Chevron,
-                onClick = { licenses = true },
             )
         }
-    }
-    if (licenses) {
-        AlertDialog(
-            onDismissRequest = { licenses = false },
-            title = { Text(stringResource(R.string.pv_model_sources)) },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    ModelSourceRow(stringResource(R.string.pv_src_siglip), stringResource(R.string.pv_src_siglip_detail))
-                    ModelSourceRow(stringResource(R.string.pv_src_ocr), stringResource(R.string.pv_src_ocr_detail))
-                }
-            },
-            confirmButton = { TextButton(onClick = { licenses = false }) { Text(stringResource(R.string.pv_close)) } },
-        )
     }
     if (clearing) {
         ConfirmDialog(

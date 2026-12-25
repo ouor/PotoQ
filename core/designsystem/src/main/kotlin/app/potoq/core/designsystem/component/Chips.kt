@@ -195,7 +195,7 @@ private fun ChipsPreview() = PreviewSurface {
         }
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             PotoqTag("권장", tone = TagTone.PRIMARY)
-            PotoqTag("남김 2장", icon = PotoqIcons.Check, tone = TagTone.KEEP)
+            PotoqTag("2장", icon = PotoqIcons.Check, tone = TagTone.KEEP)
             PotoqTag("보호됨", icon = PotoqIcons.Protect)
             PotoqTag("보관됨", icon = PotoqIcons.Archive)
         }

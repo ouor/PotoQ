@@ -40,10 +40,11 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import app.potoq.core.common.diag.UsageLog
 import app.potoq.core.designsystem.PotoqTheme
+import app.potoq.core.designsystem.component.OverflowMenu
+import app.potoq.core.designsystem.component.MenuAction
 import app.potoq.core.designsystem.component.PotoqBigButton
 import app.potoq.core.designsystem.component.PotoqTopBar
 import app.potoq.core.designsystem.component.SheetSecondaryButton
-import app.potoq.core.designsystem.component.SheetTextButton
 import app.potoq.core.designsystem.icon.PotoqIcons
 import app.potoq.core.domain.PlaceRepository
 import app.potoq.core.model.PlaceSuggestion
@@ -124,6 +125,8 @@ fun PlaceSuggestionScreen(startId: Long, back: () -> Unit, viewModel: PlaceSugge
             title = stringResource(R.string.place_title, PotoqFormat.photos(s.count)),
             subtitle = "${PotoqFormat.date(s.startMs)} ~ ${PotoqFormat.date(s.endMs)}" + if (remaining.size > 1) "  ·  ${position + 1} / ${remaining.size}" else "",
             onBack = { leave() },
+            // 숨기기는 되돌리기 어려운 동작이라 메뉴로(9.4): 아래 버튼은 [앨범 만들기] [닫기] 둘만.
+            actions = { OverflowMenu(listOf(MenuAction(stringResource(R.string.place_hide), { viewModel.dismiss(s, forever = true); next() }))) },
         )
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
             Column(Modifier.clip(MaterialTheme.shapes.medium), verticalArrangement = Arrangement.spacedBy(3.dp)) {
@@ -175,7 +178,6 @@ fun PlaceSuggestionScreen(startId: Long, back: () -> Unit, viewModel: PlaceSugge
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             PotoqBigButton(stringResource(R.string.place_create), { viewModel.accept(s, name.trim(), nearby); next() }, enabled = name.isNotBlank())
             SheetSecondaryButton(stringResource(R.string.place_later), { viewModel.dismiss(s, forever = false); next() })
-            SheetTextButton(stringResource(R.string.place_hide), { viewModel.dismiss(s, forever = true); next() })
         }
     }
 }
