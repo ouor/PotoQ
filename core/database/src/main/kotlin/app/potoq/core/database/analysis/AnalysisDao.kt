@@ -74,6 +74,17 @@ interface AnalysisDao {
     @Query("SELECT media_id FROM analysis")
     suspend fun allIds(): List<Long>
 
+    /** 최신순 사진 id(휴지통·빠진 볼륨 제외). 디버그 `analysis reindex N` 용. */
+    @Query("SELECT id FROM media WHERE is_trashed = 0 AND volume_present = 1 ORDER BY sort_key DESC, id DESC LIMIT :limit")
+    suspend fun recentMediaIds(limit: Int): List<Long>
+
+    /** 실패 기록만 지운다(단계 하나 다시 돌릴 때 큐에서 빠지지 않게). */
+    @Query("UPDATE analysis SET fail_count = 0, last_error = NULL, updated_at = :now WHERE media_id = :mediaId")
+    suspend fun clearFailures(mediaId: Long, now: Long)
+
+    @Query("UPDATE analysis SET ocr_ver = 0, ocr_state = NULL, updated_at = :now WHERE media_id = :mediaId")
+    suspend fun clearOcr(mediaId: Long, now: Long)
+
     @Query("DELETE FROM analysis")
     suspend fun clear()
 

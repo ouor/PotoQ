@@ -72,6 +72,32 @@ class RoomAnalysisLedger @Inject constructor(
     fun ocrCoverage(ocrVersion: Int): Flow<LedgerCoverage> =
         dao.ocrCoverage(ocrVersion).map { LedgerCoverage(it.analyzed, it.total) }
 
+    /**
+     * 최신 [limit]장을 다시 분석 대상으로(디버그 `analysis reindex`). [stage] 가 null 이면 모든 단계([reset] 과 같음),
+     * 아니면 그 단계 버전만 0 으로. 결과 테이블은 다음 배치가 덮어쓴다. 바꾼 사진 수를 돌려준다.
+     */
+    suspend fun reindexRecent(limit: Int, stage: StageId?): Int {
+        val ids = dao.recentMediaIds(limit)
+        if (stage == null) {
+            reset(ids)
+            return ids.size
+        }
+        val t = now()
+        dao.inTransaction {
+            ids.forEach { id ->
+                ensure(id, contentSig(id) ?: "0:0")
+                clearFailures(id, t)
+                when (stage) {
+                    StageId.EMBED -> setEmbed(id, 0, null, t)
+                    StageId.QUALITY -> setQuality(id, 0, t)
+                    StageId.OCR -> clearOcr(id, t)
+                    StageId.CLASSIFY -> setClassify(id, 0, t)
+                }
+            }
+        }
+        return ids.size
+    }
+
     /** 분석 결과 지우기(X-04): 장부 전체를 비우고, 기록이 있던 사진 id 를 돌려준다(단계별 forget 용). */
     suspend fun clearAll(): List<Long> {
         val ids = dao.allIds()

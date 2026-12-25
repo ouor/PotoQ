@@ -130,6 +130,9 @@ class AnalysisController @Inject constructor(
         wake.update { it + 1 }
     }
 
+    /** 장부를 밖에서 바꿨을 때(디버그 reindex) 실행기를 깨운다. */
+    fun wakeUp() = wake.update { it + 1 }
+
     fun acknowledgeCompletion() = runtime.update { it.copy(justCompleted = false) }
 
     /** 분석 결과 지우기(X-04): 장부를 비우고 단계별 결과를 지운 뒤 처음부터. */

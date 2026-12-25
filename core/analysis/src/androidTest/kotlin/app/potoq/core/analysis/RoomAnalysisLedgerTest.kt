@@ -78,6 +78,18 @@ class RoomAnalysisLedgerTest {
         assertThat(ledger.clearAll()).containsExactly(2L)
     }
 
+    @Test fun reindexRecentResetsOneStageOrAll() = runBlocking<Unit> {
+        // 최신순(휴지통 제외): 5, 2, 1, 3
+        ledger.commit(listOf(2L, 5L).flatMap { listOf(StageRecord(it, StageId.EMBED, 1, RecordResult.Done(ComputeBackend.NPU)), StageRecord(it, StageId.OCR, 1, RecordResult.NotApplicable)) })
+        assertThat(ledger.reindexRecent(1, StageId.OCR)).isEqualTo(1)
+        val five = ledger.nextBatch(v, 0, emptyList(), 10).single { it.media.ref.id == 5L }
+        assertThat(five.done[StageId.EMBED]).isEqualTo(1)
+        assertThat(five.done[StageId.OCR]).isEqualTo(0)
+        assertThat(ledger.nextBatch(v, 0, emptyList(), 10).map { it.media.ref.id }).doesNotContain(2L)
+        assertThat(ledger.reindexRecent(2, null)).isEqualTo(2)
+        assertThat(ledger.nextBatch(v, 0, emptyList(), 10).single { it.media.ref.id == 2L }.done[StageId.EMBED]).isEqualTo(0)
+    }
+
     private fun media(id: Long, sortKey: Long, trashed: Boolean = false, video: Boolean = false) = MediaEntity(
         id = id,
         volumeName = "external_primary",
