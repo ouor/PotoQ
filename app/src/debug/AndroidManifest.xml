@@ -12,5 +12,14 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+        <!-- adb 진단 명령 수신기 하나(ADR-0012). DUMP 권한이라 adb shell 만 보낸다. scripts/dev/potoq.ps1 -->
+        <receiver
+            android:name=".debug.diag.DiagReceiver"
+            android:exported="true"
+            android:permission="android.permission.DUMP">
+            <intent-filter>
+                <action android:name="app.potoq.debug.DIAG" />
+            </intent-filter>
+        </receiver>
     </application>
 </manifest>

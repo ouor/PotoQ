@@ -79,4 +79,28 @@ class NetworkIsolationTest {
         val allowed = listOf("app.potoq.core.download.", "androidx.media3.datasource.HttpEngineDataSource").map { it.replace('.', '/') }
         assertEquals(setOf("app/potoq/core/media/Leak"), networkViolations(hits, allowed).keys)
     }
+
+    @Test
+    fun diagClassesAndImplementationsAreDebugOnly() {
+        assertEquals(setOf("(debug/diag class)"), scanClass(classBytes("app/potoq/debug/diag/DiagReceiver")).debugOnly)
+        assertEquals(setOf("(debug/diag class)"), scanClass(classBytes("app/potoq/core/download/debug/ModelCommand")).debugOnly)
+        // 포트 인터페이스 자체는 릴리스에도 있다.
+        assertEquals(emptySet<String>(), scanClass(classBytes("app/potoq/core/common/diag/UsageLog\$None")).debugOnly)
+        val impl = ClassWriter(0).apply {
+            visit(Opcodes.V17, Opcodes.ACC_PUBLIC, "app/potoq/feature/search/SearchCmd", null, "java/lang/Object", arrayOf("app/potoq/core/common/diag/DiagCommand"))
+            visitEnd()
+        }.toByteArray()
+        assertEquals(setOf("implements app.potoq.core.common.diag.DiagCommand"), scanClass(impl).debugOnly)
+    }
+
+    @Test
+    fun androidLogInOurCodeIsFlaggedButNotInLibraries() {
+        val call: (org.objectweb.asm.MethodVisitor) -> Unit = { mv ->
+            mv.visitLdcInsn("t"); mv.visitLdcInsn("m")
+            mv.visitMethodInsn(Opcodes.INVOKESTATIC, "android/util/Log", "i", "(Ljava/lang/String;Ljava/lang/String;)I", false)
+            mv.visitInsn(Opcodes.POP)
+        }
+        assertEquals(setOf("android.util.Log"), scanClass(classBytes("app/potoq/core/media/Sync") { method(it, call) }).debugOnly)
+        assertEquals(emptySet<String>(), scanClass(classBytes("androidx/work/Logger") { method(it, call) }).debugOnly)
+    }
 }

@@ -4,7 +4,7 @@
 
 .DESCRIPTION
   models/<Bundle>/ 아래 파일을 폴더 구조 그대로 앱의 외부 파일 폴더 model-inbox/ 로 보낸 뒤
-  디버그 사이드로더(app.potoq.core.download.debug.DebugModelSideloader)를 깨운다.
+  진단 명령 `model sideload`(DiagReceiver, ADR-0012)로 디버그 사이드로더를 깨운다.
   사이드로더가 ModelManifest 의 크기·SHA-256 으로 검증해 noBackupFilesDir/models/<Bundle>/ 로 옮긴다.
   결과는 logcat 태그 Potoq/Sideload 로 확인한다.
 
@@ -43,7 +43,7 @@ foreach ($f in $files) {
     }
 }
 
-if ($PSCmdlet.ShouldProcess($Serial, 'broadcast SIDELOAD_MODELS')) {
-    & adb -s $Serial shell am broadcast -a app.potoq.debug.SIDELOAD_MODELS -p $Package
+if ($PSCmdlet.ShouldProcess($Serial, 'diag: model sideload')) {
+    & adb -s $Serial shell am broadcast -a app.potoq.debug.DIAG -p $Package --es cmd "'model sideload'"
     Write-Host "결과: adb -s $Serial logcat -s Potoq/Sideload"
 }

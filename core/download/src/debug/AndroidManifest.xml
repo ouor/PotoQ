@@ -1,24 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
-    <!-- 디버그 빌드 전용: 로컬 시험 서버(127.0.0.1·localhost) 평문 허용. 릴리스에는 없다(r4 릴리스 cleartext 검사). 수신기는 DUMP 권한(adb shell 만 보냄). -->
-    <application android:networkSecurityConfig="@xml/potoq_debug_network_security">
-        <!-- adb 모델 주입(ADR-0010). scripts/dev/push-models.ps1 이 보낸다. 네트워크 사용 없음. -->
-        <receiver
-            android:name="app.potoq.core.download.debug.DebugSideloadReceiver"
-            android:exported="true"
-            android:permission="android.permission.DUMP">
-            <intent-filter>
-                <action android:name="app.potoq.debug.SIDELOAD_MODELS" />
-            </intent-filter>
-        </receiver>
-        <!-- 받기 시험(로컬 서버). scripts/dev/model-test-server.py 참고. -->
-        <receiver
-            android:name="app.potoq.core.download.debug.DebugDownloadReceiver"
-            android:exported="true"
-            android:permission="android.permission.DUMP">
-            <intent-filter>
-                <action android:name="app.potoq.debug.DOWNLOAD" />
-            </intent-filter>
-        </receiver>
-    </application>
+    <!-- 디버그 빌드 전용: 로컬 시험 서버(127.0.0.1·localhost) 평문 허용. 릴리스에는 없다(r4 릴리스 cleartext 검사).
+         adb 명령(받기·모델 주입)은 앱의 DiagReceiver 하나로 받는다(ADR-0012, `download …`, `model sideload`). -->
+    <application android:networkSecurityConfig="@xml/potoq_debug_network_security" />
 </manifest>

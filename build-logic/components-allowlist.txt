@@ -23,5 +23,4 @@ receiver androidx.profileinstaller.ProfileInstallReceiver                    # �
 # 디버그 전용
 debug: activity app.potoq.debug.DebugMenuActivity                            # 디버그 메뉴(가짜 데이터 시나리오)
 debug: activity androidx.compose.ui.tooling.PreviewActivity                  # Compose 미리보기
-debug: receiver app.potoq.core.download.debug.DebugSideloadReceiver          # adb 모델 주입, DUMP 권한
-debug: receiver app.potoq.core.download.debug.DebugDownloadReceiver          # 받기 시험, DUMP 권한
+debug: receiver app.potoq.debug.diag.DiagReceiver                         # adb 진단 명령(ADR-0012), DUMP 권한

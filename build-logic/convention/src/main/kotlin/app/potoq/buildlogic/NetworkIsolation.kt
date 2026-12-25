@@ -79,7 +79,7 @@ abstract class VerifyNetworkIsolationTask : DefaultTask() {
     @get:OutputFile
     abstract val report: RegularFileProperty
 
-    /** true = 네트워크 API 검사까지(릴리스). false = 금지 패키지만(디버그). */
+    /** true = 네트워크 API·진단 코드 검사까지(release·benchmark). false = 금지 패키지만(디버그). */
     @get:Input
     abstract val checkNetwork: Property<Boolean>
 
@@ -88,11 +88,13 @@ abstract class VerifyNetworkIsolationTask : DefaultTask() {
         val allowed = readList(allowlist.get().asFile).map { it.replace('.', '/') }
         val hits = sortedMapOf<String, MutableSet<String>>() // class -> referenced APIs
         val forbidden = sortedMapOf<String, MutableSet<String>>() // class -> forbidden refs (or itself)
+        val debugOnly = sortedMapOf<String, MutableSet<String>>() // class -> 진단 코드 사유(release·benchmark 만 판정)
 
         fun scan(bytes: ByteArray) {
             val c = scanClass(bytes)
             if (c.networkRefs.isNotEmpty()) hits.getOrPut(c.className) { sortedSetOf() } += c.networkRefs
             if (c.forbiddenRefs.isNotEmpty()) forbidden.getOrPut(c.className) { sortedSetOf() } += c.forbiddenRefs
+            if (c.debugOnly.isNotEmpty()) debugOnly.getOrPut(c.className) { sortedSetOf() } += c.debugOnly
         }
         allJars.get().forEach { jar ->
             JarFile(jar.asFile).use { zip ->
@@ -110,6 +112,8 @@ abstract class VerifyNetworkIsolationTask : DefaultTask() {
             appendLine("# 금지 패키지(${NetworkApis.forbiddenPackages.joinToString()}) 클래스·참조")
             forbidden.forEach { (cls, refs) -> appendLine("VIOLATION ${cls.replace('/', '.')} -> ${refs.joinToString()}") }
             if (checkNetwork.get()) {
+                appendLine("# 진단 코드(ADR-0012, 디버그 전용)")
+                debugOnly.forEach { (cls, why) -> appendLine("VIOLATION ${cls.replace('/', '.')} -> ${why.joinToString()}") }
                 appendLine("# 네트워크 API를 참조하는 클래스 (허용 목록: build-logic/network-allowlist.txt)")
                 hits.forEach { (cls, apis) ->
                     val mark = if (cls in violations) "VIOLATION" else "allowed"
@@ -121,6 +125,13 @@ abstract class VerifyNetworkIsolationTask : DefaultTask() {
             throw GradleException(
                 "금지 패키지가 APK 에 들어갑니다(r4 11.1, ORT Java 바인딩 금지 — so·헤더만 자체 JNI 로).\n" +
                     forbidden.entries.take(20).joinToString("\n") { (cls, refs) -> "  - ${cls.replace('/', '.')} -> ${refs.joinToString()}" } +
+                    "\n보고서: ${report.get().asFile}",
+            )
+        }
+        if (checkNetwork.get() && debugOnly.isNotEmpty()) {
+            throw GradleException(
+                "진단 코드가 디버그 아닌 빌드에 들어갑니다(ADR-0012): src/debug 로 옮기거나 PotoqLog 를 쓰세요.\n" +
+                    debugOnly.entries.take(20).joinToString("\n") { (cls, why) -> "  - ${cls.replace('/', '.')} -> ${why.joinToString()}" } +
                     "\n보고서: ${report.get().asFile}",
             )
         }
@@ -137,7 +148,28 @@ abstract class VerifyNetworkIsolationTask : DefaultTask() {
 }
 
 /** 클래스 한 개의 검사 결과. 이름은 내부 이름(`/`), 참조는 `.` 이름. */
-internal data class ClassScan(val className: String, val networkRefs: Set<String>, val forbiddenRefs: Set<String>)
+internal data class ClassScan(
+    val className: String,
+    val networkRefs: Set<String>,
+    val forbiddenRefs: Set<String>,
+    /** 디버그 전용이어야 하는 것(ADR-0012): 진단 클래스 자체, DiagCommand·DiagStateSection 구현, 우리 코드의 android.util.Log. */
+    val debugOnly: Set<String> = emptySet(),
+)
+
+/**
+ * 진단 코드 판정(ADR-0012 5, ARCHITECTURE 13.5). release·benchmark 에 있으면 실패.
+ * 포트(`app/potoq/core/common/diag/`: UsageLog·DiagCommand 인터페이스 등)는 예외.
+ */
+internal object DiagRules {
+    private const val OURS = "app/potoq/"
+    private const val PORTS = "app/potoq/core/common/diag/"
+    val implementedPorts = setOf("app/potoq/core/common/diag/DiagCommand", "app/potoq/core/common/diag/DiagStateSection")
+    const val LOG = "android/util/Log"
+
+    fun isOurs(cls: String) = cls.startsWith(OURS)
+
+    fun isDiagClass(cls: String) = isOurs(cls) && !cls.startsWith(PORTS) && ("/debug/" in cls || "/diag/" in cls)
+}
 
 /** 클래스 바이트를 읽어 네트워크 API 참조와 금지 패키지 참조(또는 클래스 자체)를 모은다. */
 internal fun scanClass(bytes: ByteArray): ClassScan {
@@ -147,7 +179,15 @@ internal fun scanClass(bytes: ByteArray): ClassScan {
         if (NetworkApis.isForbidden(collector.className)) add("(class itself)")
         addAll(collector.forbiddenRefs)
     }
-    return ClassScan(collector.className, collector.found, forbidden)
+    val cls = collector.className
+    val debugOnly = sortedSetOf<String>().apply {
+        if (DiagRules.isDiagClass(cls)) add("(debug/diag class)")
+        if (DiagRules.isOurs(cls)) {
+            collector.interfaces.filter { it in DiagRules.implementedPorts }.forEach { add("implements ${it.replace('/', '.')}") }
+            if (collector.usesLog) add("android.util.Log")
+        }
+    }
+    return ClassScan(cls, collector.found, forbidden, debugOnly)
 }
 
 /** 허용 목록(내부 이름 접두어) 밖에서 네트워크 API 를 참조하는 클래스. */
@@ -158,6 +198,8 @@ private class ReferenceCollector : ClassVisitor(Opcodes.ASM9) {
     var className = ""
     val found = sortedSetOf<String>()
     val forbiddenRefs = sortedSetOf<String>()
+    var interfaces: List<String> = emptyList()
+    var usesLog = false
 
     private fun type(internalName: String?) {
         if (internalName == null) return
@@ -176,6 +218,7 @@ private class ReferenceCollector : ClassVisitor(Opcodes.ASM9) {
     override fun visit(v: Int, access: Int, name: String, sig: String?, superName: String?, interfaces: Array<out String>?) {
         className = name
         type(superName)
+        this.interfaces = interfaces?.toList().orEmpty()
         interfaces?.forEach(::type)
     }
 
@@ -189,6 +232,7 @@ private class ReferenceCollector : ClassVisitor(Opcodes.ASM9) {
         return object : MethodVisitor(Opcodes.ASM9) {
             override fun visitMethodInsn(op: Int, owner: String, name: String, desc: String, itf: Boolean) {
                 type(owner)
+                if (owner == DiagRules.LOG) usesLog = true
                 if ("$owner.$name" in NetworkApis.methods) found += "${owner.replace('/', '.')}.$name"
             }
             override fun visitFieldInsn(op: Int, owner: String, name: String, desc: String) = type(owner)

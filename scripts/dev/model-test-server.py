@@ -18,7 +18,7 @@
 
 예:
   python scripts/dev/model-test-server.py --serial s23u:42661 --mode drop
-  (앱을 앞에 띄운 뒤) adb -s s23u:42661 shell am broadcast -a app.potoq.debug.DOWNLOAD -p app.potoq.debug --es op start
+  (앱을 앞에 띄운 뒤) ./scripts/dev/potoq.ps1 download start   (또는 adb shell am broadcast -a app.potoq.debug.DIAG -p app.potoq.debug --es cmd "'download start'")
   adb -s s23u:42661 logcat -s Potoq/DownloadTest Potoq/Download
 끝나면 Ctrl+C: bundle.json 과 adb reverse 를 지운다(설치된 시험 묶음은 앱 데이터에 남는다: 다시 받기 op=redownload 또는 앱 데이터 삭제).
 """

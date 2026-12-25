@@ -1,20 +1,13 @@
 package app.potoq.core.download.debug
 
-import android.content.BroadcastReceiver
 import android.content.Context
-import android.content.Intent
-import app.potoq.core.common.di.ApplicationScope
 import app.potoq.core.common.log.PotoqLog
 import app.potoq.core.download.engine.BundleInstaller
 import app.potoq.core.download.engine.InstalledMarker
 import app.potoq.core.download.engine.sha256
 import app.potoq.core.download.run.BundleSpecSource
 import app.potoq.core.download.run.ModelInstallerImpl
-import dagger.hilt.android.AndroidEntryPoint
 import dagger.hilt.android.qualifiers.ApplicationContext
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
 import java.io.File
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -75,24 +68,5 @@ class DebugModelSideloader @Inject internal constructor(
     private companion object {
         const val TAG = "Sideload"
         const val INBOX = "model-inbox"
-    }
-}
-
-/** `adb shell am broadcast -a app.potoq.debug.SIDELOAD_MODELS -p app.potoq.debug` 로 깨운다. */
-@AndroidEntryPoint
-class DebugSideloadReceiver : BroadcastReceiver() {
-    @Inject lateinit var sideloader: DebugModelSideloader
-
-    @Inject @ApplicationScope lateinit var scope: CoroutineScope
-
-    override fun onReceive(context: Context, intent: Intent) {
-        val pending = goAsync()
-        scope.launch(Dispatchers.IO) {
-            try {
-                sideloader.importFromInbox()
-            } finally {
-                pending.finish()
-            }
-        }
     }
 }
