@@ -16,7 +16,9 @@ param(
     [string] $Serial = 's23u:42661',
     [switch] $Profile,
     [ValidateSet('none', 'partial')] [string] $Compilation = 'none',
-    [int] $Photos = 0
+    [int] $Photos = 0,
+    # 여러 번 이어 돌릴 때: 끝나도 stayon 을 끄지 않는다(사이에 화면이 꺼져 잠기지 않게). 마지막에 직접 끈다.
+    [switch] $KeepAwake
 )
 $ErrorActionPreference = 'Stop'
 $repo = Resolve-Path (Join-Path $PSScriptRoot '../..')
@@ -59,7 +61,7 @@ try {
     & adb -s $Serial shell rm -rf /sdcard/Pictures/PotoqBench
     & adb -s $Serial uninstall app.potoq.bench 2>$null | Out-Null
     & adb -s $Serial uninstall app.potoq.benchmark 2>$null | Out-Null
-    & adb -s $Serial shell svc power stayon false
+    if (-not $KeepAwake) { & adb -s $Serial shell svc power stayon false }
     $left = (& adb -s $Serial shell 'ls /sdcard/Pictures/PotoqBench 2>/dev/null | wc -l').Trim()
     Write-Host "cleanup: Pictures/PotoqBench files left = $left"
 }
