@@ -45,6 +45,8 @@ fun SingleReviewScreen(
     close: () -> Unit,
     closeTrashed: (List<MediaRef>) -> Unit,
     openViewer: (refs: List<MediaRef>, start: MediaRef) -> Unit,
+    /** 길게 눌러 뷰어로(하단에 남기기 | 지우기 표지 버튼). 마지막 인자 = ReviewToken. */
+    openReviewViewer: (refs: List<MediaRef>, start: MediaRef, token: String) -> Unit = { refs, start, _ -> openViewer(refs, start) },
     viewModel: CleanupListViewModel = hiltViewModel(),
 ) {
     LaunchedEffect(kind) { viewModel.start(kind) }
@@ -56,6 +58,7 @@ fun SingleReviewScreen(
     val manageMedia = rememberManageMediaPrompt()
     // 지운 뒤 곧바로 정리 탭으로 돌아가므로 되돌리기 스낵바는 정리 탭이 띄운다.
     SelectionEffects(viewModel.selectionActions, onDone = {}, onTrashed = { refs ->
+        viewModel.onTrashed()
         manageMedia.onTrashed()
         closeTrashed(refs)
     }, undoSnackbar = false)
@@ -124,7 +127,12 @@ fun SingleReviewScreen(
                             keep = !pick.isSelected(item.ref),
                             label = stringResource(R.string.review_cell, "${PotoqFormat.date(item.takenAt)} ${PotoqFormat.time(item.takenAt)}", i + 1),
                             onToggle = { viewModel.toggle(item) },
-                            onLongPress = { openViewer(loaded(), item.ref) },
+                            onLongPress = {
+                                val shown = items.itemSnapshotList.items
+                                viewModel.pinForViewer(shown)
+                                val token = viewModel.viewerToken()
+                                if (token != null) openReviewViewer(shown.map(MediaItem::ref), item.ref, token) else openViewer(loaded(), item.ref)
+                            },
                         )
                     }
                 }

@@ -74,7 +74,15 @@ object CleanupEntryModule {
                     ),
                 )
             } else if (kind == CleanupKind.BLURRY || kind == CleanupKind.OLD_CAPTURE) {
-                SingleReviewScreen(kind, close = navigator::goBack, closeTrashed = closeTrashed, openViewer = openViewer)
+                SingleReviewScreen(
+                    kind,
+                    close = navigator::goBack,
+                    closeTrashed = closeTrashed,
+                    openViewer = openViewer,
+                    openReviewViewer = { refs, start, token ->
+                        navigator.navigate(ViewerKey(ViewerContext.Refs(refs, start).encode(), review = token))
+                    },
+                )
             } else {
                 CleanupListScreen(kind, back = navigator::goBack, openViewer = openViewer)
             }

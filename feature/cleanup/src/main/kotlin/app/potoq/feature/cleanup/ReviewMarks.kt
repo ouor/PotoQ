@@ -9,6 +9,7 @@ import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
@@ -32,16 +33,51 @@ class ReviewMarks @Inject constructor() : ReviewMarksBridge {
 
     fun setAll(kind: CleanupKind, keep: Map<Long, Set<MediaRef>>) = state.update { m -> m + (kind to keep) }
 
-    fun clear(kind: CleanupKind) = state.update { it - kind }
+    fun clear(kind: CleanupKind) {
+        state.update { it - kind }
+        single.update { it - kind }
+        universe.update { it - kind }
+    }
+
+    // 한 묶음짜리 검토(흐림·오래된 캡처) 표지. 후보가 수만 장이어도 [CandidatePick] 은 바꾼 것만 든다.
+    private val single = MutableStateFlow<Map<CleanupKind, CandidatePick>>(emptyMap())
+
+    // 뷰어로 넘긴 사진(ref → 용량). 뷰어가 남길 사진 집합을 묻거나 표지를 바꿀 때 이 범위 안에서만 계산한다.
+    private val universe = MutableStateFlow<Map<CleanupKind, Map<MediaRef, Long>>>(emptyMap())
+
+    fun pick(kind: CleanupKind, initial: CandidatePick): Flow<CandidatePick> =
+        single.map { it[kind] ?: initial }.distinctUntilChanged()
+
+    fun currentPick(kind: CleanupKind): CandidatePick? = single.value[kind]
+
+    fun setPick(kind: CleanupKind, pick: CandidatePick) = single.update { it + (kind to pick) }
+
+    /** 한 묶음짜리 검토에서 뷰어를 열기 전: 넘기는 사진과 지금 표지를 고정한다. */
+    fun pinSingle(kind: CleanupKind, sizes: Map<MediaRef, Long>, now: CandidatePick) {
+        universe.update { it + (kind to sizes) }
+        if (single.value[kind] == null) setPick(kind, now)
+    }
 
     // 뷰어(검토에서 길게 눌러 연 것)가 표지를 바꾸는 통로. 검토 화면이 열기 전에 그 묶음 표지를 [set] 으로 고정해 둔다.
     override fun keep(token: String): Flow<Set<MediaRef>?> {
         val (k, id) = parse(token) ?: return flowOf(null)
+        if (!k.isGrouped) {
+            return combine(single, universe) { p, u ->
+                val pick = p[k] ?: return@combine null
+                u[k]?.keys?.filterTo(HashSet()) { !pick.isSelected(it) }
+            }.distinctUntilChanged()
+        }
         return of(k).map { it[id] }.distinctUntilChanged()
     }
 
     override fun setKeep(token: String, ref: MediaRef, keep: Boolean) {
         val (k, id) = parse(token) ?: return
+        if (!k.isGrouped) {
+            // 선택됨 = 지울 사진. 바라는 상태와 다를 때만 뒤집는다(용량은 고정해 둔 범위에서).
+            val pick = single.value[k] ?: return
+            if (pick.isSelected(ref) == keep) setPick(k, pick.toggle(ref, universe.value[k]?.get(ref) ?: 0L))
+            return
+        }
         val now = current(k)[id] ?: return
         set(k, id, if (keep) now + ref else now - ref)
     }
@@ -66,3 +102,6 @@ const val REVIEW_TRASHED_RESULT = "cleanup.review.trashed"
 
 /** 이 묶음에서 지금 남길 사진: 사용자가 바꾼 표지, 없으면 추천. */
 internal fun CleanupGroup.keepWith(overrides: Map<Long, Set<MediaRef>>): Set<MediaRef> = overrides[id] ?: reviewKeep
+
+/** 한 묶음짜리 검토의 토큰 묶음 id(묶음이 없으므로 0). */
+internal const val SINGLE_REVIEW_ID = 0L
