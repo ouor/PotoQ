@@ -89,8 +89,13 @@ interface MediaDao {
     @Query("SELECT id, is_trashed, date_modified, size_bytes, lat_e7, lon_e7, motion_kind, motion_offset, motion_length FROM media WHERE id IN (:ids)")
     suspend fun stamps(ids: List<Long>): List<MediaStamp>
 
-    @Query("UPDATE media SET volume_present = :present WHERE volume_name = :volume")
-    suspend fun setVolumePresent(volume: String, present: Boolean)
+    /** 값이 실제로 바뀌는 행만 쓴다(같은 값이면 쓰기·무효화 없음). 바뀐 행 수. */
+    @Query("UPDATE media SET volume_present = :present WHERE volume_name = :volume AND volume_present != :present")
+    suspend fun setVolumePresent(volume: String, present: Boolean): Int
+
+    /** 아직 보이는(volume_present=1) 행. 볼륨이 사라졌을 때 처음 한 번만 removed 로 알리기 위해 쓴다. */
+    @Query("SELECT id FROM media WHERE volume_name = :volume AND volume_present = 1")
+    suspend fun presentIdsIn(volume: String): List<Long>
 
     @Query("SELECT DISTINCT volume_name FROM media")
     suspend fun volumes(): List<String>

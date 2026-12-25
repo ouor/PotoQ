@@ -12,6 +12,7 @@ import app.potoq.core.database.media.MediaEntity
 import app.potoq.core.database.media.MediaSignatures
 import app.potoq.core.database.media.MediaTypes
 import app.potoq.core.media.sync.MediaPaths
+import app.potoq.core.media.sync.ScanKeyset
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.time.ZoneId
 import javax.inject.Inject
@@ -32,30 +33,40 @@ class MediaStoreScanner @Inject constructor(@ApplicationContext private val cont
 
     fun generation(volume: String): Long = MediaStore.getGeneration(context, volume)
 
-    /** 최신순 페이지. 마지막 페이지면 [Page.isLast]. */
-    fun page(volume: String, sinceGeneration: Long?, offset: Int, limit: Int, zone: ZoneId): Page {
+    /**
+     * 최신순 키셋 페이지([ScanKeyset]). [after] 가 null 이면 처음부터. 다음 페이지는 [Page.next] 로 이어 읽고, null 이면 끝.
+     * 거른 행(숨김 폴더 등)도 커서 위치에는 반영한다.
+     */
+    fun page(volume: String, sinceGeneration: Long?, after: ScanKeyset.Key?, limit: Int, zone: ZoneId): Page {
         val (selection, args) = selection(sinceGeneration)
+        val key = ScanKeyset.query(after, FileColumns.DATE_TAKEN, FileColumns._ID)
         val queryArgs = Bundle().apply {
-            putString(ContentResolver.QUERY_ARG_SQL_SELECTION, selection)
-            putStringArray(ContentResolver.QUERY_ARG_SQL_SELECTION_ARGS, args)
-            putString(ContentResolver.QUERY_ARG_SQL_SORT_ORDER, "${FileColumns.DATE_TAKEN} DESC, ${FileColumns._ID} DESC")
+            putString(ContentResolver.QUERY_ARG_SQL_SELECTION, "$selection AND ${key.selection}")
+            putStringArray(ContentResolver.QUERY_ARG_SQL_SELECTION_ARGS, args + key.args)
+            putString(ContentResolver.QUERY_ARG_SQL_SORT_ORDER, key.sortOrder)
             putInt(ContentResolver.QUERY_ARG_LIMIT, limit)
-            putInt(ContentResolver.QUERY_ARG_OFFSET, offset)
             putInt(MediaStore.QUERY_ARG_MATCH_TRASHED, MediaStore.MATCH_INCLUDE)
         }
         val rows = ArrayList<MediaEntity>(limit)
         var raw = 0
+        var lastTaken: Long? = null
+        var lastId: Long? = null
         resolver.query(MediaStore.Files.getContentUri(volume), PROJECTION, queryArgs, null)?.use { c ->
             val col = Columns(c)
             while (c.moveToNext()) {
                 raw++
+                lastId = c.getLong(col.id)
+                lastTaken = c.longOrNull(col.taken)
                 col.read(c, volume, zone)?.let(rows::add)
             }
         }
-        return Page(rows, isLast = raw < limit)
+        return Page(rows, ScanKeyset.next(after, raw, limit, lastTaken, lastId))
     }
 
-    /** 이 볼륨에 지금 보이는 모든 `_id`(삭제 감지용 집합 차이, 4만 개 약 100 ms). */
+    /**
+     * 이 볼륨에 지금 있는 모든 `_id`(휴지통 포함, 거르는 경로 제외). 삭제 판정은 스캔이 끝난 뒤 이 집합과의 차이로 한다
+     * (4만 개 약 100 ms).
+     */
     fun allIds(volume: String): LongArray {
         val (selection, args) = selection(null)
         val queryArgs = Bundle().apply {
@@ -63,16 +74,22 @@ class MediaStoreScanner @Inject constructor(@ApplicationContext private val cont
             putStringArray(ContentResolver.QUERY_ARG_SQL_SELECTION_ARGS, args)
             putInt(MediaStore.QUERY_ARG_MATCH_TRASHED, MediaStore.MATCH_INCLUDE)
         }
-        resolver.query(MediaStore.Files.getContentUri(volume), arrayOf(FileColumns._ID), queryArgs, null)?.use { c ->
+        val projection = arrayOf(FileColumns._ID, FileColumns.RELATIVE_PATH)
+        resolver.query(MediaStore.Files.getContentUri(volume), projection, queryArgs, null)?.use { c ->
             val out = LongArray(c.count)
             var i = 0
-            while (c.moveToNext()) out[i++] = c.getLong(0)
+            while (c.moveToNext()) {
+                if (MediaPaths.isExcluded(c.stringOrNull(1))) continue
+                out[i++] = c.getLong(0)
+            }
             return if (i == out.size) out else out.copyOf(i)
         }
         return LongArray(0)
     }
 
-    class Page(val rows: List<MediaEntity>, val isLast: Boolean)
+    class Page(val rows: List<MediaEntity>, val next: ScanKeyset.Key?) {
+        val isLast: Boolean get() = next == null
+    }
 
     private fun selection(sinceGeneration: Long?): Pair<String, Array<String>> {
         val base = "${FileColumns.MEDIA_TYPE} IN (${MediaTypes.IMAGE}, ${MediaTypes.VIDEO})" +
