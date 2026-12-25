@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 시험 APK 전용(앱에는 들어가지 않는다): 다른 앱 provider 역할. Potoq 가 제공하지 않는 authority 라 외부 규칙상 "남의 파일". -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application>
+        <provider
+            android:name="app.potoq.feature.viewer.TestForeignProvider"
+            android:authorities="app.potoq.test.foreign"
+            android:exported="false" />
+    </application>
+</manifest>

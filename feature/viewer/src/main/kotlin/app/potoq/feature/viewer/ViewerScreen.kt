@@ -249,15 +249,7 @@ private fun ViewerContent(nav: ViewerNav, viewModel: ViewerViewModel, tapped: Me
             if (foreign.mime?.startsWith("video/") == true) {
                 VideoPlayerPage(foreign.uri, Uri.parse(foreign.uri), current = true, onTap = { chromeVisible = !chromeVisible }) {}
             } else {
-                // 보낸 앱의 provider 는 믿지 않는다(보안 c2 #4): 한도 있는 Fetcher(10 s / 64 MB, core:media)로만 읽는다.
-                // 열 수 없을 때(2B-11): 깨진 사진 + 파일 이름 + [다른 앱으로 열기]. 이름은 실패했을 때만 묻는다.
-                ZoomablePhoto(
-                    ForeignImage(foreign.uri),
-                    placeholderKey = null,
-                    onTap = { chromeVisible = !chromeVisible },
-                    brokenName = { context.foreignDisplayName(Uri.parse(foreign.uri)) },
-                    openElsewhere = { context.openElsewhere(Uri.parse(foreign.uri), foreign.mime) },
-                )
+                ForeignPhoto(foreign, onTap = { chromeVisible = !chromeVisible })
             }
         } else if (start != null && pages.itemCount > 0) {
             LaunchedEffect(Unit) { ViewerOpenTrace.endPhase(ViewerOpenTrace.DATA) }
@@ -580,12 +572,31 @@ private fun ZoomablePhoto(
     if (failed) BrokenPhoto(brokenName, openElsewhere)
 }
 
+/**
+ * 다른 앱이 연 사진 한 장(L-13). 보낸 앱의 provider 는 믿지 않는다(보안 c2 #4): 한도 있는 Fetcher(10 s / 64 MB,
+ * core:media)로만 읽는다. 열 수 없을 때(2B-11): 깨진 사진 + 파일 이름 + [다른 앱으로 열기]. 이름은 실패했을 때만 묻는다.
+ */
+@Composable
+internal fun ForeignPhoto(foreign: ViewerContext.Foreign, onTap: () -> Unit) {
+    val context = LocalContext.current
+    ZoomablePhoto(
+        ForeignImage(foreign.uri),
+        placeholderKey = null,
+        onTap = onTap,
+        brokenName = { context.foreignDisplayName(Uri.parse(foreign.uri)) },
+        openElsewhere = { context.openElsewhere(Uri.parse(foreign.uri), foreign.mime) },
+    )
+}
+
+/** 열 수 없는 사진 화면 시험용 태그(androidTest). */
+internal const val BROKEN_PHOTO_TAG = "broken_photo"
+
 /** 열 수 없는 사진(2B-11): 깨진 사진 모양, 파일 이름(가운데 줄임), [다른 앱으로 열기]. 검은 빈 화면 없음. */
 @Composable
 private fun BrokenPhoto(name: (suspend () -> String?)?, openElsewhere: (() -> Unit)?) {
     val shown by produceState<String?>(null, name) { value = runCatching { name?.invoke() }.getOrNull()?.let(::cleanName) }
     Column(
-        Modifier.fillMaxSize().padding(horizontal = 32.dp),
+        Modifier.fillMaxSize().testTag(BROKEN_PHOTO_TAG).padding(horizontal = 32.dp),
         verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
