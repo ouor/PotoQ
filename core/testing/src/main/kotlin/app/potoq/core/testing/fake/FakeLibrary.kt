@@ -177,7 +177,7 @@ class FakeMediaActions @Inject constructor(private val world: FakeWorld) : Media
 class FakeTrashRepository @Inject constructor(private val world: FakeWorld) : TrashRepository {
     private fun items(s: FakeWorld.State): List<TrashedItem> {
         val now = world.nowMs()
-        return s.trashed.entries.sortedByDescending { it.value }.mapNotNull { (id, at) ->
+        return s.trashed.entries.sortedWith(compareBy({ it.value }, { it.key })).mapNotNull { (id, at) ->
             val m = s.byId[id] ?: return@mapNotNull null
             val expires = at + 30 * FakeWorld.DAY_MS
             TrashedItem(world.item(s, m), expires, ((expires - now) / FakeWorld.DAY_MS).toInt().coerceAtLeast(0))

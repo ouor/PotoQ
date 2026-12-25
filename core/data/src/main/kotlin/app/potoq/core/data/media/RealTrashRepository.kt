@@ -27,7 +27,7 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 /**
- * 휴지통(SC-13) = 시스템 휴지통 중 Potoq 가 보는 사진(미러의 `is_trashed=1`). 최근에 지운 순 = 만료가 늦은 순.
+ * 휴지통(SC-13) = 시스템 휴지통 중 Potoq 가 보는 사진(미러의 `is_trashed=1`). 남은 일수가 적은 순 = 만료가 이른 순(L-trash-order).
  * 삼성 갤러리 휴지통(`Android/.Trash`)과는 따로다(ADR-0006).
  */
 @Singleton

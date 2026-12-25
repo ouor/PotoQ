@@ -10,6 +10,7 @@ import app.potoq.core.testing.fake.FakeDomain
 import app.potoq.core.testing.fake.FakeScenario
 import app.potoq.core.testing.fake.LibrarySize
 import app.potoq.core.testing.fake.ModelScenario
+import androidx.paging.testing.asSnapshot
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.flow.take
@@ -71,5 +72,14 @@ class FakeDataTest {
         val result = f.similar.similarTo(listOf(burst.item.ref))
         assertTrue(result.available)
         assertTrue(result.sameDay.isNotEmpty())
+    }
+
+    @Test
+    fun trashListsFewestDaysLeftFirst() = runTest {
+        val f = FakeDomain(FakeScenario(library = LibrarySize.MEDIUM))
+        val items = f.trash.trash().asSnapshot()
+        assertTrue(items.size > 1)
+        assertEquals(items.sortedBy { it.expiresAt }.map { it.expiresAt }, items.map { it.expiresAt })
+        assertTrue(items.first().daysLeft < items.last().daysLeft)
     }
 }

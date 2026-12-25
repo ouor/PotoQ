@@ -105,7 +105,7 @@ interface MediaActions {
 
 /** 휴지통(SC-13). Potoq 휴지통은 시스템(MediaStore) 휴지통이며 삼성 갤러리 휴지통과 따로다(Q-A4). */
 interface TrashRepository {
-    /** 최근에 지운 순. 남은 일수는 수집 시점 기준(하루가 지나면 다시 방출하지 않으므로 화면에 들어올 때 다시 수집). */
+    /** 남은 일수가 적은 순(곧 영구 삭제될 것 먼저, SC-13·L-trash-order). 같으면 id 오름차순. 남은 일수는 수집 시점 기준(하루가 지나면 다시 방출하지 않으므로 화면에 들어올 때 다시 수집). */
     fun trash(): Flow<PagingData<TrashedItem>>
 
     fun summary(): Flow<TrashSummary>

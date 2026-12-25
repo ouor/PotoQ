@@ -149,7 +149,7 @@ interface MediaDao {
     @Query("UPDATE media SET is_trashed = :trashed WHERE id IN (:ids)")
     suspend fun setTrashed(ids: List<Long>, trashed: Boolean)
 
-    @Query("SELECT * FROM media WHERE is_trashed = 1 AND volume_present = 1 ORDER BY date_expires DESC, id DESC LIMIT :limit OFFSET :offset")
+    @Query("SELECT * FROM media WHERE is_trashed = 1 AND volume_present = 1 ORDER BY date_expires ASC, id ASC LIMIT :limit OFFSET :offset")
     suspend fun trashed(limit: Int, offset: Int): List<MediaEntity>
 
     /** 있는 사진만 센다(없는 id 는 건너뜀). 크기 모름(<0)은 0. */
