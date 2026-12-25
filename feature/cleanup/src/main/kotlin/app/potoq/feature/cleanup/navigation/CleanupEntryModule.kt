@@ -21,6 +21,7 @@ import app.potoq.feature.cleanup.PickScreen
 import app.potoq.feature.cleanup.REVIEW_TRASHED_RESULT
 import app.potoq.feature.cleanup.ReviewNav
 import app.potoq.feature.cleanup.ReviewScreen
+import app.potoq.feature.cleanup.SingleReviewScreen
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -54,17 +55,26 @@ object CleanupEntryModule {
         }
         entry<CleanupListKey> { key ->
             val kind = CleanupKind.valueOf(key.kind)
-            // 묶음 종류(비슷한 컷·중복)는 모든 묶음을 한 번에 보는 검토(SC-12R). 나머지는 목록.
+            val closeTrashed: (List<app.potoq.core.model.MediaRef>) -> Unit = { refs ->
+                navigator.goBack(NavResult(REVIEW_TRASHED_RESULT, MediaRefs.encode(refs)))
+            }
+            // 묶음 종류(비슷한 컷·중복)는 모든 묶음을 한 번에 보는 검토(SC-12R), 흐림·오래된 캡처는 한 묶음짜리 검토.
+            // 큰 동영상만 미리 고르지 않는 목록.
             if (kind.isGrouped) {
                 ReviewScreen(
                     kind,
                     ReviewNav(
                         close = navigator::goBack,
-                        closeTrashed = { refs -> navigator.goBack(NavResult(REVIEW_TRASHED_RESULT, MediaRefs.encode(refs))) },
-                        openBundle = { k, id -> navigator.navigate(PickKey(k.name, id)) },
+                        closeTrashed = closeTrashed,
+                        openBundle = { k, id -> navigator.navigate(PickKey(k.name, id, fromReview = true)) },
                         openViewer = openViewer,
+                        openReviewViewer = { refs, start, token ->
+                            navigator.navigate(ViewerKey(ViewerContext.Refs(refs, start).encode(), review = token))
+                        },
                     ),
                 )
+            } else if (kind == CleanupKind.BLURRY || kind == CleanupKind.OLD_CAPTURE) {
+                SingleReviewScreen(kind, close = navigator::goBack, closeTrashed = closeTrashed, openViewer = openViewer)
             } else {
                 CleanupListScreen(kind, back = navigator::goBack, openViewer = openViewer)
             }
@@ -73,6 +83,7 @@ object CleanupEntryModule {
             PickScreen(
                 kind = key.kind,
                 groupId = key.groupId,
+                fromReview = key.fromReview,
                 nav = PickNav(
                     close = navigator::goBack,
                     openViewer = openViewer,

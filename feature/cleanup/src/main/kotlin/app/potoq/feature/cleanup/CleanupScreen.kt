@@ -229,4 +229,4 @@ private fun CleanupMenu(days: Int, viewModel: CleanupViewModel, nav: CleanupNav)
     }
 }
 
-private val OLD_CAPTURE_DAYS = listOf(30, 90, 180)
+internal val OLD_CAPTURE_DAYS = listOf(30, 90, 180)

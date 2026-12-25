@@ -83,7 +83,14 @@ data class PickNav(
  * 다 끝나면 "41 / 41" + 확보 용량 + [정리로 돌아가기].
  */
 @Composable
-fun PickScreen(kind: String, groupId: Long, nav: PickNav, viewModel: PickViewModel = hiltViewModel()) {
+fun PickScreen(
+    kind: String,
+    groupId: Long,
+    nav: PickNav,
+    /** 정리 검토(SC-12R)의 묶음 세부: 표지만 바꾸고 하단 버튼 없이 ← 로 돌아간다(지우기는 검토 화면에서). */
+    fromReview: Boolean = false,
+    viewModel: PickViewModel = hiltViewModel(),
+) {
     LaunchedEffect(kind, groupId) { viewModel.start(kind, groupId) }
     LaunchedEffect(nav.compareResults) {
         nav.compareResults.collect { viewModel.setKeep(MediaRefs.decode(it).toSet()) }
@@ -126,8 +133,8 @@ fun PickScreen(kind: String, groupId: Long, nav: PickNav, viewModel: PickViewMod
                 }
             },
             onBack = nav.close,
-            navigationIcon = PotoqIcons.Close,
-            navigationLabel = stringResource(R.string.pick_close),
+            navigationIcon = if (fromReview) PotoqIcons.Back else PotoqIcons.Close,
+            navigationLabel = stringResource(if (fromReview) app.potoq.core.designsystem.R.string.ds_back else R.string.pick_close),
             actions = {
                 if (order.size > 1) {
                     TopBarIcon(PotoqIcons.Chevron, stringResource(R.string.pick_prev), { viewModel.go(-1) }, Modifier.rotate(180f), enabled = index > 0)
@@ -154,7 +161,7 @@ fun PickScreen(kind: String, groupId: Long, nav: PickNav, viewModel: PickViewMod
                 else -> Grid(g, keep, discard, viewModel::toggleKeep) { nav.openViewer(g.members.map { it.item.ref }, it) }
             }
         }
-        if (g != null && !single) Footer(g, keep, viewModel)
+        if (g != null && !single && !fromReview) Footer(g, keep, viewModel)
     }
 }
 

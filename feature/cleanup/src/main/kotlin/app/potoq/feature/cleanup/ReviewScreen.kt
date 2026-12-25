@@ -65,9 +65,11 @@ import app.potoq.core.designsystem.component.PotoqTopBar
 import app.potoq.core.designsystem.icon.PotoqIcons
 import app.potoq.core.model.CleanupKind
 import app.potoq.core.model.CleanupMember
+import app.potoq.core.model.MediaItem
 import app.potoq.core.model.MediaRef
 import app.potoq.core.ui.format.PotoqFormat
 import app.potoq.core.ui.image.MediaThumbnail
+import app.potoq.core.ui.review.ReviewToken
 import app.potoq.core.ui.selection.SelectionEffects
 
 /** 검토 화면 바깥 동작. [closeTrashed] 는 지운 사진을 정리 탭으로 넘겨 거기서 되돌리기 스낵바를 띄운다. */
@@ -76,10 +78,12 @@ data class ReviewNav(
     val closeTrashed: (List<MediaRef>) -> Unit,
     val openBundle: (CleanupKind, Long) -> Unit,
     val openViewer: (List<MediaRef>, MediaRef) -> Unit,
+    /** 길게 눌러 뷰어로(하단에 남기기 | 지우기 표지 버튼). 마지막 인자 = [ReviewToken]. */
+    val openReviewViewer: (List<MediaRef>, MediaRef, String) -> Unit = { refs, ref, _ -> openViewer(refs, ref) },
 )
 
-private val CellShape = RoundedCornerShape(6.dp)
-private val CellGap = 3.dp
+internal val CellShape = RoundedCornerShape(6.dp)
+internal val CellGap = 3.dp
 
 /**
  * SC-12R 정리 검토(S2-10, S2-11, DESIGN_SYSTEM 10.5 CleanupReview·KeepMark/TrashMark).
@@ -117,27 +121,36 @@ fun ReviewScreen(kind: CleanupKind, nav: ReviewNav, viewModel: ReviewViewModel =
                             big = big,
                             onToggle = { ref -> viewModel.toggle(b, ref) },
                             onOpen = { nav.openBundle(kind, b.group.id) },
-                            onView = { ref -> nav.openViewer(b.group.members.map { it.item.ref }, ref) },
+                            onView = { ref ->
+                                viewModel.pin(b)
+                                nav.openReviewViewer(b.group.members.map { it.item.ref }, ref, ReviewToken.of(kind.name, b.group.id))
+                            },
                         )
                     }
                 }
             }
         }
         if (s != null && s.bundles.isNotEmpty()) {
-            Surface(color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = Modifier.fillMaxWidth()) {
-                Column(Modifier.navigationBarsPadding()) {
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                    Box(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
-                        PotoqBigButton(
-                            if (s.discard.isEmpty()) {
-                                stringResource(R.string.review_done)
-                            } else {
-                                stringResource(R.string.trash_n, PotoqFormat.photos(s.discard.size), PotoqFormat.bytes(s.discardBytes))
-                            },
-                            { viewModel.apply(onNothing = nav.close) },
-                        )
-                    }
-                }
+            ReviewFooter(s.discard.size, s.discardBytes) { viewModel.apply(onNothing = nav.close) }
+        }
+    }
+}
+
+/** 하단 고정 버튼 하나: 지울 사진이 있으면 [N장 휴지통으로 · MB], 없으면 [완료]. 회색 상태 없음. */
+@Composable
+internal fun ReviewFooter(discardCount: Int, discardBytes: Long, onClick: () -> Unit) {
+    Surface(color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = Modifier.fillMaxWidth()) {
+        Column(Modifier.navigationBarsPadding()) {
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            Box(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
+                PotoqBigButton(
+                    if (discardCount == 0) {
+                        stringResource(R.string.review_done)
+                    } else {
+                        stringResource(R.string.trash_n, PotoqFormat.photos(discardCount), PotoqFormat.bytes(discardBytes))
+                    },
+                    onClick,
+                )
             }
         }
     }
@@ -145,12 +158,19 @@ fun ReviewScreen(kind: CleanupKind, nav: ReviewNav, viewModel: ReviewViewModel =
 
 @Composable
 private fun ReviewMenu(viewModel: ReviewViewModel) {
+    ReviewMenu(onKeepAll = viewModel::keepAll, onReset = viewModel::resetToRecommended)
+}
+
+/** 더보기: 모두 남기기 · 추천대로 되돌리기 (+ [extra] 항목, 오래된 캡처 기간 등). */
+@Composable
+internal fun ReviewMenu(onKeepAll: () -> Unit, onReset: () -> Unit, extra: @Composable (close: () -> Unit) -> Unit = {}) {
     var open by remember { mutableStateOf(false) }
     Box {
         IconButton(onClick = { open = true }) { Icon(PotoqIcons.More, stringResource(R.string.cleanup_more)) }
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-            DropdownMenuItem(text = { Text(stringResource(R.string.review_keep_all)) }, onClick = { open = false; viewModel.keepAll() })
-            DropdownMenuItem(text = { Text(stringResource(R.string.review_reset)) }, onClick = { open = false; viewModel.resetToRecommended() })
+            DropdownMenuItem(text = { Text(stringResource(R.string.review_keep_all)) }, onClick = { open = false; onKeepAll() })
+            DropdownMenuItem(text = { Text(stringResource(R.string.review_reset)) }, onClick = { open = false; onReset() })
+            extra { open = false }
         }
     }
 }
@@ -181,7 +201,8 @@ private fun BundleBlock(
                         MoreTile(m, g.members.size - (max - 1), onOpen, cellModifier)
                     } else {
                         ReviewCell(
-                            member = m,
+                            item = m.item,
+                            inAlbum = m.inUserAlbum,
                             keep = m.item.ref in bundle.keep,
                             label = stringResource(R.string.review_cell, whenText, index + 1),
                             onToggle = { onToggle(m.item.ref) },
@@ -225,8 +246,9 @@ private fun BundleHeader(whenText: String, meta: String, big: Boolean, onOpen: (
 /** KeepMark / TrashMark(10.5): 남길 사진 = 파란 체크 + 안쪽 테두리, 지울 사진 = 흐리게 + 휴지통. 두 상태뿐. */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun ReviewCell(
-    member: CleanupMember,
+internal fun ReviewCell(
+    item: MediaItem,
+    inAlbum: Boolean,
     keep: Boolean,
     label: String,
     onToggle: () -> Unit,
@@ -240,8 +262,8 @@ private fun ReviewCell(
     PhotoCellFrame(
         PhotoCellState(
             pick = if (keep) PickMark.KEEP else PickMark.TRASH,
-            favorite = member.item.isFavorite,
-            inAlbum = member.inUserAlbum,
+            favorite = item.isFavorite,
+            inAlbum = inAlbum,
         ),
         modifier
             .clip(CellShape)
@@ -258,7 +280,7 @@ private fun ReviewCell(
                 onClick(label = actionText) { onToggle(); true }
             },
     ) {
-        MediaThumbnail(member.item.ref, Modifier.fillMaxSize(), placeholder = PotoqTheme.colors.photoPlaceholder)
+        MediaThumbnail(item.ref, Modifier.fillMaxSize(), placeholder = PotoqTheme.colors.photoPlaceholder)
     }
 }
 
@@ -278,13 +300,13 @@ private fun MoreTile(member: CleanupMember, more: Int, onOpen: () -> Unit, modif
 
 /** 불러오는 중: 머리글 자리 회색 막대 + 사진 칸 바탕색. */
 @Composable
-private fun ReviewLoading(columns: Int) {
+internal fun ReviewLoading(columns: Int, headers: Boolean = true) {
     val ph = PotoqTheme.colors.photoPlaceholder
     Column(Modifier.fillMaxSize().padding(16.dp)) {
         repeat(3) {
-            Box(Modifier.padding(vertical = 14.dp).width(160.dp).height(16.dp).background(ph, RoundedCornerShape(4.dp)))
+            if (headers) Box(Modifier.padding(vertical = 14.dp).width(160.dp).height(16.dp).background(ph, RoundedCornerShape(4.dp)))
             repeat(2) { row ->
-                Row(Modifier.fillMaxWidth().padding(top = if (row == 0) 0.dp else CellGap), horizontalArrangement = Arrangement.spacedBy(CellGap)) {
+                Row(Modifier.fillMaxWidth().padding(top = if (row == 0 && headers) 0.dp else CellGap), horizontalArrangement = Arrangement.spacedBy(CellGap)) {
                     repeat(columns) { Box(Modifier.weight(1f).aspectRatio(1f).alpha(0.8f).background(ph, CellShape)) }
                 }
             }

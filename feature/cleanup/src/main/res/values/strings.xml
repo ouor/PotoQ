@@ -63,4 +63,5 @@
     <string name="review_state_discard">지울 사진</string>
     <string name="review_to_discard">지울 사진으로</string>
     <string name="review_to_keep">남길 사진으로</string>
+    <string name="single_review_old_subtitle">%1$d일 지남 · %2$s</string>
 </resources>

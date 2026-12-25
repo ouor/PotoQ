@@ -44,7 +44,7 @@ data class CandidatePick(val allMode: Boolean, val toggled: Map<MediaRef, Long> 
 @HiltViewModel
 class CleanupListViewModel @Inject constructor(
     private val cleanup: CleanupRepository,
-    settings: SettingsRepository,
+    private val settings: SettingsRepository,
     val selectionActions: SelectionActions,
     private val usage: UsageLog,
 ) : ViewModel() {
@@ -79,6 +79,14 @@ class CleanupListViewModel @Inject constructor(
         kind.value = k
         // 큰 동영상은 미리 고르지 않는다(용량만 보고 지우지 않도록).
         _pick.value = CandidatePick(allMode = k != CleanupKind.LARGE_VIDEO)
+    }
+
+    /** 오래된 캡처 기준일(S2-16): 30 / 90 / 180. 바꾸면 후보·장수·용량이 다시 계산된다. */
+    val days: StateFlow<Int> = params.map { it.olderThanDays }.stateIn(viewModelScope, SharingStarted.Eagerly, params.value.olderThanDays)
+
+    fun setOldCaptureDays(days: Int) = viewModelScope.launch {
+        settings.update { it.copy(oldCaptureDays = days) }
+        usage.action("old_capture_days", days)
     }
 
     fun toggle(item: MediaItem) = _pick.update { it.toggle(item) }
