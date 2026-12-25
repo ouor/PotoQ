@@ -20,6 +20,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -57,6 +59,7 @@ import app.potoq.core.model.AnalysisState
 import app.potoq.core.model.ModelState
 import app.potoq.core.model.NetworkLogEntry
 import app.potoq.core.model.NetworkResult
+import app.potoq.core.model.SentHeader
 import app.potoq.core.ui.format.PotoqFormat
 import app.potoq.core.ui.permission.appSettingsIntent
 import java.time.Instant
@@ -367,6 +370,8 @@ fun NetworkLogScreen(nav: SettingsNav, viewModel: SettingsViewModel = hiltViewMo
     val sent = log.sumOf { it.bytesSent }
     val zone = ZoneId.systemDefault()
     val byDay = log.sortedByDescending { it.timestamp }.groupBy { Instant.ofEpochMilli(it.timestamp).atZone(zone).toLocalDate() }
+    var openId by rememberSaveable { mutableStateOf<Long?>(null) }
+    log.firstOrNull { it.id == openId }?.let { e -> LogDetailSheet(e) { openId = null } }
     Column(Modifier.fillMaxSize()) {
         PotoqTopBar(title = stringResource(R.string.pv_network_log), onBack = nav.back)
         LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(bottom = 24.dp)) {
@@ -386,14 +391,62 @@ fun NetworkLogScreen(nav: SettingsNav, viewModel: SettingsViewModel = hiltViewMo
                 item(key = "d_$day") {
                     DateHeader(lead = PotoqFormat.date(entries.first().timestamp))
                 }
-                items(entries, key = { it.id }) { LogRow(it) }
+                items(entries, key = { it.id }) { e -> LogRow(e) { openId = e.id } }
             }
         }
     }
 }
 
 @Composable
-private fun LogRow(e: NetworkLogEntry) {
+private fun resultLabel(r: NetworkResult): String = stringResource(
+    when (r) {
+        NetworkResult.COMPLETED -> R.string.nl_completed
+        NetworkResult.RESUMED -> R.string.nl_resumed
+        NetworkResult.CANCELLED -> R.string.nl_cancelled
+        NetworkResult.FAILED -> R.string.nl_failed
+    },
+)
+
+/**
+ * S2-44 연결 상세: 요청 주소, 보낸 헤더(보낸 순서 그대로: 쿠키·기기 ID 가 없음이 목록으로 보인다), 받은·보낸 바이트.
+ * 보낸 바이트는 목록 합계·개인정보 화면 숫자에 그대로 더해지는 값(Core C: SUM(bytes_sent)).
+ */
+@Composable
+private fun LogDetailSheet(e: NetworkLogEntry, onDismiss: () -> Unit) {
+    val muted = MaterialTheme.colorScheme.onSurfaceVariant
+    val mono = MaterialTheme.typography.bodyMedium.copy(fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace)
+    ConfirmSheet(
+        title = "${stringResource(R.string.nl_download)} · ${resultLabel(e.result)}",
+        subtitle = "${PotoqFormat.date(e.timestamp)} ${PotoqFormat.time(e.timestamp)}",
+        onDismissRequest = onDismiss,
+        body = {
+            Column(
+                Modifier.heightIn(max = 520.dp).verticalScroll(rememberScrollState()).padding(bottom = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                Text(stringResource(R.string.nl_url), style = MaterialTheme.typography.labelLarge, color = muted)
+                // 주소는 줄이면 확인할 수 없다: 줄을 바꿔 전부 보인다.
+                Text("https://${e.host}${e.path}", style = mono)
+                if (e.requestHeaders.isNotEmpty()) {
+                    Spacer(Modifier.size(8.dp))
+                    Text(stringResource(R.string.nl_headers, e.requestHeaders.size), style = MaterialTheme.typography.labelLarge, color = muted)
+                    e.requestHeaders.forEach { h ->
+                        Row(Modifier.fillMaxWidth()) {
+                            Text(h.name, style = MaterialTheme.typography.bodyMedium, color = muted, modifier = Modifier.width(128.dp))
+                            Text(if (h.value == SentHeader.HIDDEN) stringResource(R.string.nl_hidden) else h.value, style = mono, modifier = Modifier.weight(1f))
+                        }
+                    }
+                }
+                Spacer(Modifier.size(8.dp))
+                ModelFactRow(stringResource(R.string.nl_received), PotoqFormat.bytesExact(e.bytesReceived))
+                ModelFactRow(stringResource(R.string.nl_sent), PotoqFormat.bytesExact(e.bytesSent))
+            }
+        },
+    ) {}
+}
+
+@Composable
+private fun LogRow(e: NetworkLogEntry, onClick: () -> Unit) {
     val (icon, tint, label) = when (e.result) {
         NetworkResult.COMPLETED -> Triple(PotoqIcons.Done, MaterialTheme.colorScheme.tertiary, stringResource(R.string.nl_completed))
         NetworkResult.RESUMED -> Triple(PotoqIcons.Done, MaterialTheme.colorScheme.tertiary, stringResource(R.string.nl_resumed))
@@ -403,6 +456,7 @@ private fun LogRow(e: NetworkLogEntry) {
     LogItem(
         icon = icon,
         tint = tint,
+        onClick = onClick,
         title = "${stringResource(R.string.nl_download)} · $label",
         line1 = "${PotoqFormat.time(e.timestamp)} · ${e.host}",
         line2 = stringResource(R.string.nl_legend, PotoqFormat.bytesExact(e.bytesReceived), PotoqFormat.bytesExact(e.bytesSent)),
@@ -410,8 +464,8 @@ private fun LogRow(e: NetworkLogEntry) {
 }
 
 @Composable
-private fun LogItem(icon: ImageVector, tint: androidx.compose.ui.graphics.Color, title: String, line1: String, line2: String) {
-    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.Top) {
+private fun LogItem(icon: ImageVector, tint: androidx.compose.ui.graphics.Color, onClick: () -> Unit, title: String, line1: String, line2: String) {
+    Row(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.Top) {
         Icon(icon, null, tint = tint, modifier = Modifier.size(24.dp))
         Spacer(Modifier.size(16.dp))
         Column {

@@ -66,6 +66,11 @@
     <string name="nl_failed">실패</string>
     <string name="nl_cancelled">끊김</string>
     <string name="nl_resumed">이어받음</string>
+    <string name="nl_url">주소</string>
+    <string name="nl_headers">보낸 헤더 %1$d개</string>
+    <string name="nl_hidden">(숨김)</string>
+    <string name="nl_received">받은 데이터</string>
+    <string name="nl_sent">보낸 데이터</string>
     <string name="sg_analysis">내 사진 분석</string>
     <string name="sg_prepared">미리보기</string>
     <string name="sg_model">찾기 기능</string>
