@@ -18,3 +18,7 @@ models/
 *.onnx
 *.onnx.data
 *.bin
+
+# Release signing key (SIGNING.md): never commit
+signing/release.p12
+signing/keystore.properties

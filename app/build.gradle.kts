@@ -3,8 +3,23 @@ plugins {
     alias(libs.plugins.potoq.hilt)
 }
 
+// 릴리스 서명(signing/SIGNING.md). release.p12, keystore.properties 는 git 밖. 없으면 릴리스는 서명 없이 빌드된다.
+val ksProps = java.util.Properties().apply {
+    rootProject.file("signing/keystore.properties").takeIf { it.exists() }?.inputStream()?.use(::load)
+}
+
 android {
     namespace = "app.potoq"
+
+    signingConfigs {
+        create("release") {
+            storeFile = rootProject.file("signing/release.p12")
+            storeType = "PKCS12"
+            storePassword = ksProps.getProperty("storePassword")
+            keyAlias = "release"
+            keyPassword = ksProps.getProperty("storePassword")
+        }
+    }
 
     defaultConfig {
         applicationId = "app.potoq"
@@ -21,6 +36,9 @@ android {
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+            if (rootProject.file("signing/release.p12").exists() && ksProps.getProperty("storePassword") != null) {
+                signingConfig = signingConfigs.getByName("release")
+            }
         }
         // :benchmark 용(코어 C): 릴리스와 같은 코드·검사, 디버그 서명, profileable. 출시물이 아니다.
         create("benchmark") {
