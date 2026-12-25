@@ -7,6 +7,7 @@ import app.potoq.core.media.decode.AndroidMediaDecoder
 import app.potoq.core.media.decode.BoundedRead
 import app.potoq.core.media.decode.ReadTimeoutException
 import app.potoq.core.media.decode.ReadTooLargeException
+import app.potoq.core.model.ForeignImage
 import coil3.ImageLoader
 import coil3.decode.DataSource
 import coil3.decode.ImageSource
@@ -20,12 +21,7 @@ import java.io.IOException
 import okio.Buffer
 
 /**
- * 다른 앱이 넘긴 사진(VIEW 인텐트의 content uri)을 뷰어에 띄울 때의 Coil 모델(보안 리뷰 c2 #2).
- * 우리 MediaStore 사진은 그대로 Coil 기본 경로를 쓰고, 이 감싼 타입만 [ForeignImageFetcher] 로 간다.
- */
-data class ForeignImage(val uri: String)
-
-/**
+ * [ForeignImage](다른 앱이 VIEW 로 넘긴 content uri)용 Coil Fetcher. 우리 MediaStore 사진은 Coil 기본 경로 그대로.
  * provider 가 끝나지 않거나 아주 큰 스트림을 주어도 뷰어가 묶이지 않게 [BoundedRead] 한도(10 s, 64 MB, 열기 포함) 안에서 읽는다.
  * 한도를 넘거나 못 열면 던져서 요청을 실패시킨다(뷰어는 깨진 사진 표시). 예외 메시지에 uri 를 넣지 않는다.
  */

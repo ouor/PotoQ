@@ -73,3 +73,9 @@ data class SentRecord(
     val targetLabel: String,
     val sentAt: Long,
 )
+
+/**
+ * 다른 앱이 VIEW 로 넘긴 사진(content uri)의 이미지 모델. 뷰어는 `AsyncImage(model = ForeignImage(uri))` 만 쓰고,
+ * `:core:media` 가 시간·크기 한도 안에서 읽는다(보안 리뷰 c2 #2). 우리 MediaStore 사진에는 쓰지 않는다.
+ */
+data class ForeignImage(val uri: String)
