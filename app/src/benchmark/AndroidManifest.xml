@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- :benchmark 변형 전용: 디버그가 아니어도 Macrobenchmark 가 추적(perfetto)할 수 있게 한다. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application>
+        <profileable android:shell="true" />
+    </application>
+</manifest>

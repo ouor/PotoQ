@@ -20,7 +20,17 @@ android {
             // M0: R8 꺼 둠(바이트코드 검사는 축소 전 전체 클래스를 본다). M4 에 R8 + Baseline Profile.
             isMinifyEnabled = false
         }
+        // :benchmark 용(코어 C): 릴리스와 같은 코드·검사, 디버그 서명, profileable. 출시물이 아니다.
+        create("benchmark") {
+            initWith(getByName("release"))
+            applicationIdSuffix = ".bench"
+            signingConfig = signingConfigs.getByName("debug")
+            matchingFallbacks += "release"
+            isDebuggable = false
+        }
     }
+    // 릴리스 DI·초기화를 그대로 쓰고, src/benchmark 는 측정용 초기화만 더한다.
+    sourceSets.getByName("benchmark").kotlin.directories.add("src/release/kotlin")
 }
 
 // 릴리스 runtimeClasspath 기준선(ARCHITECTURE 3.2). 새 라이브러리가 들어오면 리뷰에 드러난다.

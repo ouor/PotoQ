@@ -27,7 +27,8 @@ class NetworkIsolationConventionPlugin : Plugin<Project> {
                     mergedManifest.set(variant.artifacts.get(SingleArtifact.MERGED_MANIFEST))
                     allowlist.set(rootDir.file("build-logic/permissions-allowlist.txt"))
                     componentsAllowlist.set(rootDir.file("build-logic/components-allowlist.txt"))
-                    release.set(variant.buildType == "release")
+                    // 디버그가 아닌 변형(release, benchmark)은 릴리스 규칙으로 검사한다.
+                    release.set(variant.buildType != "debug")
                     applicationId.set(variant.applicationId)
                     report.set(layout.buildDirectory.file("reports/network-isolation/${variant.name}-manifest.txt"))
                 }
@@ -35,7 +36,7 @@ class NetworkIsolationConventionPlugin : Plugin<Project> {
                 val bytecode = tasks.register<VerifyNetworkIsolationTask>("verifyNetworkIsolation$name") {
                     group = "verification"
                     allowlist.set(rootDir.file("build-logic/network-allowlist.txt"))
-                    checkNetwork.set(variant.buildType == "release")
+                    checkNetwork.set(variant.buildType != "debug")
                     report.set(layout.buildDirectory.file("reports/network-isolation/${variant.name}-bytecode.txt"))
                 }
                 variant.artifacts.forScope(ScopedArtifacts.Scope.ALL)
