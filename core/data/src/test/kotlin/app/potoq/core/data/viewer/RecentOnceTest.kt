@@ -29,4 +29,11 @@ class RecentOnceTest {
         now = 4_000L
         assertThat(get("b")).isEqualTo(3)
     }
+
+    @Test fun valueIsDroppedAfterItsUses() = runTest {
+        // 시작 위치 + 첫 페이지 = 두 번. 세 번째(닫았다 바로 다시 열기)는 새로 계산한다.
+        assertThat(get("a")).isEqualTo(1)
+        assertThat(get("a")).isEqualTo(1)
+        assertThat(get("a")).isEqualTo(2)
+    }
 }
