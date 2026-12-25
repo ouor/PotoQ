@@ -75,7 +75,7 @@ object MediaThumbnails {
     private val counter = AtomicInteger()
 
     /**
-     * Potoq 기본 ImageLoader 설정: [MediaRef] Fetcher·Keyer, 메모리 캐시 힙 25%, 그리드 전용 스레드.
+     * Potoq 기본 ImageLoader 설정: [MediaRef]·[ForeignImage] Fetcher·Keyer, 메모리 캐시 힙 25%, 그리드 전용 스레드.
      * 디스크 캐시는 끈다(시스템 썸네일 캐시를 쓴다, ARCHITECTURE 2.9 r4). 네트워크 Fetcher 없음(ADR-0007).
      * [configure] 는 `:app` 이 덧붙일 것(디버그 가짜 이미지 등). 디스크 캐시를 다시 켜지 않는다.
      */
@@ -91,6 +91,8 @@ object MediaThumbnails {
                 base.components.newBuilder()
                     .add(ThumbnailFetcher.Factory(context.contentResolver))
                     .add(ThumbnailKeyer())
+                    .add(ForeignImageFetcher.Factory(context.contentResolver))
+                    .add(ForeignImageKeyer())
                     .build(),
             )
             .diskCache(null)
