@@ -102,6 +102,7 @@ class CleanupListViewModel @Inject constructor(
     fun start(k: CleanupKind) {
         if (kind.value == k) return
         kind.value = k
+        startedAt = System.currentTimeMillis()
         // 큰 동영상은 미리 고르지 않는다(용량만 보고 지우지 않도록).
         val initial = CandidatePick(allMode = k != CleanupKind.LARGE_VIDEO)
         if (k.isSingleReview) {
@@ -134,6 +135,17 @@ class CleanupListViewModel @Inject constructor(
     }
 
     /** 뷰어로 가기 전(한 묶음짜리 검토): 넘기는 사진과 지금 표지를 고정한다. 토큰은 [viewerToken]. */
+    // 첫 화면 1초 목표: 한 묶음 검토도 묶음 검토와 같은 이름으로 첫 화면까지 걸린 시간을 남긴다.
+    private var startedAt = 0L
+    private var timed = false
+
+    /** 화면이 처음 내용을 그렸을 때 한 번(흐림·오래된 캡처 검토만). */
+    fun firstShown() {
+        if (timed || startedAt == 0L || kind.value?.isSingleReview != true) return
+        timed = true
+        usage.timing("cleanup_review_first", System.currentTimeMillis() - startedAt)
+    }
+
     fun pinForViewer(items: List<MediaItem>) {
         val k = kind.value?.takeIf { it.isSingleReview } ?: return
         marks.pinSingle(k, items.associate { it.ref to it.sizeBytes }, _pick.value)

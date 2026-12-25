@@ -71,6 +71,7 @@ fun SingleReviewScreen(
     val loaded: () -> List<MediaRef> = { items.itemSnapshotList.items.map(MediaItem::ref) }
     val loading = items.itemCount == 0 && (card == null || items.loadState.refresh is LoadState.Loading)
     val empty = !loading && (items.itemCount == 0 || card?.count == 0)
+    LaunchedEffect(loading) { if (!loading) viewModel.firstShown() }
 
     Column(Modifier.fillMaxSize()) {
         PotoqTopBar(
