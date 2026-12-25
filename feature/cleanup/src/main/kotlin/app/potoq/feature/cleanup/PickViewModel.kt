@@ -81,6 +81,8 @@ class PickViewModel @Inject constructor(
 
     fun start(kind: String, groupId: Long) {
         if (_order.value.isNotEmpty()) return
+        // 오늘 찍은 사진은 한 장씩으로 시작(SCREENS SC-12).
+        if (kind == DAY) _mode.value = PickMode.SINGLE
         viewModelScope.launch {
             val ids = if (kind == DAY) listOf(groupId) else cleanup.groupIds(CleanupKind.valueOf(kind)).first()
             val list = if (groupId in ids) ids else listOf(groupId) + ids

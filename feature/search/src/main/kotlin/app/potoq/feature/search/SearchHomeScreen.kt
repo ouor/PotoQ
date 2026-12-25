@@ -71,6 +71,7 @@ fun SearchHomeScreen(nav: SearchNav, viewModel: SearchHomeViewModel = hiltViewMo
     val features by viewModel.featureState.collectAsStateWithLifecycle()
     val status by viewModel.status.collectAsStateWithLifecycle()
     val banner by viewModel.banner.collectAsStateWithLifecycle()
+    val access by viewModel.access.collectAsStateWithLifecycle()
     val smart by viewModel.smartAlbums.collectAsStateWithLifecycle()
     val text by viewModel.text.collectAsStateWithLifecycle()
     val parsed by viewModel.parsed.collectAsStateWithLifecycle()
@@ -95,9 +96,19 @@ fun SearchHomeScreen(nav: SearchNav, viewModel: SearchHomeViewModel = hiltViewMo
     Column(Modifier.fillMaxSize()) {
         PotoqTopBar(
             title = stringResource(R.string.search_title),
-            actions = { AnalysisProgressChip(status, nav.openAnalysisSettings, Modifier.padding(end = 8.dp)) },
+            // 상태는 한 줄만: 분석 파일 배너가 있으면 분석 칩은 숨긴다.
+            actions = { if (banner == null) AnalysisProgressChip(status, nav.openAnalysisSettings, Modifier.padding(end = 8.dp)) },
         )
-        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 96.dp)) {
+        if (access == app.potoq.core.model.AccessLevel.NONE) {
+            NoMediaAccess(viewModel::refreshPermission)
+            return@Column
+        }
+        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 112.dp)) {
+            if (access == app.potoq.core.model.AccessLevel.PARTIAL) {
+                item(key = "access") {
+                    PartialMediaAccessCard(status?.total ?: 0, viewModel::refreshPermission, Modifier.padding(start = 16.dp, end = 16.dp, bottom = 8.dp))
+                }
+            }
             banner?.let { kind ->
                 item(key = "banner") {
                     StatusBanner(

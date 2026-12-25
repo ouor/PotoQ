@@ -113,7 +113,12 @@ fun PickScreen(kind: String, groupId: Long, nav: PickNav, viewModel: PickViewMod
 
     Column(Modifier.fillMaxSize()) {
         PotoqTopBar(
-            title = stringResource(R.string.pick_group, index + 1, order.size),
+            // 오늘 찍은 사진 고르기(O-04)는 묶음 번호 대신 "오늘 찍은 사진 N장".
+            title = if (kind == PickViewModel.DAY && g != null) {
+                stringResource(R.string.pick_day_title, PotoqFormat.photos(g.members.size))
+            } else {
+                stringResource(R.string.pick_group, index + 1, order.size)
+            },
             subtitle = g?.let {
                 if (single) {
                     stringResource(R.string.pick_position, cursor + 1, it.members.size)
@@ -224,13 +229,16 @@ private fun Single(g: CleanupGroup, cursor: Int, viewModel: PickViewModel) {
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                TextButton(onClick = viewModel::undoDecision, enabled = cursor > 0, modifier = Modifier.weight(1f).heightIn(min = 56.dp)) {
-                    Icon(PotoqIcons.Undo, null, Modifier.padding(end = 4.dp))
-                    Text(stringResource(R.string.pick_undo), maxLines = 1)
+                // 되돌리기는 아이콘만(이름은 TalkBack), 두 결정 버튼은 아이콘을 글자 위에 얹어 글자 폭을 다 쓴다(큰 글씨에서도 안 잘리게).
+                androidx.compose.material3.IconButton(onClick = viewModel::undoDecision, enabled = cursor > 0, modifier = Modifier.size(56.dp)) {
+                    Icon(PotoqIcons.Undo, stringResource(R.string.pick_undo))
                 }
-                FilledTonalButton(onClick = { viewModel.decide(false) }, modifier = Modifier.weight(1f).heightIn(min = 56.dp)) {
-                    Icon(PotoqIcons.Discard, null, Modifier.padding(end = 4.dp))
-                    Text(stringResource(R.string.pick_discard), maxLines = 1)
+                FilledTonalButton(
+                    onClick = { viewModel.decide(false) },
+                    contentPadding = DecisionPadding,
+                    modifier = Modifier.weight(1f).heightIn(min = 64.dp),
+                ) {
+                    DecisionLabel(PotoqIcons.Discard, stringResource(R.string.pick_discard))
                 }
                 androidx.compose.material3.Button(
                     onClick = { viewModel.decide(true) },
@@ -238,10 +246,10 @@ private fun Single(g: CleanupGroup, cursor: Int, viewModel: PickViewModel) {
                         containerColor = MaterialTheme.colorScheme.tertiary,
                         contentColor = MaterialTheme.colorScheme.onTertiary,
                     ),
-                    modifier = Modifier.weight(1f).heightIn(min = 56.dp),
+                    contentPadding = DecisionPadding,
+                    modifier = Modifier.weight(1f).heightIn(min = 64.dp),
                 ) {
-                    Icon(PotoqIcons.Keep, null, Modifier.padding(end = 4.dp))
-                    Text(stringResource(R.string.pick_keep), maxLines = 1)
+                    DecisionLabel(PotoqIcons.Keep, stringResource(R.string.pick_keep))
                 }
             }
         }
@@ -287,5 +295,15 @@ private fun Done(total: Int, freed: Long, close: () -> Unit) {
         }
         Spacer(Modifier.size(32.dp))
         PotoqBigButton(stringResource(R.string.pick_back_to_cleanup), close)
+    }
+}
+
+private val DecisionPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 8.dp, vertical = 6.dp)
+
+@Composable
+private fun DecisionLabel(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String) {
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Icon(icon, null, Modifier.size(20.dp))
+        Text(label, style = MaterialTheme.typography.labelLarge, maxLines = 1, softWrap = false)
     }
 }

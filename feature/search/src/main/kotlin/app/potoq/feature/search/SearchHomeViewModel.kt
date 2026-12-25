@@ -3,6 +3,9 @@ package app.potoq.feature.search
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.potoq.core.domain.AlbumRepository
+import app.potoq.core.domain.LibraryRepository
+import app.potoq.core.domain.PermissionState
+import app.potoq.core.model.AccessLevel
 import app.potoq.core.domain.AnalysisRepository
 import app.potoq.core.domain.FeatureAvailability
 import app.potoq.core.domain.ModelRepository
@@ -33,7 +36,18 @@ class SearchHomeViewModel @Inject constructor(
     private val analysis: AnalysisRepository,
     private val models: ModelRepository,
     albums: AlbumRepository,
+    private val library: LibraryRepository,
+    private val permissions: PermissionState,
 ) : ViewModel() {
+
+    /** 사진 접근(SCREENS 2.2): 거부면 EmptyState, 일부만이면 상단 카드. */
+    val access: StateFlow<AccessLevel?> = library.accessLevel()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    fun refreshPermission() = viewModelScope.launch {
+        permissions.refresh()
+        library.refresh()
+    }
 
     val history: StateFlow<List<SearchHistoryEntry>?> = search.history()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)

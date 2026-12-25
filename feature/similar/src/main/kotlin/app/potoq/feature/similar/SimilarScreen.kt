@@ -122,7 +122,7 @@ fun SimilarScreen(basis: SimilarBasis, nav: SimilarNav, viewModel: SimilarViewMo
                     }
                 },
                 actions = {
-                    AnalysisProgressChip(status, nav.openAnalysisSettings, compact = true)
+                    if (banner == null) AnalysisProgressChip(status, nav.openAnalysisSettings, compact = true)
                     if (r != null && !r.isEmpty) TextButton(onClick = viewModel::startSelection) { Text(stringResource(R.string.similar_select)) }
                 },
             )
@@ -140,7 +140,7 @@ fun SimilarScreen(basis: SimilarBasis, nav: SimilarNav, viewModel: SimilarViewMo
                             stringResource(R.string.similar_not_ready),
                             actionLabel = stringResource(R.string.similar_analyze_now),
                             onAction = viewModel::analyzeNow,
-                            extra = { AnalysisProgressChip(status, nav.openAnalysisSettings) },
+                            extra = { if (banner == null) AnalysisProgressChip(status, nav.openAnalysisSettings) },
                         )
                     }
                 }

@@ -14,6 +14,9 @@
     <string name="kind_duplicate">중복</string>
     <string name="kind_blurry">흐리거나 실수로 찍은 사진</string>
     <string name="kind_old_capture">오래된 캡처</string>
+    <string name="cleanup_more">더보기</string>
+    <string name="cleanup_today_pick">오늘 찍은 사진 고르기</string>
+    <string name="cleanup_days">%1$d일</string>
     <string name="kind_large_video">큰 동영상</string>
 
     <string name="meta_groups">%1$d묶음 · %2$s · %3$s</string>
@@ -27,6 +30,7 @@
     <string name="select_none">선택 해제</string>
 
     <string name="pick_group">묶음 %1$d / %2$d</string>
+    <string name="pick_day_title">오늘 찍은 사진 %1$s</string>
     <string name="pick_prev">이전 묶음</string>
     <string name="pick_next">다음 묶음</string>
     <string name="pick_close">닫기</string>

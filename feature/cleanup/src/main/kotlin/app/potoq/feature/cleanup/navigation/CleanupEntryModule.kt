@@ -30,6 +30,8 @@ object CleanupEntryModule {
     @Provides
     @IntoSet
     fun entries(): EntryProviderInstaller = EntryProviderInstaller { navigator ->
+        // 컴포지션 밖에서 한 번만(재구성마다 새 Flow 면 화면의 수집이 매번 다시 시작된다).
+        val compareKeep = navigator.results(COMPARE_KEEP_RESULT)
         val openViewer: (List<app.potoq.core.model.MediaRef>, app.potoq.core.model.MediaRef) -> Unit = { refs, start ->
             navigator.navigate(ViewerKey(ViewerContext.Refs(refs, start).encode()))
         }
@@ -40,6 +42,7 @@ object CleanupEntryModule {
                     openList = { navigator.navigate(CleanupListKey(it.name)) },
                     openTrash = { navigator.navigate(TrashKey) },
                     openAnalysisSettings = { navigator.navigate(SettingsKey) },
+                    openDayPick = { navigator.navigate(PickKey(PickKey.DAY, it)) },
                 ),
             )
         }
@@ -54,7 +57,7 @@ object CleanupEntryModule {
                     close = navigator::goBack,
                     openViewer = openViewer,
                     openCompare = { refs, id -> navigator.navigate(CompareKey(MediaRefs.encode(refs), id)) },
-                    compareResults = navigator.results(COMPARE_KEEP_RESULT),
+                    compareResults = compareKeep,
                 ),
             )
         }

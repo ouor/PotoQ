@@ -253,7 +253,17 @@ private fun ReorderGrid(items: List<MediaItem>, onMove: (Int, Int) -> Unit, onRe
                             if (i < local.lastIndex) CustomAccessibilityAction(backLabel) { latestMove(i, i + 1); true } else null,
                         )
                     },
-            ) { MediaThumbnail(item.ref, sizePx = MediaImages.LARGE) }
+            ) {
+                MediaThumbnail(item.ref, sizePx = MediaImages.LARGE)
+                // 동영상은 길이 표지(PDF 에는 첫 장면 한 쪽으로 들어간다).
+                item.durationMs?.let { ms ->
+                    app.potoq.core.designsystem.component.PhotoBadge(
+                        PotoqFormat.duration(ms),
+                        app.potoq.core.designsystem.icon.PotoqIcons.Video,
+                        Modifier.align(Alignment.BottomEnd).padding(8.dp),
+                    )
+                }
+            }
         }
     }
 }

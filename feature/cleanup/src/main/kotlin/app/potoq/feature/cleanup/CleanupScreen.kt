@@ -14,7 +14,9 @@ import androidx.compose.material3.Text
 import androidx.compose.foundation.clickable
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.foundation.layout.padding
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -41,6 +43,8 @@ data class CleanupNav(
     val openList: (CleanupKind) -> Unit,
     val openTrash: () -> Unit,
     val openAnalysisSettings: () -> Unit,
+    /** 오늘 찍은 사진 고르기(O-04): PickKey(PickKey.DAY, groupId). */
+    val openDayPick: (groupId: Long) -> Unit = {},
 )
 
 /**
@@ -55,20 +59,31 @@ fun CleanupScreen(nav: CleanupNav, viewModel: CleanupViewModel = hiltViewModel()
     val trash by viewModel.trash.collectAsStateWithLifecycle()
     val status by viewModel.status.collectAsStateWithLifecycle()
     val banner by viewModel.banner.collectAsStateWithLifecycle()
+    val access by viewModel.access.collectAsStateWithLifecycle()
     val params by viewModel.params.collectAsStateWithLifecycle()
 
     Column(Modifier.fillMaxSize()) {
         PotoqTopBar(
             title = stringResource(R.string.cleanup_title),
-            actions = { AnalysisProgressChip(status, nav.openAnalysisSettings) },
+            actions = {
+                if (banner == null) AnalysisProgressChip(status, nav.openAnalysisSettings)
+                CleanupMenu(params.olderThanDays, viewModel, nav)
+            },
         )
+        if (access == app.potoq.core.model.AccessLevel.NONE) {
+            NoMediaAccess(viewModel::refreshPermission)
+            return@Column
+        }
         val s = summary ?: return@Column
         val cards = s.cards.filter { it.ready && it.count > 0 }
         LazyColumn(
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 96.dp),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 112.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
             modifier = Modifier.fillMaxSize(),
         ) {
+            if (access == app.potoq.core.model.AccessLevel.PARTIAL) {
+                item("access") { PartialMediaAccessCard(status?.total ?: 0, viewModel::refreshPermission) }
+            }
             banner?.let { b -> item("banner") { StatusBanner(b, StatusBannerActions(onOpen = nav.openAnalysisSettings)) } }
             item("storage") { Storage(s) }
             if (cards.isEmpty()) {
@@ -146,3 +161,45 @@ internal val CleanupKind.title: Int
     }
 
 private const val MIN_FREE_UP = 0.02f
+
+/** 더보기(SC-11): 오래된 캡처 기준 30/90/180일 + 오늘 찍은 사진 고르기(O-04, 오늘 2장 이상일 때만). */
+@Composable
+private fun CleanupMenu(days: Int, viewModel: CleanupViewModel, nav: CleanupNav) {
+    var open by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(false) }
+    var todayGroup by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf<Long?>(null) }
+    androidx.compose.runtime.LaunchedEffect(open) { if (open) todayGroup = viewModel.todayGroup() }
+    androidx.compose.foundation.layout.Box {
+        app.potoq.core.designsystem.component.TopBarIcon(PotoqIcons.More, stringResource(R.string.cleanup_more), { open = true })
+        androidx.compose.material3.DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            todayGroup?.let { id ->
+                androidx.compose.material3.DropdownMenuItem(
+                    text = { Text(stringResource(R.string.cleanup_today_pick)) },
+                    leadingIcon = { androidx.compose.material3.Icon(PotoqIcons.Keep, null) },
+                    onClick = {
+                        open = false
+                        nav.openDayPick(id)
+                    },
+                )
+                androidx.compose.material3.HorizontalDivider()
+            }
+            Text(
+                stringResource(R.string.kind_old_capture),
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+            )
+            OLD_CAPTURE_DAYS.forEach { d ->
+                androidx.compose.material3.DropdownMenuItem(
+                    text = { Text(stringResource(R.string.cleanup_days, d)) },
+                    trailingIcon = { if (d == days) androidx.compose.material3.Icon(PotoqIcons.Check, null) },
+                    onClick = {
+                        open = false
+                        viewModel.setOldCaptureDays(d)
+                    },
+                )
+            }
+        }
+    }
+}
+
+private val OLD_CAPTURE_DAYS = listOf(30, 90, 180)

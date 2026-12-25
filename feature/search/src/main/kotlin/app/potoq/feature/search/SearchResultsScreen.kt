@@ -75,6 +75,7 @@ import app.potoq.core.ui.selection.SelectionEffects
 import app.potoq.core.ui.permission.rememberManageMediaPrompt
 import app.potoq.core.ui.status.AnalysisProgressChip
 import androidx.compose.material.icons.Icons
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.material.icons.rounded.Refresh
 import app.potoq.core.ui.status.StatusBanner
 import app.potoq.core.ui.status.StatusBannerActions
@@ -201,8 +202,8 @@ fun SearchResultsScreen(initial: SearchQuery, nav: SearchResultsNav, viewModel: 
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Text(PotoqFormat.photos(r.count), style = MaterialTheme.typography.titleSmall)
-                AnalysisProgressChip(status, nav.openAnalysisSettings, compact = true)
+                Text(PotoqFormat.photos(r.count), style = MaterialTheme.typography.titleSmall, maxLines = 1, softWrap = false)
+                if (banner == null) AnalysisProgressChip(status, nav.openAnalysisSettings, compact = true)
                 // 보는 동안 새로 맞는 사진이 생기면 자리를 바꾸지 않고 이 버튼만 보인다.
                 if (hasUpdate) {
                     IconButton(onClick = viewModel::refresh) {
@@ -211,9 +212,16 @@ fun SearchResultsScreen(initial: SearchQuery, nav: SearchResultsNav, viewModel: 
                 }
                 Spacer(Modifier.weight(1f))
                 SortButton(q.sort, viewModel::setSort)
-                TextButton(onClick = { sheet = Sheet.SAVE }) {
-                    Icon(PotoqIcons.SaveSearch, null, Modifier.padding(end = 4.dp))
-                    Text(stringResource(R.string.save_album))
+                // 큰 글씨에서는 한 줄에 다 안 들어가므로 아이콘만(이름은 TalkBack).
+                if (LocalDensity.current.fontScale > 1.15f) {
+                    IconButton(onClick = { sheet = Sheet.SAVE }) {
+                        Icon(PotoqIcons.SaveSearch, stringResource(R.string.save_album), tint = MaterialTheme.colorScheme.primary)
+                    }
+                } else {
+                    TextButton(onClick = { sheet = Sheet.SAVE }) {
+                        Icon(PotoqIcons.SaveSearch, null, Modifier.padding(end = 4.dp))
+                        Text(stringResource(R.string.save_album), maxLines = 1, softWrap = false)
+                    }
                 }
             }
         }
@@ -232,7 +240,7 @@ fun SearchResultsScreen(initial: SearchQuery, nav: SearchResultsNav, viewModel: 
                                 stringResource(R.string.no_results),
                                 actionLabel = if (f.hasConditions()) stringResource(R.string.clear_conditions) else null,
                                 onAction = viewModel::clearConditions,
-                                extra = { AnalysisProgressChip(status, nav.openAnalysisSettings) },
+                                extra = { if (banner == null) AnalysisProgressChip(status, nav.openAnalysisSettings) },
                             )
                         }
                     }
@@ -382,7 +390,7 @@ private fun SortButton(sort: SearchSort, onSort: (SearchSort) -> Unit) {
     Box {
         TextButton(onClick = { open = true }) {
             Icon(PotoqIcons.Sort, null, Modifier.padding(end = 4.dp))
-            Text(stringResource(if (sort == SearchSort.RELEVANCE) R.string.sort_relevance else R.string.sort_date))
+            Text(stringResource(if (sort == SearchSort.RELEVANCE) R.string.sort_relevance else R.string.sort_date), maxLines = 1, softWrap = false)
         }
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
             SearchSort.entries.forEach { s ->
