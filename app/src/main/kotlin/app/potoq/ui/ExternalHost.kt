@@ -48,31 +48,74 @@ sealed interface ExternalRequest {
     data class Send(override val uri: String, override val mime: String?) : ExternalRequest
 
     companion object {
-        private const val ACTION_REVIEW = "com.android.camera.action.REVIEW"
-
-        /** [typeOf]: 호출한 앱이 형식을 안 붙였을 때 uri 로 알아내기(ContentResolver.getType). */
-        fun from(intent: Intent?, typeOf: (Uri) -> String? = { null }): ExternalRequest? {
+        /**
+         * 인텐트 → 요청. 해석 중 어떤 예외(잘못된 extra·Parcelable 등)도 null(= 닫기)로. 규칙은 [ExternalRules].
+         * [typeOf] = ContentResolver.getType, [ownsAuthority] = 그 authority 를 우리 패키지가 제공하는가.
+         */
+        fun from(intent: Intent?, typeOf: (String) -> String?, ownsAuthority: (String) -> Boolean): ExternalRequest? = runCatching {
             intent ?: return null
-            return when (intent.action) {
-                Intent.ACTION_VIEW, ACTION_REVIEW -> intent.data?.takeIf { it.isLocal() }?.let { View(it.toString(), intent.type ?: runCatching { typeOf(it) }.getOrNull()) }
-                Intent.ACTION_SEND -> {
-                    if (intent.type?.startsWith("image/") != true) return null
-                    val stream = if (Build.VERSION.SDK_INT >= 33) {
+            val stream: Uri? = if (intent.action == Intent.ACTION_SEND) {
+                runCatching {
+                    if (Build.VERSION.SDK_INT >= 33) {
                         intent.getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java)
                     } else {
                         @Suppress("DEPRECATION")
                         intent.getParcelableExtra(Intent.EXTRA_STREAM)
                     }
-                    (stream ?: intent.clipData?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.uri)
-                        ?.takeIf { it.isLocal() }
-                        ?.let { Send(it.toString(), intent.type) }
-                }
-                else -> null
+                }.getOrNull() ?: runCatching { intent.clipData?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.uri }.getOrNull()
+            } else {
+                null
             }
-        }
+            ExternalRules.decide(
+                action = intent.action,
+                uri = (if (intent.action == Intent.ACTION_SEND) stream else intent.data)?.toString(),
+                intentType = intent.type,
+                typeOf = typeOf,
+                ownsAuthority = ownsAuthority,
+            )
+        }.getOrNull()
+    }
+}
 
-        /** 기기 안 파일만(ADR-0007 네트워크 없음): content:// 와 file://. */
-        private fun Uri.isLocal() = scheme == "content" || scheme == "file"
+/**
+ * 외부 진입 규칙(ARCHITECTURE r7 2.6 "기본 갤러리·외부 인텐트"). 안드로이드 없이 시험할 수 있게 문자열만 다룬다.
+ * - `content://` 만(file 스킴 없음: 호출한 앱이 우리 권한으로 우리 내부 파일을 읽게 하는 대리인 문제).
+ * - 우리 패키지가 제공하는 authority 는 거부. MediaStore(`media`)는 허용.
+ * - 형식은 getType 을 먼저 믿고, 없을 때만 인텐트 type. VIEW 는 image/ *·video/ *, SEND 는 image/ * 만.
+ */
+object ExternalRules {
+    const val ACTION_VIEW = "android.intent.action.VIEW"
+    const val ACTION_REVIEW = "com.android.camera.action.REVIEW"
+    const val ACTION_SEND = "android.intent.action.SEND"
+
+    fun decide(
+        action: String?,
+        uri: String?,
+        intentType: String?,
+        typeOf: (String) -> String?,
+        ownsAuthority: (String) -> Boolean,
+    ): ExternalRequest? {
+        if (uri == null) return null
+        val authority = contentAuthority(uri) ?: return null
+        if (runCatching { ownsAuthority(authority) }.getOrDefault(true)) return null // 판정 실패도 거부
+        val type = (runCatching { typeOf(uri) }.getOrNull() ?: intentType)?.lowercase()
+        val image = type?.startsWith("image/") == true
+        val video = type?.startsWith("video/") == true
+        return when (action) {
+            ACTION_VIEW, ACTION_REVIEW -> if (image || video) ExternalRequest.View(uri, type) else null
+            ACTION_SEND -> if (image) ExternalRequest.Send(uri, type) else null
+            else -> null
+        }
+    }
+
+    /** `content://<authority>/...` 의 authority, 아니면 null. 대소문자 무시, userinfo(`a@b`)·빈 authority 거부. */
+    internal fun contentAuthority(uri: String): String? {
+        val prefix = "content://"
+        if (!uri.startsWith(prefix, ignoreCase = true)) return null
+        val rest = uri.substring(prefix.length)
+        val authority = rest.substringBefore('/').substringBefore('?').substringBefore('#')
+        if (authority.isEmpty() || '@' in authority || authority.any { it.isWhitespace() }) return null
+        return authority
     }
 }
 

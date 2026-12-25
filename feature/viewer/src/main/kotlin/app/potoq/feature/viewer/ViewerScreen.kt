@@ -427,10 +427,13 @@ private fun ZoomablePhoto(uri: Uri, placeholderKey: String?, onTap: () -> Unit, 
     LaunchedEffect(zoomState) {
         snapshotFlow { (zoomState.zoomFraction ?: 0f) > 0.01f }.collect { currentOnZoomedChange(it) }
     }
+    // 열 수 없는 파일(권한 회수·읽기 오류·깨진 파일): 검은 화면 대신 깨진 사진 표지(M12). 앱은 죽지 않는다(2.6).
+    var failed by remember(uri) { mutableStateOf(false) }
     val request = remember(uri, placeholderKey) {
         ImageRequest.Builder(context)
             .data(uri)
             .apply { placeholderKey?.let { placeholderMemoryCacheKey(MemoryCache.Key(it)) } }
+            .listener(onError = { _, _ -> failed = true })
             .build()
     }
     val imageState = rememberZoomableImageState(zoomState)
@@ -448,6 +451,11 @@ private fun ZoomablePhoto(uri: Uri, placeholderKey: String?, onTap: () -> Unit, 
         state = imageState,
         onClick = { onTap() },
     )
+    if (failed) {
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            Icon(PotoqIcons.BrokenImage, null, tint = Color.White, modifier = Modifier.size(56.dp))
+        }
+    }
 }
 
 /** 동영상: 이 페이지가 화면에 있을 때만 플레이어를 만든다. 처음엔 썸네일 + 재생 버튼. */

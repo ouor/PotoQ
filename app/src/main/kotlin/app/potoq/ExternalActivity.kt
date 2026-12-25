@@ -46,9 +46,13 @@ class ExternalActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
-        val request = ExternalRequest.from(intent) { contentResolver.getType(it) }
+        val request = ExternalRequest.from(
+            intent,
+            typeOf = { contentResolver.getType(Uri.parse(it)) },
+            ownsAuthority = { packageManager.resolveContentProvider(it, 0)?.packageName == packageName },
+        )
         if (request == null) {
-            usage.error("external", "unsupported_intent", intent?.action)
+            usage.error("external", "rejected", intent?.action) // uri 는 남기지 않는다(2.6)
             finish()
             return
         }
@@ -60,7 +64,8 @@ class ExternalActivity : ComponentActivity() {
                     ExternalHost(
                         installers = entryInstallers,
                         request = request,
-                        resolve = { viewer.resolveExternal(it.uri, it.mime) },
+                        // 문맥 찾기 실패(권한·읽기 오류)도 그 한 장 보기로: 열기 실패는 뷰어의 깨진 사진 상태가 맡는다.
+                        resolve = { r -> runCatching { viewer.resolveExternal(r.uri, r.mime) }.getOrElse { app.potoq.core.model.ViewerContext.Foreign(r.uri, r.mime) } },
                         promptDefaultGallery = request is ExternalRequest.View && !settings.defaultGalleryPromptShown && !isDefaultGallery(),
                         onPromptShown = appViewModel::markDefaultGalleryPromptShown,
                         openDefaultAppSettings = ::openDefaultAppSettings,
