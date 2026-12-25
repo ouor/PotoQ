@@ -57,6 +57,8 @@ dependencies {
     implementation(projects.core.common)
     implementation(projects.core.data)
     implementation(projects.core.media) // 썸네일 Fetcher(MediaThumbnails), 동기화(MediaSyncController)
+    // Baseline Profile(app/src/main/baseline-prof.txt)을 사이드로드·GitHub 릴리스 설치 뒤에도 컴파일한다(코어 C, M4). 원래 전이 의존성이던 것을 명시.
+    implementation(libs.androidx.profileinstaller)
 
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.activity.compose)
