@@ -4,6 +4,7 @@
 
 # 앱
 activity app.potoq.MainActivity                                              # 실행 진입점
+activity app.potoq.ExternalActivity                                          # 다른 앱이 연 사진·동영상(L-13)·받은 사진(R-04), ARCHITECTURE "기본 갤러리·외부 인텐트" 뷰어 단독 화면, taskAffinity=""(UI-1, 아키텍트 리뷰 요청)
 service app.potoq.core.download.run.DownloadJobService                       # 모델 받기 UIDT(2.8), BIND_JOB_SERVICE
 provider androidx.core.content.FileProvider                                  # 공유(코어 B), authority ${applicationId}.potoq.share, exported=false, grantUriPermissions
 receiver app.potoq.core.media.share.ShareChosenReceiver                      # 공유 선택기 콜백(r4 7.1, 코어 B), exported=false
