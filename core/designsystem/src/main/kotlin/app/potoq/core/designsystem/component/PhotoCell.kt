@@ -28,7 +28,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.dp
@@ -67,30 +66,31 @@ fun PhotoCellFrame(
     modifier: Modifier = Modifier,
     image: @Composable BoxScope.() -> Unit,
 ) {
-    val inset by animateDpAsState(
-        targetValue = if (state.selected) 10.dp else 0.dp,
-        animationSpec = tween(PotoqMotion.SHORT, easing = PotoqMotion.Standard),
-        label = "cellInset",
-    )
-    val selectedBg = if (state.selected) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent
+    // 그리드에서 한 화면 50칸 넘게 그려진다. 선택 모드가 아니면 애니메이션·자르기 층·투명 배경을 만들지 않는다
+    // (칸마다 RenderNode·Animatable 이 생기면 120 Hz 플링에서 프레임 예산을 넘는다).
+    val inset = if (state.selectionMode) {
+        animateDpAsState(
+            targetValue = if (state.selected) 10.dp else 0.dp,
+            animationSpec = tween(PotoqMotion.SHORT, easing = PotoqMotion.Standard),
+            label = "cellInset",
+        ).value
+    } else {
+        0.dp
+    }
     val kept = state.pick == PickMark.KEPT
-    Box(
-        modifier
-            .aspectRatio(1f)
-            .background(selectedBg),
-    ) {
+    val outer = modifier.aspectRatio(1f)
+    Box(if (state.selected) outer.background(MaterialTheme.colorScheme.secondaryContainer) else outer) {
+        val inner = Modifier.fillMaxSize()
         Box(
-            Modifier
-                .fillMaxSize()
-                .padding(inset)
-                .clip(if (inset > 0.dp) RoundedCornerShape(12.dp) else RectangleShape)
+            (if (inset > 0.dp) inner.padding(inset).clip(RoundedCornerShape(12.dp)) else inner)
                 .background(PotoqTheme.colors.photoPlaceholder),
             content = image,
         )
         if (kept) {
             Box(Modifier.fillMaxSize().border(4.dp, MaterialTheme.colorScheme.tertiary))
         }
-        ClampFontScale(1.3f) {
+        val anyBadge = state.durationText != null || state.motion || state.favorite || state.sent || state.sharp
+        if (anyBadge) ClampFontScale(1.3f) {
             if (state.durationText != null || state.motion) {
                 Row(Modifier.align(Alignment.TopEnd).padding(6.dp), verticalAlignment = Alignment.CenterVertically) {
                     if (state.motion) {

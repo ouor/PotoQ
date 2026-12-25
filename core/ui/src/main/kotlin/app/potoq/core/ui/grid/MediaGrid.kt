@@ -56,6 +56,7 @@ import app.potoq.core.model.MediaKind
 import app.potoq.core.model.TimelineLayout
 import app.potoq.core.model.TimelineRow
 import app.potoq.core.ui.common.rememberToday
+import app.potoq.core.ui.common.ViewerOpenTrace
 import app.potoq.core.ui.format.PotoqFormat
 import app.potoq.core.ui.image.MediaImages
 import app.potoq.core.ui.image.MediaThumbnail
@@ -229,7 +230,6 @@ fun MediaGrid(
                     is TimelineRow.Cell -> {
                         val item = row.item
                         val selected = item.ref in selection
-                        val spoken = remember(item.ref) { cellDescription(item) }
                         PhotoCellFrame(
                             state = PhotoCellState(
                                 selectionMode = selectionMode,
@@ -240,13 +240,14 @@ fun MediaGrid(
                                 sent = badges.sent && item.isSent,
                             ),
                             modifier = Modifier
+                                // 설명 문자열은 접근성 서비스가 물을 때만 만든다(칸마다 날짜 서식을 돌리지 않게).
                                 .semantics(mergeDescendants = true) {
-                                    contentDescription = spoken
+                                    contentDescription = cellDescription(item)
                                     this.selected = selected
                                 }
                                 .clickable {
                                     if (dragStart != null || SystemClock.uptimeMillis() - longPressEndedAt < 300) return@clickable
-                                    if (selectionMode) onSelectionChange(selection.toggle(item)) else onOpen(item, index)
+                                    if (selectionMode) onSelectionChange(selection.toggle(item)) else { ViewerOpenTrace.begin(); onOpen(item, index) }
                                 },
                         ) {
                             MediaThumbnail(item.ref, sizePx = bucket)

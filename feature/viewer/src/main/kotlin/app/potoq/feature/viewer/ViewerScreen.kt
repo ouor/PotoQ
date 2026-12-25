@@ -67,6 +67,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -106,6 +107,7 @@ import app.potoq.core.model.OcrBlocks
 import app.potoq.core.model.ViewerContext
 import app.potoq.core.ui.album.AlbumPickerSheet
 import app.potoq.core.ui.common.LocalAppChrome
+import app.potoq.core.ui.common.ViewerOpenTrace
 import app.potoq.core.ui.permission.rememberManageMediaPrompt
 import app.potoq.core.ui.selection.SelectionEffects
 import app.potoq.core.ui.format.PotoqFormat
@@ -255,6 +257,7 @@ private fun ViewerContent(nav: ViewerNav, viewModel: ViewerViewModel) {
                         placeholderKey = MediaImages.thumbnailKey(page.ref),
                         onTap = { chromeVisible = !chromeVisible },
                         onZoomedChange = { if (pager.settledPage == index) zoomed = it },
+                        current = pager.currentPage == index,
                     )
                 }
             }
@@ -390,7 +393,7 @@ private fun ViewerContent(nav: ViewerNav, viewModel: ViewerViewModel) {
 
 /** 원본 content:// 를 Coil 기본 경로로, telephoto 가 큰 사진을 타일로 나눠 그린다. 썸네일이 자리 그림. */
 @Composable
-private fun ZoomablePhoto(uri: Uri, placeholderKey: String?, onTap: () -> Unit, onZoomedChange: (Boolean) -> Unit = {}) {
+private fun ZoomablePhoto(uri: Uri, placeholderKey: String?, onTap: () -> Unit, onZoomedChange: (Boolean) -> Unit = {}, current: Boolean = true) {
     val context = LocalContext.current
     val zoomState = rememberZoomableState(zoomSpec = ZoomSpec(maxZoomFactor = 8f))
     val currentOnZoomedChange by rememberUpdatedState(onZoomedChange)
@@ -403,11 +406,18 @@ private fun ZoomablePhoto(uri: Uri, placeholderKey: String?, onTap: () -> Unit, 
             .apply { placeholderKey?.let { placeholderMemoryCacheKey(MemoryCache.Key(it)) } }
             .build()
     }
+    val imageState = rememberZoomableImageState(zoomState)
+    if (current) LaunchedEffect(imageState) {
+        // viewer.open 끝: 현재 페이지 원본이 화면에 올라간 다음 프레임(옆 페이지 미리 불러오기는 끝내지 않는다).
+        snapshotFlow { imageState.isImageDisplayedInFullQuality }.first { it }
+        withFrameNanos { }
+        ViewerOpenTrace.end()
+    }
     ZoomableAsyncImage(
         model = request,
         contentDescription = null,
         modifier = Modifier.fillMaxSize(),
-        state = rememberZoomableImageState(zoomState),
+        state = imageState,
         onClick = { onTap() },
     )
 }
@@ -417,6 +427,7 @@ private fun ZoomablePhoto(uri: Uri, placeholderKey: String?, onTap: () -> Unit, 
 @androidx.annotation.OptIn(UnstableApi::class) // PlayerSurface(media3-ui-compose)
 private fun VideoPage(item: MediaItem, current: Boolean, onTap: () -> Unit) {
     val context = LocalContext.current
+    if (current) LaunchedEffect(Unit) { withFrameNanos { }; ViewerOpenTrace.end() } // 동영상은 첫 화면(썸네일)까지
     var started by remember(item.ref) { mutableStateOf(false) }
     if (!current) started = false
     Box(Modifier.fillMaxSize().clickable(onClick = onTap), contentAlignment = Alignment.Center) {

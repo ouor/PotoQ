@@ -80,14 +80,14 @@ fun FastScroller(
             (state.firstVisibleItemIndex.toFloat() / maxFirst).coerceIn(0f, 1f)
         }
     }
-    val shown = if (dragging) dragFraction else fraction
     val density = LocalDensity.current
 
     BoxWithConstraints(modifier.fillMaxHeight().width(160.dp)) {
         val trackPx = with(density) { (maxHeight - 52.dp).toPx() }.coerceAtLeast(1f)
         AnimatedVisibility(visible || dragging, enter = fadeIn(), exit = fadeOut(), modifier = Modifier.align(Alignment.TopEnd)) {
             Row(
-                Modifier.offset { IntOffset(0, (shown * trackPx).roundToInt()) },
+                // 위치는 배치 단계에서만 읽는다: 컴포지션에서 읽으면 플링 중 줄이 바뀔 때마다 이 서브컴포지션 전체가 다시 그려진다.
+                Modifier.offset { IntOffset(0, ((if (dragging) dragFraction else fraction) * trackPx).roundToInt()) },
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 if (dragging) {
