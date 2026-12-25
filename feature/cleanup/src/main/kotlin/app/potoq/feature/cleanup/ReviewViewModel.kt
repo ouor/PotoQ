@@ -89,6 +89,12 @@ class ReviewViewModel @Inject constructor(
         usage.action(if (ref in keep) "review_keep" else "review_discard")
     }
 
+    /** 뷰어로 가기 전: 바꾸지 않은 묶음이면 추천 표지를 그대로 고정한다(뷰어가 [ReviewMarks] 만 보고 바꾸도록). */
+    fun pin(bundle: ReviewBundle) {
+        val k = kind.value ?: return
+        if (marks.current(k)[bundle.group.id] == null) marks.set(k, bundle.group.id, bundle.keep)
+    }
+
     /** 더보기 › 모두 남기기. */
     fun keepAll() {
         val s = state.value ?: return

@@ -88,6 +88,7 @@ import androidx.paging.compose.collectAsLazyPagingItems
 import androidx.paging.compose.itemKey
 import app.potoq.core.designsystem.PotoqTheme
 import app.potoq.core.designsystem.PotoqViewerTheme
+import app.potoq.core.designsystem.component.SegmentedToggle
 import app.potoq.core.designsystem.component.PotoqFileNameText
 import app.potoq.core.designsystem.component.BarAction
 import app.potoq.core.designsystem.component.ConfirmDialog
@@ -140,8 +141,8 @@ data class ViewerNav(
  * 위: 날짜·시각 / 글자 / 즐겨찾기 / 더보기. 아래: 공유 · 편집 · 비슷한 사진 · 삭제(휴지통 문맥은 되돌리기 · 영구 삭제).
  */
 @Composable
-fun ViewerScreen(contextArg: String, nav: ViewerNav, viewModel: ViewerViewModel = hiltViewModel()) {
-    LaunchedEffect(contextArg) { viewModel.init(contextArg) }
+fun ViewerScreen(contextArg: String, nav: ViewerNav, review: String? = null, viewModel: ViewerViewModel = hiltViewModel()) {
+    LaunchedEffect(contextArg) { viewModel.init(contextArg, review) }
     // 누른 사진은 문맥에 이미 있다: 목록·시작 위치를 DB 에서 찾는 동안에도 그 사진부터 그린다.
     val tapped = remember(contextArg) { runCatching { ViewerContext.decode(contextArg).start }.getOrNull() }
     PotoqViewerTheme { ViewerContent(nav, viewModel, tapped) }
@@ -157,6 +158,7 @@ private fun ViewerContent(nav: ViewerNav, viewModel: ViewerViewModel, tapped: Me
     val pages = viewModel.pages.collectAsLazyPagingItems()
     val startIndex by viewModel.startIndex.collectAsStateWithLifecycle()
     val item by viewModel.item.collectAsStateWithLifecycle()
+    val reviewKeep by viewModel.reviewKeep.collectAsStateWithLifecycle()
     val features by viewModel.features.collectAsStateWithLifecycle()
     val modelState by viewModel.model.collectAsStateWithLifecycle()
     val textBlocks by viewModel.textBlocks.collectAsStateWithLifecycle()
@@ -336,6 +338,21 @@ private fun ViewerContent(nav: ViewerNav, viewModel: ViewerViewModel, tapped: Me
         AnimatedVisibility(chromeVisible && !showInfo && current != null, enter = fadeIn(), exit = fadeOut(), modifier = Modifier.align(Alignment.BottomCenter)) {
             val shown = current ?: return@AnimatedVisibility
             val ref = shown.ref
+            val keepSet = reviewKeep
+            if (keepSet != null) {
+                // 정리 검토에서 연 뷰어: 동작 막대 대신 이 사진의 표지만(남기기 | 지우기). 바꾸면 검토 화면 표지에 그대로.
+                Box(
+                    Modifier.fillMaxWidth().background(PotoqTheme.colors.photoScrimBottom).navigationBarsPadding().padding(16.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    SegmentedToggle(
+                        options = listOf(stringResource(R.string.v_review_keep), stringResource(R.string.v_review_discard)),
+                        selectedIndex = if (ref in keepSet) 0 else 1,
+                        onSelect = { viewModel.setReviewKeep(ref, keep = it == 0) },
+                    )
+                }
+                return@AnimatedVisibility
+            }
             val similarState = features?.similar
             SelectionActionBar(
                 containerColor = PotoqTheme.colors.photoScrimBottom,

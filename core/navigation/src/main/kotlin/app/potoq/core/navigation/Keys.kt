@@ -35,9 +35,12 @@ data object OnboardingKey : NavKey
 
 // ---- 탭 위에 덮이는 화면 ----
 
-/** SC-02 뷰어. [context] = `ViewerContext.encode()`. */
+/**
+ * SC-02 뷰어. [context] = `ViewerContext.encode()`.
+ * [review] = 정리 검토에서 열었을 때 그 묶음(`ReviewToken`, "KIND:groupId"): 하단에 남기기 | 지우기 표지 버튼.
+ */
 @Serializable
-data class ViewerKey(val context: String) : NavKey
+data class ViewerKey(val context: String, val review: String? = null) : NavKey
 
 /** SC-04 검색 결과. [query] = `SearchQuery.encode()`. */
 @Serializable
@@ -71,9 +74,12 @@ data object BasketKey : NavKey
 @Serializable
 data class CleanupListKey(val kind: String) : NavKey
 
-/** SC-12 고르기. */
+/**
+ * SC-12 고르기. [fromReview] = 정리 검토(SC-12R)에서 열었다: 고르기는 표지만 바꾸고 자기 하단 막대(휴지통으로)를 숨긴다
+ * (지우기는 검토 화면 하나에서).
+ */
 @Serializable
-data class PickKey(val kind: String, val groupId: Long) : NavKey {
+data class PickKey(val kind: String, val groupId: Long, val fromReview: Boolean = false) : NavKey {
     companion object {
         /** "그 날 사진 고르기"(DOMAIN_API 7.2): groupId = `CleanupRepository.dayPickGroup(dayKey)` 결과. */
         const val DAY = "DAY"

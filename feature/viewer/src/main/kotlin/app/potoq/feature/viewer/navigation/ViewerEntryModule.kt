@@ -32,6 +32,7 @@ object ViewerEntryModule {
         entry<ViewerKey>(metadata = ViewerTransitions.metadata) { key ->
             ViewerScreen(
                 contextArg = key.context,
+                review = key.review,
                 nav = ViewerNav(
                     back = { navigator.goBack() },
                     openSimilar = { navigator.navigate(SimilarKey(MediaRefs.encode(listOf(it)))) },
