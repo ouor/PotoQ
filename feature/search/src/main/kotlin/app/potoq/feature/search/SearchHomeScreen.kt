@@ -92,7 +92,6 @@ fun SearchHomeScreen(nav: SearchNav, viewModel: SearchHomeViewModel = hiltViewMo
         nav.openResults(query)
     }
 
-    val voice = rememberVoiceInput { spoken -> run(viewModel.buildQuery(spoken)) }
     BackHandler(enabled = focused) { focusManager.clearFocus() }
     val periodWords = PeriodWord.entries.associateWith { stringResource(it.label) }
 
@@ -134,7 +133,6 @@ fun SearchHomeScreen(nav: SearchNav, viewModel: SearchHomeViewModel = hiltViewMo
                     placeholder = stringResource(if (semantic) R.string.search_placeholder else R.string.search_placeholder_preparing),
                     height = 56.dp,
                     onSearch = { run(viewModel.buildQuery(it)) },
-                    onMic = voice,
                     focusRequester = focus,
                     modifier = Modifier.padding(horizontal = 16.dp).onFocusChanged { focused = it.hasFocus },
                 )

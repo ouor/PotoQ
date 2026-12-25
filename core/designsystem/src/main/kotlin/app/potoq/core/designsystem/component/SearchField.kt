@@ -39,7 +39,7 @@ import app.potoq.core.designsystem.preview.PotoqPreviews
 import app.potoq.core.designsystem.preview.PreviewSurface
 
 /**
- * 검색창(10.3): 알약 모양, 앞 돋보기, 뒤 마이크(입력 중이면 지우기). 찾기 홈 56dp / 결과·앨범 안 48dp.
+ * 검색창(10.3): 알약 모양, 앞 돋보기, 입력 중이면 뒤에 지우기. 음성은 키보드 마이크로(L-mic, 앱 안 마이크 없음). 찾기 홈 56dp / 결과·앨범 안 48dp.
  * 입력 상태는 호출 쪽이 가진다.
  */
 @Composable
@@ -51,7 +51,6 @@ fun PotoqSearchField(
     height: Dp = 48.dp,
     enabled: Boolean = true,
     onSearch: (String) -> Unit = {},
-    onMic: (() -> Unit)? = null,
     focusRequester: FocusRequester? = null,
 ) {
     Surface(shape = CircleShape, color = MaterialTheme.colorScheme.surfaceContainerHigh, modifier = modifier.fillMaxWidth().height(height)) {
@@ -80,11 +79,10 @@ fun PotoqSearchField(
                     Text(query, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.MiddleEllipsis)
                 }
             }
-            when {
-                query.isNotEmpty() -> IconButton(onClick = { onQueryChange("") }) {
+            if (query.isNotEmpty()) {
+                IconButton(onClick = { onQueryChange("") }) {
                     Icon(PotoqIcons.Close, stringResource(R.string.ds_clear), Modifier.size(20.dp))
                 }
-                onMic != null -> IconButton(onClick = onMic, enabled = enabled) { Icon(PotoqIcons.Mic, stringResource(R.string.ds_mic)) }
             }
         }
     }
@@ -93,5 +91,5 @@ fun PotoqSearchField(
 @PotoqPreviews
 @Composable
 private fun SearchFieldPreview() = PreviewSurface {
-    Box(Modifier.padding(16.dp)) { PotoqSearchField("", {}, "이 앨범에서 찾기", onMic = {}) }
+    Box(Modifier.padding(16.dp)) { PotoqSearchField("", {}, "이 앨범에서 찾기") }
 }
