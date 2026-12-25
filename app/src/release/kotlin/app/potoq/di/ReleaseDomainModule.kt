@@ -18,68 +18,66 @@ import app.potoq.core.domain.NetworkLogRepository
 import app.potoq.core.domain.SettingsRepository
 import app.potoq.core.domain.StorageRepository
 import app.potoq.core.domain.PermissionState
+import dagger.Binds
 import dagger.Module
-import dagger.Provides
 import dagger.hilt.InstallIn
 import dagger.hilt.components.SingletonComponent
-import java.util.Optional
 
 /**
- * 릴리스 빌드 바인딩: 실제 구현만. 아직 `:core:data` 에 구현이 없는 인터페이스를 주입하면
- * 그 시점에 [NotImplementedError] 로 실패한다(M0~M3 개발 중 상태, 출시 전 전부 채워진다).
+ * 릴리스 빌드 바인딩: `:core:data` 의 실제 구현(`@RealImpl`)을 그대로 쓴다. 가짜 코드는 APK 에 없다.
+ * 구현이 빠지면 Dagger 가 빌드에서 실패한다(아키텍처 리뷰 M6). 스코프는 실제 구현 쪽(@Singleton)을 따른다.
  */
 @Module
 @InstallIn(SingletonComponent::class)
-object ReleaseDomainModule {
+abstract class ReleaseDomainModule {
+    @Binds
+    abstract fun libraryRepository(@RealImpl real: LibraryRepository): LibraryRepository
 
-    @Provides
-    fun libraryRepository(@RealImpl real: Optional<LibraryRepository>): LibraryRepository = real.orElseThrow { NotImplementedError("LibraryRepository: :core:data 실제 구현 없음") }
+    @Binds
+    abstract fun mediaActions(@RealImpl real: MediaActions): MediaActions
 
-    @Provides
-    fun mediaActions(@RealImpl real: Optional<MediaActions>): MediaActions = real.orElseThrow { NotImplementedError("MediaActions: :core:data 실제 구현 없음") }
+    @Binds
+    abstract fun trashRepository(@RealImpl real: TrashRepository): TrashRepository
 
-    @Provides
-    fun trashRepository(@RealImpl real: Optional<TrashRepository>): TrashRepository = real.orElseThrow { NotImplementedError("TrashRepository: :core:data 실제 구현 없음") }
+    @Binds
+    abstract fun viewerRepository(@RealImpl real: ViewerRepository): ViewerRepository
 
-    @Provides
-    fun viewerRepository(@RealImpl real: Optional<ViewerRepository>): ViewerRepository = real.orElseThrow { NotImplementedError("ViewerRepository: :core:data 실제 구현 없음") }
+    @Binds
+    abstract fun searchRepository(@RealImpl real: SearchRepository): SearchRepository
 
-    @Provides
-    fun searchRepository(@RealImpl real: Optional<SearchRepository>): SearchRepository = real.orElseThrow { NotImplementedError("SearchRepository: :core:data 실제 구현 없음") }
+    @Binds
+    abstract fun similarRepository(@RealImpl real: SimilarRepository): SimilarRepository
 
-    @Provides
-    fun similarRepository(@RealImpl real: Optional<SimilarRepository>): SimilarRepository = real.orElseThrow { NotImplementedError("SimilarRepository: :core:data 실제 구현 없음") }
+    @Binds
+    abstract fun albumRepository(@RealImpl real: AlbumRepository): AlbumRepository
 
-    @Provides
-    fun albumRepository(@RealImpl real: Optional<AlbumRepository>): AlbumRepository = real.orElseThrow { NotImplementedError("AlbumRepository: :core:data 실제 구현 없음") }
+    @Binds
+    abstract fun placeRepository(@RealImpl real: PlaceRepository): PlaceRepository
 
-    @Provides
-    fun placeRepository(@RealImpl real: Optional<PlaceRepository>): PlaceRepository = real.orElseThrow { NotImplementedError("PlaceRepository: :core:data 실제 구현 없음") }
+    @Binds
+    abstract fun basketRepository(@RealImpl real: BasketRepository): BasketRepository
 
-    @Provides
-    fun basketRepository(@RealImpl real: Optional<BasketRepository>): BasketRepository = real.orElseThrow { NotImplementedError("BasketRepository: :core:data 실제 구현 없음") }
+    @Binds
+    abstract fun cleanupRepository(@RealImpl real: CleanupRepository): CleanupRepository
 
-    @Provides
-    fun cleanupRepository(@RealImpl real: Optional<CleanupRepository>): CleanupRepository = real.orElseThrow { NotImplementedError("CleanupRepository: :core:data 실제 구현 없음") }
+    @Binds
+    abstract fun analysisRepository(@RealImpl real: AnalysisRepository): AnalysisRepository
 
-    @Provides
-    fun analysisRepository(@RealImpl real: Optional<AnalysisRepository>): AnalysisRepository = real.orElseThrow { NotImplementedError("AnalysisRepository: :core:data 실제 구현 없음") }
+    @Binds
+    abstract fun modelRepository(@RealImpl real: ModelRepository): ModelRepository
 
-    @Provides
-    fun modelRepository(@RealImpl real: Optional<ModelRepository>): ModelRepository = real.orElseThrow { NotImplementedError("ModelRepository: :core:data 실제 구현 없음") }
+    @Binds
+    abstract fun featureAvailability(@RealImpl real: FeatureAvailability): FeatureAvailability
 
-    @Provides
-    fun featureAvailability(@RealImpl real: Optional<FeatureAvailability>): FeatureAvailability = real.orElseThrow { NotImplementedError("FeatureAvailability: :core:data 실제 구현 없음") }
+    @Binds
+    abstract fun networkLogRepository(@RealImpl real: NetworkLogRepository): NetworkLogRepository
 
-    @Provides
-    fun networkLogRepository(@RealImpl real: Optional<NetworkLogRepository>): NetworkLogRepository = real.orElseThrow { NotImplementedError("NetworkLogRepository: :core:data 실제 구현 없음") }
+    @Binds
+    abstract fun settingsRepository(@RealImpl real: SettingsRepository): SettingsRepository
 
-    @Provides
-    fun settingsRepository(@RealImpl real: Optional<SettingsRepository>): SettingsRepository = real.orElseThrow { NotImplementedError("SettingsRepository: :core:data 실제 구현 없음") }
+    @Binds
+    abstract fun storageRepository(@RealImpl real: StorageRepository): StorageRepository
 
-    @Provides
-    fun storageRepository(@RealImpl real: Optional<StorageRepository>): StorageRepository = real.orElseThrow { NotImplementedError("StorageRepository: :core:data 실제 구현 없음") }
-
-    @Provides
-    fun permissionState(@RealImpl real: Optional<PermissionState>): PermissionState = real.orElseThrow { NotImplementedError("PermissionState: :core:data 실제 구현 없음") }
+    @Binds
+    abstract fun permissionState(@RealImpl real: PermissionState): PermissionState
 }

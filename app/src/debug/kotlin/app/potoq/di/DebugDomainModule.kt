@@ -39,7 +39,6 @@ import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
 import dagger.hilt.components.SingletonComponent
-import java.util.Optional
 import javax.inject.Provider
 import javax.inject.Singleton
 
@@ -50,86 +49,86 @@ object DebugDomainModule {
 
     @Provides
     @Singleton
-    fun libraryRepository(selector: BindingSelector, @RealImpl real: Optional<LibraryRepository>, fake: Provider<FakeLibraryRepository>): LibraryRepository =
+    fun libraryRepository(selector: BindingSelector, @RealImpl real: Provider<LibraryRepository>, fake: Provider<FakeLibraryRepository>): LibraryRepository =
         selector.pick("LibraryRepository", real, fake)
 
     @Provides
     @Singleton
-    fun mediaActions(selector: BindingSelector, @RealImpl real: Optional<MediaActions>, fake: Provider<FakeMediaActions>): MediaActions =
+    fun mediaActions(selector: BindingSelector, @RealImpl real: Provider<MediaActions>, fake: Provider<FakeMediaActions>): MediaActions =
         selector.pick("MediaActions", real, fake)
 
     @Provides
     @Singleton
-    fun trashRepository(selector: BindingSelector, @RealImpl real: Optional<TrashRepository>, fake: Provider<FakeTrashRepository>): TrashRepository =
+    fun trashRepository(selector: BindingSelector, @RealImpl real: Provider<TrashRepository>, fake: Provider<FakeTrashRepository>): TrashRepository =
         selector.pick("TrashRepository", real, fake)
 
     @Provides
     @Singleton
-    fun viewerRepository(selector: BindingSelector, @RealImpl real: Optional<ViewerRepository>, fake: Provider<FakeViewerRepository>): ViewerRepository =
+    fun viewerRepository(selector: BindingSelector, @RealImpl real: Provider<ViewerRepository>, fake: Provider<FakeViewerRepository>): ViewerRepository =
         selector.pick("ViewerRepository", real, fake)
 
     @Provides
     @Singleton
-    fun searchRepository(selector: BindingSelector, @RealImpl real: Optional<SearchRepository>, fake: Provider<FakeSearchRepository>): SearchRepository =
+    fun searchRepository(selector: BindingSelector, @RealImpl real: Provider<SearchRepository>, fake: Provider<FakeSearchRepository>): SearchRepository =
         selector.pick("SearchRepository", real, fake)
 
     @Provides
     @Singleton
-    fun similarRepository(selector: BindingSelector, @RealImpl real: Optional<SimilarRepository>, fake: Provider<FakeSimilarRepository>): SimilarRepository =
+    fun similarRepository(selector: BindingSelector, @RealImpl real: Provider<SimilarRepository>, fake: Provider<FakeSimilarRepository>): SimilarRepository =
         selector.pick("SimilarRepository", real, fake)
 
     @Provides
     @Singleton
-    fun albumRepository(selector: BindingSelector, @RealImpl real: Optional<AlbumRepository>, fake: Provider<FakeAlbumRepository>): AlbumRepository =
+    fun albumRepository(selector: BindingSelector, @RealImpl real: Provider<AlbumRepository>, fake: Provider<FakeAlbumRepository>): AlbumRepository =
         selector.pick("AlbumRepository", real, fake)
 
     @Provides
     @Singleton
-    fun placeRepository(selector: BindingSelector, @RealImpl real: Optional<PlaceRepository>, fake: Provider<FakePlaceRepository>): PlaceRepository =
+    fun placeRepository(selector: BindingSelector, @RealImpl real: Provider<PlaceRepository>, fake: Provider<FakePlaceRepository>): PlaceRepository =
         selector.pick("PlaceRepository", real, fake)
 
     @Provides
     @Singleton
-    fun basketRepository(selector: BindingSelector, @RealImpl real: Optional<BasketRepository>, fake: Provider<FakeBasketRepository>): BasketRepository =
+    fun basketRepository(selector: BindingSelector, @RealImpl real: Provider<BasketRepository>, fake: Provider<FakeBasketRepository>): BasketRepository =
         selector.pick("BasketRepository", real, fake)
 
     @Provides
     @Singleton
-    fun cleanupRepository(selector: BindingSelector, @RealImpl real: Optional<CleanupRepository>, fake: Provider<FakeCleanupRepository>): CleanupRepository =
+    fun cleanupRepository(selector: BindingSelector, @RealImpl real: Provider<CleanupRepository>, fake: Provider<FakeCleanupRepository>): CleanupRepository =
         selector.pick("CleanupRepository", real, fake)
 
     @Provides
     @Singleton
-    fun analysisRepository(selector: BindingSelector, @RealImpl real: Optional<AnalysisRepository>, fake: Provider<FakeAnalysisRepository>): AnalysisRepository =
+    fun analysisRepository(selector: BindingSelector, @RealImpl real: Provider<AnalysisRepository>, fake: Provider<FakeAnalysisRepository>): AnalysisRepository =
         selector.pick("AnalysisRepository", real, fake)
 
     @Provides
     @Singleton
-    fun modelRepository(selector: BindingSelector, @RealImpl real: Optional<ModelRepository>, fake: Provider<FakeModelRepository>): ModelRepository =
+    fun modelRepository(selector: BindingSelector, @RealImpl real: Provider<ModelRepository>, fake: Provider<FakeModelRepository>): ModelRepository =
         selector.pick("ModelRepository", real, fake)
 
     @Provides
     @Singleton
-    fun featureAvailability(selector: BindingSelector, @RealImpl real: Optional<FeatureAvailability>, fake: Provider<FakeFeatureAvailability>): FeatureAvailability =
+    fun featureAvailability(selector: BindingSelector, @RealImpl real: Provider<FeatureAvailability>, fake: Provider<FakeFeatureAvailability>): FeatureAvailability =
         selector.pick("FeatureAvailability", real, fake)
 
     @Provides
     @Singleton
-    fun networkLogRepository(selector: BindingSelector, @RealImpl real: Optional<NetworkLogRepository>, fake: Provider<FakeNetworkLogRepository>): NetworkLogRepository =
+    fun networkLogRepository(selector: BindingSelector, @RealImpl real: Provider<NetworkLogRepository>, fake: Provider<FakeNetworkLogRepository>): NetworkLogRepository =
         selector.pick("NetworkLogRepository", real, fake)
 
     @Provides
     @Singleton
-    fun settingsRepository(selector: BindingSelector, @RealImpl real: Optional<SettingsRepository>, fake: Provider<FakeSettingsRepository>): SettingsRepository =
+    fun settingsRepository(selector: BindingSelector, @RealImpl real: Provider<SettingsRepository>, fake: Provider<FakeSettingsRepository>): SettingsRepository =
         selector.pick("SettingsRepository", real, fake)
 
     @Provides
     @Singleton
-    fun storageRepository(selector: BindingSelector, @RealImpl real: Optional<StorageRepository>, fake: Provider<FakeStorageRepository>): StorageRepository =
+    fun storageRepository(selector: BindingSelector, @RealImpl real: Provider<StorageRepository>, fake: Provider<FakeStorageRepository>): StorageRepository =
         selector.pick("StorageRepository", real, fake)
 
     @Provides
     @Singleton
-    fun permissionState(selector: BindingSelector, @RealImpl real: Optional<PermissionState>, fake: Provider<FakePermissionState>): PermissionState =
+    fun permissionState(selector: BindingSelector, @RealImpl real: Provider<PermissionState>, fake: Provider<FakePermissionState>): PermissionState =
         selector.pick("PermissionState", real, fake)
 }
