@@ -17,6 +17,7 @@ import app.potoq.core.model.MediaKind
 import app.potoq.core.model.MediaFilter
 import app.potoq.core.model.MediaItem
 import app.potoq.core.model.MediaRef
+import app.potoq.core.model.RawPair
 import app.potoq.core.model.PlatformRequest
 import app.potoq.core.model.TimelineLayout
 import app.potoq.core.model.TimelineRow
@@ -191,7 +192,24 @@ class FakeMediaActions @Inject constructor(private val world: FakeWorld) : Media
                 listOfNotNull(if (m.bucketId in s.protectedFolders) WarnedAlbum(AlbumId.Folder(m.bucketId), m.bucketName, true) else null)
             FlaggedPhoto(m.item.ref, m.item.isFavorite, world.isProtected(s, m), albums)
         }
-        return DeletionWarnings(list.size, fav.size, inUser.size, prot.size, protAlbums, flaggedMedia.map { it.item.ref }.toSet(), photos)
+        return DeletionWarnings(list.size, fav.size, inUser.size, prot.size, protAlbums, flaggedMedia.map { it.item.ref }.toSet(), photos, rawPairs(s, list))
+    }
+
+    /** 실제와 같은 규칙(2B-18): 같은 폴더, 확장자 뺀 같은 이름, 촬영 1초 안, RAW 하나 + JPEG·HEIC 하나. 후보가 둘 이상이면 짝 없음. */
+    private fun rawPairs(s: FakeWorld.State, list: List<FakeMedia>): List<RawPair> {
+        val raw = setOf("dng", "arw", "cr2", "cr3", "nef", "nrw", "orf", "rw2", "raf", "pef", "srw")
+        val plain = setOf("jpg", "jpeg", "heic", "heif")
+        fun ext(m: FakeMedia) = m.displayName.substringAfterLast('.', "").lowercase()
+        fun base(m: FakeMedia) = m.displayName.substringBeforeLast('.', "").lowercase()
+        fun pair(a: FakeMedia, b: FakeMedia) = a.id != b.id && a.bucketId == b.bucketId && base(a).isNotEmpty() && base(a) == base(b) &&
+            kotlin.math.abs(a.item.takenAt - b.item.takenAt) <= 999 &&
+            ((ext(a) in raw && ext(b) in plain) || (ext(b) in raw && ext(a) in plain))
+        val chosen = list.mapTo(HashSet()) { it.id }
+        val claimed = HashSet<Long>()
+        return list.mapNotNull { a ->
+            val b = s.visible.filter { it.id !in s.trashed && pair(a, it) }.singleOrNull() ?: return@mapNotNull null
+            if (b.id in chosen || !claimed.add(b.id)) null else RawPair(a.item.ref, b.item.ref, ext(b) in raw)
+        }
     }
 }
 

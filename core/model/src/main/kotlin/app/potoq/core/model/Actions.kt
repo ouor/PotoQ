@@ -48,11 +48,18 @@ data class WarnedAlbum(val id: AlbumId, val name: String, val isProtected: Boole
 data class FlaggedPhoto(val ref: MediaRef, val isFavorite: Boolean, val isProtected: Boolean, val albums: List<WarnedAlbum>)
 
 /**
+ * RAW+JPEG 짝(2B-18): 지우려는 [ref] 와 같은 폴더·같은 이름(확장자 뺀)·같은 촬영 시각(1초 안)의 [pair] 가 지우기 목록 밖에 있다.
+ * [pairIsRaw] 면 짝이 RAW(지우려는 쪽이 JPEG·HEIC). 시트의 [짝도 같이 휴지통으로] 는 [pair] 들을 더해 지운다.
+ */
+data class RawPair(val ref: MediaRef, val pair: MediaRef, val pairIsRaw: Boolean)
+
+/**
  * 지우기 전 경고(O-09, A-09). [flagged] 를 빼고 진행하는 선택지에 쓴다.
  *
  * @property protectedAlbumIds 걸린 보호 앨범(이름은 UI 가 [AlbumId] 로 조회해 만든다).
  * @property photos 걸린 사진 한 장씩(S2-12): 썸네일 + 이유 + 앨범 이름. 한 사진이 여러 이유·앨범에 걸려도 한 번만, [flagged] 와 같은 사진.
  *   머리 숫자는 [flaggedCount](사진 수)를 쓴다. 이유별 수(favoriteCount 등)는 겹칠 수 있다.
+ * @property rawPairs 지우기 목록 밖에 남는 RAW+JPEG 짝(2B-18). 경고가 아니라 선택지라 [hasWarnings] 에 들지 않는다.
  */
 data class DeletionWarnings(
     val total: Int,
@@ -62,8 +69,10 @@ data class DeletionWarnings(
     val protectedAlbumIds: List<AlbumId>,
     val flagged: Set<MediaRef>,
     val photos: List<FlaggedPhoto> = emptyList(),
+    val rawPairs: List<RawPair> = emptyList(),
 ) {
     val hasWarnings: Boolean get() = flagged.isNotEmpty()
+    val hasRawPairs: Boolean get() = rawPairs.isNotEmpty()
     val flaggedCount: Int get() = flagged.size
 
     companion object {

@@ -23,6 +23,17 @@ import app.potoq.core.database.user.AlbumOrigins
 import app.potoq.core.database.user.AlbumTypes
 import app.potoq.core.database.user.FolderAttrEntity
 import app.potoq.core.domain.MediaActions
+import app.potoq.core.model.RawPair
+import app.potoq.core.media.sync.MediaSyncer
+import app.potoq.core.media.store.MediaStoreScanner
+import app.potoq.core.media.store.MediaAccess
+import app.potoq.core.media.action.MediaWriteRequests
+import app.potoq.core.database.write
+import app.potoq.core.database.media.MediaSignatures
+import app.potoq.core.database.media.SourceCodes
+import app.potoq.core.database.media.MediaTypes
+import app.potoq.core.database.media.MediaEntity
+import app.potoq.core.data.media.RealMediaActions
 import app.potoq.core.index.vector.VectorIndex
 import app.potoq.core.ml.api.ModelStatus
 import app.potoq.core.ml.runtime.ModelRuntime
@@ -120,6 +131,31 @@ private class PathEnv {
         )
     }
 
+    /** 데이터만 읽는 경고 경로용(MediaStore 를 건드리지 않는다). */
+    val actionsReal by lazy {
+        val scope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.IO)
+        val syncer = MediaSyncer(db, db.mediaDao(), db.relinkDao(), MediaStoreScanner(context), MediaAccess(context), Clock.SYSTEM, scope)
+        RealMediaActions(db, db.mediaDao(), db.mediaFlagDao(), MediaWriteRequests(context), syncer)
+    }
+
+    /** 합성 미러 행 하나(파일 없음). */
+    suspend fun put(id: Long, name: String, mime: String, bucket: Long, taken: Long?) {
+        val path = "DCIM/B$bucket/"
+        db.write {
+            db.mediaDao().upsert(
+                listOf(
+                    MediaEntity(
+                        id = id, volumeName = "external_primary", mediaType = MediaTypes.IMAGE, mime = mime, displayName = name,
+                        relativePath = path, bucketId = bucket, bucketName = "B$bucket", dateTaken = taken, dateAdded = now / 1000,
+                        dateModified = now / 1000, generationModified = id, sortKey = taken ?: now, dayKey = 20261226, monthKey = 202612,
+                        sizeBytes = 1_000, width = 10, height = 10, orientation = 0, durationMs = null, source = SourceCodes.CAMERA,
+                        screenshotApp = null, mediaSig = MediaSignatures.of(path, name, 1_000, taken ?: now),
+                    ),
+                ),
+            )
+        }
+    }
+
     suspend fun album(type: Int, name: String, protected: Boolean, vararg ids: Long): Long {
         val dao = db.albumDao()
         val id = dao.insert(AlbumEntity(type = type, name = name, createdAt = now, updatedAt = now, isProtected = protected))
@@ -206,6 +242,33 @@ class RealPathContractTest {
         assertThat(folders.map { it.mediaId to it.albumId }).containsExactly(shot to 2L)
         assertThat(folders.single().name).isEqualTo("Screenshots")
         assertThat(folders.single().isProtected).isTrue()
+    }
+
+    @Test fun rawPairsAreFoundOnlyForTrueRawJpegPairs() = runBlocking {
+        val t = env.now - 86_400_000L
+        env.put(10_001, "DSC_0001.ARW", "image/x-sony-arw", 9, t)
+        env.put(10_002, "dsc_0001.JPG", "image/jpeg", 9, t + 300)          // 짝
+        env.put(10_003, "DSC_0002.dng", "image/x-adobe-dng", 9, t + 10_000)
+        env.put(10_004, "DSC_0002.jpg", "image/jpeg", 9, t + 15_000)        // 5초 차이: 짝 아님
+        env.put(10_005, "DSC_0003.dng", "image/x-adobe-dng", 9, t + 20_000)
+        env.put(10_006, "DSC_0003.jpg", "image/jpeg", 8, t + 20_000)        // 다른 폴더
+        env.put(10_007, "DSC_0004.jpg", "image/jpeg", 9, t + 30_000)
+        env.put(10_008, "DSC_0004.heic", "image/heic", 9, t + 30_000)       // RAW 없음
+        env.put(10_009, "DSC_0005.dng", "image/x-adobe-dng", 9, t + 40_000)
+        env.put(10_010, "DSC_0005.jpg", "image/jpeg", 9, t + 40_000)
+        env.put(10_011, "DSC_0005.heic", "image/heic", 9, t + 40_000)       // DNG 쪽은 후보 둘: 짝 없음
+        env.put(10_012, "DSC_0006.dng", "image/x-adobe-dng", 9, null)
+        env.put(10_013, "DSC_0006.jpg", "image/jpeg", 9, null)              // 시각 모름
+        env.put(10_014, "DSC_0007.dng", "image/x-adobe-dng", 9, t + 50_000)
+        env.put(10_015, "DSC_0007.jpg", "image/jpeg", 9, t + 50_000)        // 둘 다 지움: 남는 짝 없음
+
+        val all = (10_001L..10_015L).filter { it != 10_002L && it != 10_010L && it != 10_015L }.map(::ref) + ref(10_015)
+        val w = env.actionsReal.deletionWarnings(all)
+        assertThat(w.rawPairs).containsExactly(RawPair(ref(10_001), ref(10_002), pairIsRaw = false))
+        assertThat(w.hasWarnings).isFalse()
+
+        val fromJpeg = env.actionsReal.deletionWarnings(listOf(ref(10_010)))
+        assertThat(fromJpeg.rawPairs).containsExactly(RawPair(ref(10_010), ref(10_009), pairIsRaw = true))
     }
 
     @Test fun turningHistoryOffClearsItOnce() = runBlocking {

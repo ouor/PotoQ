@@ -194,6 +194,23 @@ interface MediaDao {
     )
     suspend fun protectedFolders(ids: List<Long>): List<WarnedAlbumRow>
 
+    /**
+     * RAW+JPEG 짝 후보(2B-18): [ids] 사진과 같은 볼륨·폴더에서 촬영 시각이 1초 안인 다른 사진(휴지통·빠진 볼륨 제외).
+     * 이름·형식 판정은 호출자(RawPairs)가 한다.
+     */
+    @Query(
+        "SELECT a.id AS media_id, b.id AS pair_id, b.media_type AS pair_type, b.display_name AS pair_name, b.mime AS pair_mime, " +
+            "b.date_taken AS pair_taken FROM media a JOIN media b ON b.bucket_id = a.bucket_id AND b.volume_name = a.volume_name " +
+            "AND b.id != a.id AND b.date_taken BETWEEN a.date_taken - 999 AND a.date_taken + 999 " +
+            "WHERE a.id IN (:ids) AND a.media_type = 1 AND b.media_type = 1 AND a.date_taken IS NOT NULL AND a.bucket_id IS NOT NULL " +
+            "AND b.is_trashed = 0 AND b.volume_present = 1",
+    )
+    suspend fun rawPairCandidates(ids: List<Long>): List<RawPairRow>
+
+    /** [rawPairCandidates] 의 지우려는 쪽. */
+    @Query("SELECT id AS media_id, display_name AS name, mime, date_taken AS taken FROM media WHERE id IN (:ids) AND media_type = 1")
+    suspend fun pairKeys(ids: List<Long>): List<PairKeyRow>
+
     @RawQuery(observedEntities = [MediaEntity::class])
     suspend fun countOf(query: RoomRawQuery): Int
 
@@ -212,6 +229,22 @@ data class AppCount(val app: String, val count: Int)
 data class CountBytes(val count: Int, val bytes: Long)
 
 data class IdType(val id: Long, @ColumnInfo(name = "media_type") val mediaType: Int)
+
+data class RawPairRow(
+    @ColumnInfo(name = "media_id") val mediaId: Long,
+    @ColumnInfo(name = "pair_id") val pairId: Long,
+    @ColumnInfo(name = "pair_type") val pairType: Int,
+    @ColumnInfo(name = "pair_name") val pairName: String?,
+    @ColumnInfo(name = "pair_mime") val pairMime: String?,
+    @ColumnInfo(name = "pair_taken") val pairTaken: Long?,
+)
+
+data class PairKeyRow(
+    @ColumnInfo(name = "media_id") val mediaId: Long,
+    val name: String?,
+    val mime: String?,
+    val taken: Long?,
+)
 
 /** [MediaDao.warnedAlbums]·[MediaDao.protectedFolders] 한 줄(폴더면 album_id = bucket_id). */
 data class WarnedAlbumRow(

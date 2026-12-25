@@ -18,8 +18,10 @@ import app.potoq.core.model.AlbumId
 import app.potoq.core.model.DeletionWarnings
 import app.potoq.core.model.FailReason
 import app.potoq.core.model.FlaggedPhoto
+import app.potoq.core.model.MediaKind
 import app.potoq.core.model.MediaRef
 import app.potoq.core.model.PlatformRequest
+import app.potoq.core.model.RawPair
 import app.potoq.core.model.WarnedAlbum
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicLong
@@ -157,6 +159,7 @@ class RealMediaActions @Inject constructor(
             dao.protectedFolders(chunk).forEach { albumsOf.getOrPut(it.mediaId) { ArrayList() } += WarnedAlbum(AlbumId.Folder(it.albumId), it.name, true) }
         }
         val flaggedRefs = refs.filter { it.id in flaggedIds }.distinctBy { it.id }
+        val rawPairs = rawPairsOf(refs)
         DeletionWarnings(
             total = refs.distinctBy { it.id }.size,
             favoriteCount = favorite.size,
@@ -167,7 +170,29 @@ class RealMediaActions @Inject constructor(
             photos = flaggedRefs.map { r ->
                 FlaggedPhoto(r, r.id in favorite, r.id in protectedIds, albumsOf[r.id].orEmpty().distinctBy { it.id })
             },
+            rawPairs = rawPairs,
         )
+    }
+
+    /** 지우기 목록 밖에 남는 RAW+JPEG 짝(2B-18). 후보가 둘 이상이면 짝 없음(잘못된 짝 0). */
+    private suspend fun rawPairsOf(refs: Collection<MediaRef>): List<RawPair> {
+        val chosen = refs.filter { it.kind == MediaKind.IMAGE }.distinctBy { it.id }
+        val ids = chosen.mapTo(HashSet()) { it.id }
+        val out = ArrayList<RawPair>()
+        val claimed = HashSet<Long>()
+        for (chunk in chosen.map { it.id }.chunked(500)) {
+            val keys = dao.pairKeys(chunk).associateBy { it.mediaId }
+            val candidates = dao.rawPairCandidates(chunk).groupBy { it.mediaId }
+            for (id in chunk) {
+                val k = keys[id] ?: continue
+                val a = RawPairs.Row(id, k.name, k.mime, k.taken)
+                val rows = candidates[id].orEmpty().map { RawPairs.Row(it.pairId, it.pairName, it.pairMime, it.pairTaken) }
+                val b = RawPairs.pairOf(a, rows) ?: continue
+                if (b.id in ids || !claimed.add(b.id)) continue
+                out += RawPair(MediaRef(id, MediaKind.IMAGE), MediaRef(b.id, MediaKind.IMAGE), RawPairs.isRaw(b))
+            }
+        }
+        return out
     }
 
     private suspend fun idsWhere(where: String): List<Long> =
