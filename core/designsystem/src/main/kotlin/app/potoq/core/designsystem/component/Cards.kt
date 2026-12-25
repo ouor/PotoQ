@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
@@ -124,11 +125,14 @@ fun StorageSummaryCard(
     freeUpFraction: Float,
     legend: List<Pair<String, Color>>,
     modifier: Modifier = Modifier,
+    breakdown: @Composable ColumnScope.() -> Unit = {},
 ) {
     Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainer, modifier = modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp)) {
             Text(label, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Text(amount, style = MaterialTheme.typography.displaySmall)
+            // 합계 바로 아래 항목별 숫자(2B-02, 정리 카드별 용량). 기본은 없음.
+            breakdown()
             Spacer(Modifier.height(12.dp))
             Row(Modifier.fillMaxWidth().height(12.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceContainerHighest)) {
                 val used = (usedFraction - freeUpFraction).coerceIn(0f, 1f)
