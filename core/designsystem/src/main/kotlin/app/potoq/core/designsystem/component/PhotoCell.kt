@@ -81,6 +81,8 @@ data class PhotoCellState(
     val sharp: Boolean = false,
     /** M4 내 앨범에 있음(정리 검토·고르기만): 왼쪽 아래 photo_album 18dp. 즐겨찾기와 같이 나오지 않는다. */
     val inAlbum: Boolean = false,
+    /** M13 RAW(2B-18): 오른쪽 위 "RAW" 알약. 동영상·모션 포토와 같은 파일 종류 모서리(셋은 한 파일에 같이 없다). */
+    val raw: Boolean = false,
 )
 
 @Composable
@@ -122,8 +124,9 @@ fun PhotoCellFrame(
         }
         // 한 모서리에 표지 하나: 고르기 표지는 왼쪽 위(10.2), 동영상·모션(오른쪽 위)은 그대로.
         val showPlay = state.durationText != null || state.motion
-        val anyBadge = showPlay || state.favorite || state.sent || state.inAlbum
+        val anyBadge = showPlay || state.favorite || state.sent || state.inAlbum || state.raw
         if (anyBadge) ClampFontScale(1.3f) {
+            if (state.raw && !showPlay) RawBadge(Modifier.align(Alignment.TopEnd).padding(6.dp))
             if (showPlay) {
                 Row(Modifier.align(Alignment.TopEnd).padding(6.dp), verticalAlignment = Alignment.CenterVertically) {
                     if (state.motion) {
@@ -236,6 +239,19 @@ private fun CheckCircle(bg: Color, fg: Color, size: androidx.compose.ui.unit.Dp,
     }
 }
 
+/** M13 RAW(2B-18): photoBadge 알약 "RAW"(labelSmall, tnum). 썸네일 오른쪽 위, 뷰어 상단 날짜 오른쪽. */
+@Composable
+fun RawBadge(modifier: Modifier = Modifier) {
+    Text(
+        "RAW",
+        style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+        color = PotoqTheme.colors.onPhoto,
+        modifier = modifier
+            .background(PotoqTheme.colors.photoBadge, CircleShape)
+            .padding(horizontal = 6.dp, vertical = 2.dp),
+    )
+}
+
 /** 사진 위 작은 알약 표지(보냄, 선명). photoBadge 바탕. */
 @Composable
 fun PhotoBadge(text: String, icon: androidx.compose.ui.graphics.vector.ImageVector?, modifier: Modifier = Modifier) {
@@ -285,6 +301,7 @@ private fun PhotoCellPreview() = PreviewSurface {
         val states = listOf(
             PhotoCellState(),
             PhotoCellState(durationText = "1:15"),
+            PhotoCellState(raw = true, favorite = true),
             PhotoCellState(selectionMode = true),
             PhotoCellState(selectionMode = true, selected = true),
             PhotoCellState(sent = true),

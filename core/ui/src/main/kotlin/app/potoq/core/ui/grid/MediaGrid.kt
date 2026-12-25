@@ -1,5 +1,6 @@
 package app.potoq.core.ui.grid
 
+import app.potoq.core.ui.format.isRaw
 import app.potoq.core.designsystem.PotoqTheme
 import androidx.compose.runtime.mutableLongStateOf
 import android.os.SystemClock
@@ -291,6 +292,7 @@ private fun GridCell(
             motion = item.motion != app.potoq.core.model.MotionKind.NONE,
             favorite = badges.favorite && item.isFavorite,
             sent = badges.sent && item.isSent,
+            raw = item.isRaw,
         ),
         placeholder = false,
         modifier = Modifier

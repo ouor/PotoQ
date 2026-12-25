@@ -1,5 +1,6 @@
 package app.potoq.core.ui.grid
 
+import app.potoq.core.ui.format.isRaw
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Column
@@ -94,6 +95,7 @@ fun LazyGridScope.mediaCells(
                     motion = item.motion != MotionKind.NONE,
                     favorite = badges.favorite && item.isFavorite,
                     sent = badges.sent && item.isSent,
+                    raw = item.isRaw,
                 ),
                 modifier = Modifier
                     .semantics(mergeDescendants = true) {
