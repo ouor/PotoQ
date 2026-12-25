@@ -117,9 +117,11 @@ class SearchHomeViewModel @Inject constructor(
     val saveHistory: StateFlow<Boolean> = settings.settings().map { it.saveSearchHistory }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), true)
 
-    fun setSaveHistory(on: Boolean) = viewModelScope.launch {
-        settings.update { it.copy(saveSearchHistory = on) }
-        usage.action(if (on) "search_history_on" else "search_history_off")
+    /** 끄면 기록을 바로 지우고 지운 개수를 [onWiped] 로 돌려준다(2B-14, 스낵바 "최근 검색 N개 지움"). */
+    fun setSaveHistory(on: Boolean, onWiped: (Int) -> Unit = {}) = viewModelScope.launch {
+        val wiped = settings.setSaveSearchHistory(on)
+        usage.action(if (on) "search_history_on" else "search_history_off", wiped)
+        if (wiped > 0) onWiped(wiped)
     }
 
     fun startDownload() = viewModelScope.launch { models.start(allowMetered = true) }

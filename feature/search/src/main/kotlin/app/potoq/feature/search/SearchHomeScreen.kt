@@ -5,12 +5,10 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.clickable
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -50,6 +48,7 @@ import app.potoq.core.ui.format.PotoqFormat
 import app.potoq.core.ui.image.MediaThumbnail
 import app.potoq.core.ui.status.StatusBanner
 import app.potoq.core.ui.status.StatusBannerActions
+import kotlinx.coroutines.launch
 
 /** 찾기 탭 밖으로 나가는 길. */
 data class SearchNav(
@@ -77,6 +76,9 @@ fun SearchHomeScreen(nav: SearchNav, viewModel: SearchHomeViewModel = hiltViewMo
     val parsed by viewModel.parsed.collectAsStateWithLifecycle()
     val saveHistory by viewModel.saveHistory.collectAsStateWithLifecycle()
     val focusManager = LocalFocusManager.current
+    val chrome = app.potoq.core.ui.common.LocalAppChrome.current
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    val resources = androidx.compose.ui.platform.LocalResources.current
     val keyboard = LocalSoftwareKeyboardController.current
     val focus = remember { FocusRequester() }
     androidx.compose.runtime.LaunchedEffect(nav.focusSignals) { nav.focusSignals.collect { runCatching { focus.requestFocus() } } }
@@ -99,7 +101,14 @@ fun SearchHomeScreen(nav: SearchNav, viewModel: SearchHomeViewModel = hiltViewMo
         PotoqTopBar(
             // 분석 진행은 사진 탭 배너와 설정에만(S2-26).
             title = stringResource(R.string.search_title),
-            actions = { SearchHomeMenu(saveHistory, viewModel::setSaveHistory) },
+            actions = {
+                SearchHomeMenu(saveHistory) { on ->
+                    // 2B-14: 끄면 기록을 바로 지우고(Core B) 지운 개수만 알린다.
+                    viewModel.setSaveHistory(on) { wiped ->
+                        scope.launch { chrome.snackbar.showSnackbar(resources.getString(R.string.search_history_wiped, wiped)) }
+                    }
+                }
+            },
         )
         if (access == app.potoq.core.model.AccessLevel.NONE) {
             NoMediaAccess(viewModel::refreshPermission)
@@ -144,6 +153,7 @@ fun SearchHomeScreen(nav: SearchNav, viewModel: SearchHomeViewModel = hiltViewMo
                     }
                 }
             }
+            // 2B-14: 고정된 종류·기간 칩만(사용자 질의처럼 보이는 예시 없음).
             if (!focused) {
                 item(key = "quick") {
                     LazyRow(
@@ -154,7 +164,6 @@ fun SearchHomeScreen(nav: SearchNav, viewModel: SearchHomeViewModel = hiltViewMo
                         item { QuickChip(stringResource(R.string.quick_screenshot), PotoqIcons.Screenshot, { run(viewModel.kindQuery(KindChip.SCREENSHOT)) }) }
                         item { QuickChip(stringResource(R.string.quick_video), PotoqIcons.Video, { run(viewModel.kindQuery(KindChip.VIDEO)) }) }
                         item { QuickChip(stringResource(R.string.quick_last_month), PotoqIcons.Period, { run(viewModel.periodQuery(PeriodWord.LAST_MONTH)) }) }
-                        item { QuickChip(stringResource(R.string.quick_favorite), PotoqIcons.FavoriteBorder, { nav.openAlbum(AlbumId.Basic(app.potoq.core.model.BasicAlbum.FAVORITES)) }) }
                     }
                 }
             }
@@ -180,18 +189,6 @@ fun SearchHomeScreen(nav: SearchNav, viewModel: SearchHomeViewModel = hiltViewMo
                         },
                         colors = ListItemDefaults.colors(containerColor = Color.Transparent),
                     )
-                }
-            } else if (entries != null && !focused) {
-                item(key = "examples") {
-                    FlowRow(
-                        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        listOf(R.string.example_1, R.string.example_2, R.string.example_3, R.string.example_4).forEach { res ->
-                            val word = stringResource(res)
-                            QuickChip(word, PotoqIcons.Search, { run(viewModel.buildQuery(word)) })
-                        }
-                    }
                 }
             }
             if (!focused && smart.isNotEmpty()) {
