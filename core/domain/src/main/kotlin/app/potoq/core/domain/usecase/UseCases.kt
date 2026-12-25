@@ -29,18 +29,26 @@ class TrashWithWarningsUseCase @Inject constructor(private val actions: MediaAct
     suspend fun check(refs: Collection<MediaRef>): TrashPlan {
         val list = refs.distinct()
         val warnings = actions.deletionWarnings(list)
-        return if (warnings.hasWarnings) TrashPlan.NeedsChoice(list, warnings) else TrashPlan.Ready(list)
+        // RAW+JPEG 짝이 남으면(2B-18) 경고가 없어도 시트에서 [짝도 같이 휴지통으로] 를 고를 수 있게 한다.
+        return if (warnings.hasWarnings || warnings.hasRawPairs) TrashPlan.NeedsChoice(list, warnings) else TrashPlan.Ready(list)
     }
 
-    /** [TrashChoice.SKIP_FLAGGED] 로 다 빠지면 아무것도 하지 않고 Done. */
-    suspend fun execute(refs: List<MediaRef>, choice: TrashChoice, warnings: DeletionWarnings? = null): ActionResult {
-        val target = when (choice) {
+    /**
+     * [TrashChoice.SKIP_FLAGGED] 로 다 빠지면 아무것도 하지 않고 Done.
+     * [withPairs] 면 [DeletionWarnings.rawPairs] 의 짝을 더한다(중복 없이, 2B-18). 짝은 경고 대상인지와 상관없이 더한다.
+     */
+    suspend fun execute(
+        refs: List<MediaRef>,
+        choice: TrashChoice,
+        warnings: DeletionWarnings? = null,
+        withPairs: Boolean = false,
+    ): ActionResult {
+        val w = if (choice == TrashChoice.SKIP_FLAGGED || withPairs) warnings ?: actions.deletionWarnings(refs) else warnings
+        val base = when (choice) {
             TrashChoice.ALL -> refs
-            TrashChoice.SKIP_FLAGGED -> {
-                val flagged = (warnings ?: actions.deletionWarnings(refs)).flagged
-                refs.filterNot { it in flagged }
-            }
+            TrashChoice.SKIP_FLAGGED -> refs.filterNot { it in w!!.flagged }
         }
+        val target = if (withPairs) (base + w!!.rawPairs.map { it.pair }).distinct() else base
         return if (target.isEmpty()) ActionResult.Done else actions.trash(target)
     }
 }
