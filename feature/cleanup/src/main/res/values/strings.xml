@@ -48,4 +48,19 @@
     <string name="pick_back_to_cleanup">정리로 돌아가기</string>
     <string name="pick_trashed">%1$s 휴지통으로 옮김</string>
     <string name="pick_keep_a11y">남기기 표시</string>
+    <!-- SC-12R 정리 검토 -->
+    <string name="review_title_burst">비슷한 컷</string>
+    <string name="review_title_duplicate">중복</string>
+    <string name="review_subtitle">%1$s묶음 · %2$s</string>
+    <string name="review_bundle_meta">%1$s · %2$s</string>
+    <string name="review_more_tile">+%1$d</string>
+    <string name="review_keep_all">모두 남기기</string>
+    <string name="review_reset">추천대로 되돌리기</string>
+    <string name="review_done">완료</string>
+    <string name="review_open_bundle">묶음 자세히</string>
+    <string name="review_cell">%1$s, %2$d번째 사진</string>
+    <string name="review_state_keep">남길 사진</string>
+    <string name="review_state_discard">지울 사진</string>
+    <string name="review_to_discard">지울 사진으로</string>
+    <string name="review_to_keep">남길 사진으로</string>
 </resources>

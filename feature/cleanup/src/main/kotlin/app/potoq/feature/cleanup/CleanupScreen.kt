@@ -1,5 +1,13 @@
 package app.potoq.feature.cleanup
 
+import androidx.compose.runtime.LaunchedEffect
+import app.potoq.core.ui.common.LocalAppChrome
+import app.potoq.core.designsystem.component.showUndo
+import app.potoq.core.ui.selection.SelectionEffects
+import app.potoq.core.model.MediaRefs
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.Flow
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -44,6 +52,8 @@ data class CleanupNav(
     val openAnalysisSettings: () -> Unit,
     /** 오늘 찍은 사진 고르기(O-04): PickKey(PickKey.DAY, groupId). */
     val openDayPick: (groupId: Long) -> Unit = {},
+    /** 검토 화면(SC-12R)이 휴지통으로 보낸 사진(MediaRefs.encode). 여기서 되돌리기 스낵바를 띄운다. */
+    val reviewTrashed: Flow<String> = emptyFlow(),
 )
 
 /**
@@ -60,6 +70,22 @@ fun CleanupScreen(nav: CleanupNav, viewModel: CleanupViewModel = hiltViewModel()
     val banner by viewModel.banner.collectAsStateWithLifecycle()
     val access by viewModel.access.collectAsStateWithLifecycle()
     val params by viewModel.params.collectAsStateWithLifecycle()
+
+    // 검토 화면에서 지우고 돌아오면 "1,191장 휴지통으로 옮김 [되돌리기]"(10초).
+    SelectionEffects(viewModel.selectionActions, onDone = {})
+    val chrome = LocalAppChrome.current
+    val trashedFmt = stringResource(R.string.pick_trashed, "%s")
+    val undoLabel = stringResource(R.string.pick_undo)
+    LaunchedEffect(nav.reviewTrashed) {
+        nav.reviewTrashed.collect { encoded ->
+            val refs = MediaRefs.decode(encoded)
+            if (refs.isNotEmpty()) launch {
+                if (chrome.snackbar.showUndo(trashedFmt.format(PotoqFormat.photos(refs.size)), undoLabel)) {
+                    viewModel.selectionActions.undoTrash(refs)
+                }
+            }
+        }
+    }
 
     Column(Modifier.fillMaxSize()) {
         PotoqTopBar(
@@ -100,7 +126,8 @@ fun CleanupScreen(nav: CleanupNav, viewModel: CleanupViewModel = hiltViewModel()
                     meta = meta(card, groups.size, params),
                     previewCount = card.previews.size.coerceAtMost(4),
                     onClick = {
-                        if (card.kind.isGrouped) groups.firstOrNull()?.let { nav.openPick(card.kind, it) } else nav.openList(card.kind)
+                        // 묶음 종류는 모든 묶음을 한 번에 보는 검토 화면(SC-12R)으로. 나머지는 목록.
+                        nav.openList(card.kind)
                     },
                 ) { i -> MediaThumbnail(card.previews[i]) }
             }

@@ -181,9 +181,9 @@ private fun Grid(g: CleanupGroup, keep: Set<MediaRef>, discard: Set<MediaRef>, o
             val kept = ref in keep
             PhotoCellFrame(
                 PhotoCellState(
-                    pick = if (kept) PickMark.KEPT else PickMark.CANDIDATE,
-                    sharp = m.isRecommended,
+                    pick = if (kept) PickMark.KEEP else PickMark.TRASH,
                     favorite = m.item.isFavorite,
+                    inAlbum = m.inUserAlbum,
                 ),
                 Modifier
                     .semantics {

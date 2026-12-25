@@ -1,5 +1,6 @@
 package app.potoq.feature.cleanup
 
+import app.potoq.core.ui.selection.SelectionActions
 import app.potoq.core.common.diag.UsageLog
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -40,10 +41,13 @@ class CleanupViewModel @Inject constructor(
     private val library: LibraryRepository,
     private val permissions: PermissionState,
     private val usage: UsageLog,
+    /** 검토 화면에서 지운 뒤 이 탭에서 띄우는 되돌리기(복원도 시스템 확인이 필요할 수 있다). */
+    val selectionActions: SelectionActions,
 ) : ViewModel() {
 
     init {
         usage.screen("Cleanup")
+        selectionActions.attach(viewModelScope)
     }
 
     /** 사진 접근(SCREENS 2.2): 거부면 EmptyState, 일부만이면 상단 카드. */

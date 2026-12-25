@@ -220,7 +220,13 @@ class SelectionActions @Inject constructor(
  * [onDone] 은 동작이 끝나 선택을 풀 때.
  */
 @Composable
-fun SelectionEffects(controller: SelectionActions, onDone: () -> Unit, onTrashed: (List<MediaRef>) -> Unit = {}) {
+fun SelectionEffects(
+    controller: SelectionActions,
+    onDone: () -> Unit,
+    onTrashed: (List<MediaRef>) -> Unit = {},
+    /** false 면 되돌리기 스낵바를 이 화면에서 띄우지 않는다(지운 뒤 바로 닫히는 화면: 받는 화면이 띄운다). */
+    undoSnackbar: Boolean = true,
+) {
     val chrome = LocalAppChrome.current
     val warning by controller.warning.collectAsState()
     val pending by controller.pending.collectAsState()
@@ -237,7 +243,7 @@ fun SelectionEffects(controller: SelectionActions, onDone: () -> Unit, onTrashed
             when (event) {
                 is SelectionEvent.Trashed -> {
                     trashedCb(event.refs)
-                    launch {
+                    if (undoSnackbar) launch {
                         if (chrome.snackbar.showUndo(trashedFmt.format(PotoqFormat.photos(event.refs.size)), undoLabel)) {
                             controller.undoTrash(event.refs)
                         }

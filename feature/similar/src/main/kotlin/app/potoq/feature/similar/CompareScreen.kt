@@ -61,7 +61,8 @@ import app.potoq.core.designsystem.PotoqTheme
 import app.potoq.core.designsystem.PotoqViewerTheme
 import app.potoq.core.designsystem.component.PhotoBadge
 import app.potoq.core.designsystem.component.PotoqBigButton
-import app.potoq.core.designsystem.component.SelectionCircle
+import app.potoq.core.designsystem.component.KeepMark
+import app.potoq.core.designsystem.component.TrashMark
 import app.potoq.core.designsystem.icon.PotoqIcons
 import app.potoq.core.model.MediaItem
 import app.potoq.core.model.MediaRef
@@ -131,7 +132,6 @@ fun CompareScreen(args: CompareArgs, onClose: (keep: List<MediaRef>?) -> Unit, v
                     ComparePane(
                         item = item,
                         kept = item.ref in keep,
-                        sharp = item.ref in recommended,
                         zoom = if (sync) shared else own[i],
                         onToggle = { viewModel.toggleKeep(item.ref) },
                         modifier = m,
@@ -179,7 +179,7 @@ private fun Panes(list: List<MediaItem>, modifier: Modifier, pane: @Composable (
 }
 
 @Composable
-private fun ComparePane(item: MediaItem, kept: Boolean, sharp: Boolean, zoom: PaneZoom, onToggle: () -> Unit, modifier: Modifier) {
+private fun ComparePane(item: MediaItem, kept: Boolean, zoom: PaneZoom, onToggle: () -> Unit, modifier: Modifier) {
     val shape = RoundedCornerShape(8.dp)
     val context = LocalContext.current
     val time = remember(item.takenAt) { timeWithSeconds(item.takenAt) }
@@ -217,20 +217,15 @@ private fun ComparePane(item: MediaItem, kept: Boolean, sharp: Boolean, zoom: Pa
                 translationY = zoom.offset.y
             },
         )
-        if (kept) Box(Modifier.fillMaxSize().border(4.dp, MaterialTheme.colorScheme.tertiary, shape))
-        Box(Modifier.align(Alignment.TopEnd).padding(8.dp)) {
-            if (kept) {
-                Box(Modifier.size(32.dp).background(MaterialTheme.colorScheme.tertiary, CircleShape), contentAlignment = Alignment.Center) {
-                    Icon(PotoqIcons.Check, null, tint = MaterialTheme.colorScheme.onTertiary, modifier = Modifier.size(22.dp))
-                }
-            } else {
-                SelectionCircle(false, size = 32.dp)
-            }
+        // 10.2 표지: 남길 사진 = primary 3dp 테두리 + KeepMark, 지울 사진 = TrashMark.
+        // 비교 화면이라 지울 사진도 어둡게 덮지 않는다(가장자리·초점을 그대로 견준다).
+        if (kept) Box(Modifier.fillMaxSize().border(3.dp, MaterialTheme.colorScheme.primary, shape))
+        if (kept) {
+            KeepMark(Modifier.align(Alignment.TopEnd).padding(8.dp), size = 32.dp)
+        } else {
+            TrashMark(Modifier.align(Alignment.TopEnd).padding(8.dp), size = 32.dp)
         }
-        Column(Modifier.align(Alignment.BottomStart).padding(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            if (sharp) PhotoBadge(stringResource(app.potoq.core.designsystem.R.string.ds_sharp), PotoqIcons.Sharp)
-            PhotoBadge(time, null)
-        }
+        PhotoBadge(time, null, Modifier.align(Alignment.BottomStart).padding(8.dp))
     }
 }
 

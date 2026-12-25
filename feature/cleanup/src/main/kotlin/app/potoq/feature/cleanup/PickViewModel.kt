@@ -40,7 +40,11 @@ class PickViewModel @Inject constructor(
     private val trashWithWarnings: TrashWithWarningsUseCase,
     val selectionActions: SelectionActions,
     private val usage: UsageLog,
+    /** 검토 화면(SC-12R)과 같은 표지: 묶음 종류는 여기서 바꾼 남김이 검토 화면으로 돌아간다. */
+    private val reviewMarks: ReviewMarks,
 ) : ViewModel() {
+
+    private var reviewKind: CleanupKind? = null
 
     init {
         usage.screen("Pick")
@@ -89,6 +93,7 @@ class PickViewModel @Inject constructor(
         if (_order.value.isNotEmpty()) return
         // 오늘 찍은 사진은 한 장씩으로 시작(SCREENS SC-12).
         if (kind == DAY) _mode.value = PickMode.SINGLE
+        reviewKind = if (kind == DAY) null else CleanupKind.valueOf(kind).takeIf { it.isGrouped }
         viewModelScope.launch {
             val ids = if (kind == DAY) listOf(groupId) else cleanup.groupIds(CleanupKind.valueOf(kind)).first()
             val list = if (groupId in ids) ids else listOf(groupId) + ids
@@ -102,7 +107,8 @@ class PickViewModel @Inject constructor(
         loadedFor = g.id
         history.clear()
         val p = cleanup.pickProgress(g.id)
-        _keep.value = p?.keep.orEmpty()
+        // 묶음 종류는 검토 화면과 같은 표지로 시작한다(바꾼 표지, 없으면 Core B 추천).
+        _keep.value = reviewKind?.let { k -> g.keepWith(reviewMarks.current(k)) } ?: p?.keep.orEmpty()
         _discard.value = p?.discard.orEmpty()
         _cursor.value = (p?.cursor ?: 0).coerceIn(0, g.members.size)
     }
@@ -154,6 +160,7 @@ class PickViewModel @Inject constructor(
 
     private fun save() {
         val id = loadedFor ?: return
+        reviewKind?.let { reviewMarks.set(it, id, _keep.value) }
         val p = PickProgress(_cursor.value, _keep.value, _discard.value)
         viewModelScope.launch { cleanup.savePick(id, p) }
     }
