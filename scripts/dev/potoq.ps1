@@ -14,6 +14,8 @@
   ./scripts/dev/potoq.ps1 log level i
   ./scripts/dev/potoq.ps1 -Tail Analysis            # logcat Potoq/Analysis 를 계속 본다
 #>
+# 이름 있는 인자만 이름으로 받고, 나머지 낱말은 모두 명령 줄로(첫 낱말이 -Serial 로 묶이지 않게).
+[CmdletBinding(PositionalBinding = $false)]
 param(
     [string] $Serial = 's23u:42661',
     [string] $Package = 'app.potoq.debug',
@@ -31,7 +33,9 @@ if ($Tail) {
 $line = if ($Command) { $Command -join ' ' } else { 'help' }
 # 기기 sh 에 넘길 때 작은따옴표로 감싼다(안의 ' 는 '\'' 로).
 $quoted = "'" + $line.Replace("'", "'\''") + "'"
-$since = (& adb -s $Serial shell date '+%m-%d %H:%M:%S.000').Trim()
+# 명령 직전 기기 시각(밀리초까지). 그 뒤 logcat 줄만 보여 준다.
+$since = (& adb -s $Serial shell "date '+%m-%d %H:%M:%S.%N'").Trim()
+$since = $since.Substring(0, [Math]::Min($since.Length, 18))
 
 $out = & adb -s $Serial shell am broadcast -a app.potoq.debug.DIAG -p $Package --es cmd $quoted
 if ($LASTEXITCODE -ne 0) { throw "adb 실패 ($Serial)" }
