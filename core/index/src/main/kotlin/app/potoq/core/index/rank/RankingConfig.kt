@@ -8,7 +8,10 @@ import kotlin.math.ln
  *
  * - 의미 점수 p = sigmoid(logitScale·cos + logitBias) — SigLIP2 자체 상수.
  * - 결합 score = max(p, 글자 가산). 글자 가산 = 연속 일치 [contiguousBoost], 부분 일치 [partialBoost]·조각 일치율.
- * - [foldBelow] 미만은 "그 밖의 결과"(S-03). [minPartialRatio] 미만의 부분 일치는 버린다.
+ * - [foldBelow] 미만은 "그 밖의 결과"(S-03). 단 점수 상위 [alwaysShowTop] 장은 [showFloor] 이상이면 첫 화면에 둔다:
+ *   SigLIP2 상수는 영어 기준이라 한국어 질의는 p 가 낮게 나와 거의 다 접혔다(COCO 5천 장 첫 화면 Hit@10 ko 0.38 → 0.84,
+ *   en 0.83 → 0.98; HIT10.md). 관련 사진이 없는 질의에서 늘어나는 건 최대 [alwaysShowTop] 장.
+ *   [minPartialRatio] 미만의 부분 일치는 버린다.
  * - [promptTemplates]: 질의를 넣을 문장 틀. 여러 개면 벡터 평균(앙상블). `{q}` 자리에 질의.
  */
 data class RankingConfig(
@@ -21,6 +24,8 @@ data class RankingConfig(
     val filenameBoost: Float = 0.5f,
     val minPartialRatio: Float = 0.5f,
     val foldBelow: Float = 0.05f,
+    val alwaysShowTop: Int = 10,
+    val showFloor: Float = 0.005f,
     val semanticTopK: Int = 500,
     val textLimit: Int = 2000,
     val promptTemplates: List<String> = listOf("{q}"),

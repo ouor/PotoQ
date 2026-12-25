@@ -49,15 +49,26 @@ class SearchRanker(private val config: RankingConfig = RankingConfig.DEFAULT) {
      */
     fun rank(candidates: Collection<Candidate>, byDate: Boolean, conditionOnly: Boolean = false): Ranked {
         val hits = candidates.map { RankedHit(it, if (conditionOnly) 1f else score(it)) }
-        if (byDate || conditionOnly) {
-            val kept = hits.filter { conditionOnly || it.score >= config.foldBelow }
-            return Ranked(groupBy(kept, byScore = false), emptyList())
-        }
-        val (main, rest) = hits.partition { it.score >= config.foldBelow }
+        if (conditionOnly) return Ranked(groupBy(hits, byScore = false), emptyList())
+        val shown = shownIds(hits)
+        if (byDate) return Ranked(groupBy(hits.filter { it.c.mediaId in shown }, byScore = false), emptyList())
+        val (main, rest) = hits.partition { it.c.mediaId in shown }
         return Ranked(
             groupBy(main, byScore = true),
             rest.sortedWith(compareByDescending<RankedHit> { it.score }.thenByDescending { it.c.sortKey }),
         )
+    }
+
+    /** 첫 화면에 둘 사진: [RankingConfig.foldBelow] 이상 + 점수 상위 [RankingConfig.alwaysShowTop] 장 중 [RankingConfig.showFloor] 이상. */
+    private fun shownIds(hits: List<RankedHit>): Set<Long> {
+        val out = hits.filter { it.score >= config.foldBelow }.mapTo(HashSet()) { it.c.mediaId }
+        if (config.alwaysShowTop > 0) {
+            hits.filter { it.score >= config.showFloor && it.c.mediaId !in out }
+                .sortedWith(compareByDescending<RankedHit> { it.score }.thenByDescending { it.c.sortKey })
+                .take((config.alwaysShowTop - out.size).coerceAtLeast(0))
+                .mapTo(out) { it.c.mediaId }
+        }
+        return out
     }
 
     private fun groupBy(hits: List<RankedHit>, byScore: Boolean): List<RankedGroup> {

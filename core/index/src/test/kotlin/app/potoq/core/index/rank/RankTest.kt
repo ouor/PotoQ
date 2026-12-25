@@ -22,12 +22,33 @@ class RankTest {
             Candidate(3, 20261115, 1, cosine = 0.05f, textScore = 0.9f, matched = setOf(MatchKind.OCR_TEXT)),
             Candidate(4, 20261110, 1, cosine = 0.18f),
         )
-        val r = ranker.rank(c, byDate = false)
+        val foldOnly = SearchRanker(cfg.copy(alwaysShowTop = 0))
+        val r = foldOnly.rank(c, byDate = false)
         assertThat(r.groups.map { it.dayKey }).containsExactly(20261110, 20261115, 20261201).inOrder()
         assertThat(r.others.map { it.c.mediaId }).containsExactly(2L)
-        val byDate = ranker.rank(c, byDate = true)
+        val byDate = foldOnly.rank(c, byDate = true)
         assertThat(byDate.groups.map { it.dayKey }).containsExactly(20261201, 20261115, 20261110).inOrder()
         assertThat(byDate.others).isEmpty()
+    }
+
+    @Test fun topKShownAboveFloorEvenWhenFolded() {
+        // 한국어 질의처럼 p 가 모두 낮은 경우: 상위 2장(p≥바닥)만 첫 화면, 나머지는 접힌다.
+        val ranker = SearchRanker(cfg.copy(alwaysShowTop = 2))
+        val c = listOf(
+            Candidate(1, 20261201, 3, cosine = 0.12f), // p≈0.03
+            Candidate(2, 20261202, 2, cosine = 0.115f), // p≈0.018
+            Candidate(3, 20261203, 1, cosine = 0.11f), // p≈0.01 → 상위 2 밖
+            Candidate(4, 20261204, 1, cosine = 0.09f), // p<0.005 바닥 아래
+        )
+        val r = ranker.rank(c, byDate = false)
+        assertThat(r.groups.flatMap { g -> g.hits.map { it.c.mediaId } }).containsExactly(1L, 2L).inOrder()
+        assertThat(r.others.map { it.c.mediaId }).containsExactly(3L, 4L).inOrder()
+        assertThat(ranker.rank(c, byDate = true).groups.map { it.dayKey }).containsExactly(20261202, 20261201).inOrder()
+        // fold 이상이 이미 K 장이면 더 늘리지 않는다
+        val strong = (1..3).map { Candidate(it.toLong(), 20261201, it.toLong(), cosine = 0.16f) } + Candidate(9, 20261201, 0, cosine = 0.12f)
+        assertThat(ranker.rank(strong, byDate = false).others.map { it.c.mediaId }).containsExactly(9L)
+        // 바닥 아래 하나뿐이면 아무것도 보이지 않는다
+        assertThat(ranker.rank(listOf(Candidate(5, 20261201, 1, cosine = 0.05f)), byDate = false).groups).isEmpty()
     }
 
     @Test fun textBoost() {

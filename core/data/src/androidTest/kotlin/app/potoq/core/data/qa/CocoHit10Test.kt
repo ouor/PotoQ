@@ -84,6 +84,12 @@ class CocoHit10Test {
 
     private fun measure(key: String, value: Any) = android.util.Log.i("Potoq/Measure", "$key=$value")
 
+    init {
+        app.potoq.core.common.log.PotoqLog.sink = app.potoq.core.common.log.PotoqLog.Sink { p, tag, msg, e ->
+            android.util.Log.println(p.ordinal + 3, tag, msg + (e?.let { "\n" + android.util.Log.getStackTraceString(it) } ?: ""))
+        }
+    }
+
     @Test fun hit10() = runBlocking {
         assumeTrue("COCO 없음: $coco", File(coco, "queries.json").isFile && File(coco, "val2017").isDirectory)
         assumeTrue("모델 없음: $modelRoot", File(modelRoot, "siglip2/image_encoder.onnx").isFile)
@@ -103,6 +109,12 @@ class CocoHit10Test {
                 val bmp = embedBitmap(f)
                 val t1 = System.nanoTime()
                 out[ids[i]] = rt.embedImages(listOf(bmp), HtpPerfMode.BURST)!!.single()
+                if (i == 0) {
+                    val backend = rt.backends.value[ModelRuntime.FAMILY_IMAGE]
+                    measure("$tag.imageBackend", backend.toString())
+                    // NPU 측정인데 CPU 로 열렸으면(QNN so 포장·허용 목록 문제) 바로 멈춘다.
+                    check(cpu || backend == ComputeBackend.NPU) { "image encoder opened on $backend, expected NPU" }
+                }
                 embedNs += System.nanoTime() - t1
                 decodeNs += t1 - t0
                 bmp.recycle()
@@ -131,7 +143,7 @@ class CocoHit10Test {
             val qs = root.getJSONArray("queries")
             val idSet = ids.toHashSet()
             val rows = JSONArray()
-            val agg = HashMap<String, IntArray>() // kind → [n, hit1, hit5, hit10, p10x1000, wrong3]
+            val agg = HashMap<String, IntArray>() // kind → [n, hit1, hit5, hit10, p10x1000, wrong3, rankedHit10, rankedP10x100, screenLen]
             var queryNs = 0L
             var nQueries = 0
             for (i in 0 until qs.length()) {
@@ -145,7 +157,7 @@ class CocoHit10Test {
                     queryNs += System.nanoTime() - t0
                     nQueries++
                     val kind = q.getString("kind") + if (lang == "en") "/en" else ""
-                    val a = agg.getOrPut(kind) { IntArray(6) }
+                    val a = agg.getOrPut(kind) { IntArray(9) }
                     val top = screen.take(10)
                     a[0]++
                     if (top.take(1).any { it in rel }) a[1]++
@@ -153,19 +165,24 @@ class CocoHit10Test {
                     if (top.any { it in rel }) a[3]++
                     a[4] += top.count { it in rel } * 100
                     if (top.take(3).none { it in rel }) a[5]++
+                    if (pure.take(10).any { it in rel }) a[6]++
+                    a[7] += pure.take(10).count { it in rel } * 10
+                    a[8] += top.size
                     rows.put(JSONObject().put("id", q.getString("id")).put("lang", lang).put("q", text).put("rel", rel.size)
                         .put("top10", JSONArray(top)).put("hit10", top.any { it in rel })
-                        .put("pureHit10", pure.take(10).any { it in rel }))
+                        .put("rankedHit10", pure.take(10).any { it in rel }).put("rankedTop10", JSONArray(pure.take(10))))
                 }
             }
             val summary = JSONObject()
             fun put(name: String, a: IntArray) {
                 val n = a[0].toDouble()
                 summary.put(name, JSONObject().put("n", a[0]).put("hit1", a[1] / n).put("hit5", a[2] / n).put("hit10", a[3] / n)
-                    .put("p10", a[4] / 1000.0 / n).put("wrongTop3", a[5] / n))
-                measure("$tag.$name", "n=${a[0]} hit1=%.3f hit5=%.3f hit10=%.3f p10=%.3f wrong3=%.3f".format(a[1] / n, a[2] / n, a[3] / n, a[4] / 1000.0 / n, a[5] / n))
+                    .put("p10", a[4] / 1000.0 / n).put("wrongTop3", a[5] / n)
+                    .put("rankedHit10", a[6] / n).put("rankedP10", a[7] / 100.0 / n).put("screenLen", a[8] / n))
+                measure("$tag.$name", "n=${a[0]} hit1=%.3f hit5=%.3f hit10=%.3f p10=%.3f wrong3=%.3f rankedHit10=%.3f rankedP10=%.3f screen=%.1f".format(
+                    a[1] / n, a[2] / n, a[3] / n, a[4] / 1000.0 / n, a[5] / n, a[6] / n, a[7] / 100.0 / n, a[8] / n))
             }
-            fun sum(keys: List<String>) = IntArray(6) { j -> keys.sumOf { agg.getValue(it)[j] } }
+            fun sum(keys: List<String>) = IntArray(9) { j -> keys.sumOf { agg.getValue(it)[j] } }
             agg.keys.sorted().forEach { put(it, agg.getValue(it)) }
             val ko = agg.keys.filter { !it.endsWith("/en") }
             put("overall-ko", sum(ko))
@@ -177,7 +194,7 @@ class CocoHit10Test {
                 put("twins-ko", sum(twins.map { it.removeSuffix("/en") }))
             }
             measure("$tag.queryMs", "%.1f".format(queryNs / 1e6 / nQueries))
-            File(coco, "result-$tag.json").writeText(
+            File(coco, "result-$tag-${ids.size}.json").writeText(
                 JSONObject().put("path", tag).put("images", ids.size).put("backends", rt.backends.value.toString())
                     .put("summary", summary).put("queries", rows).toString(),
             )
@@ -196,7 +213,8 @@ class CocoHit10Test {
         val cands = core.textCandidates(q.text, q, allow) + core.semanticCandidates(q.text, allow).orEmpty()
         val r = core.rank(q, cands, conditionOnly = false)
         val screen = r.groups.flatMap { g -> g.hits.map { it.c.mediaId } }
-        val pure = r.groups.flatMap { it.hits }.sortedByDescending { it.score }.map { it.c.mediaId }
+        // 점수 순서, 접힌 "그 밖의 결과" 포함(순위 자체의 품질).
+        val pure = (r.groups.flatMap { it.hits } + r.others).sortedByDescending { it.score }.map { it.c.mediaId }
         return screen to pure
     }
 
