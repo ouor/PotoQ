@@ -36,6 +36,7 @@ import app.potoq.core.model.NetworkPurpose
 import app.potoq.core.model.NetworkResult
 import app.potoq.core.model.PauseReason
 import app.potoq.core.model.PickProgress
+import app.potoq.core.model.SentHeader
 import app.potoq.core.model.Settings
 import app.potoq.core.model.StorageUsage
 import app.potoq.core.testing.paging.asPagingFlow
@@ -308,6 +309,10 @@ class FakeFeatureAvailability @Inject constructor(private val world: FakeWorld) 
 
 @Singleton
 class FakeNetworkLogRepository @Inject constructor(private val world: FakeWorld) : NetworkLogRepository {
+    /** 받기가 실제로 보내는 헤더 모양(S2-44). */
+    private fun sent(host: String) =
+        listOf(SentHeader("User-Agent", "Potoq/1.0"), SentHeader("Accept-Encoding", "identity"), SentHeader("Host", host))
+
     private fun entries(sc: FakeScenario): List<NetworkLogEntry> {
         val t = world.nowMs() - 86_400_000
         val files = listOf("image_encoder.data.gz" to 88_000_000L, "text_encoder_body.data.gz" to 82_000_000L,
@@ -315,13 +320,13 @@ class FakeNetworkLogRepository @Inject constructor(private val world: FakeWorld)
         return when (sc.model) {
             ModelScenario.NOT_INSTALLED, ModelScenario.WAITING_FOR_WIFI -> emptyList()
             ModelScenario.FAILED_NETWORK -> listOf(
-                NetworkLogEntry(1, t, NetworkPurpose.MODEL_DOWNLOAD, "github.com", "/potoq/potoq/releases/download/models-v1/image_encoder.data.gz", 0, 412, 302, NetworkResult.COMPLETED, 180),
-                NetworkLogEntry(2, t + 200, NetworkPurpose.MODEL_DOWNLOAD, "release-assets.githubusercontent.com", "/…/image_encoder.data.gz", 45_000_000, 690, 200, NetworkResult.FAILED, 41_000),
+                NetworkLogEntry(1, t, NetworkPurpose.MODEL_DOWNLOAD, "github.com", "/potoq/potoq/releases/download/models-v1/image_encoder.data.gz", 0, 412, 302, NetworkResult.COMPLETED, 180, sent("github.com")),
+                NetworkLogEntry(2, t + 200, NetworkPurpose.MODEL_DOWNLOAD, "release-assets.githubusercontent.com", "/…/image_encoder.data.gz", 45_000_000, 690, 200, NetworkResult.FAILED, 41_000, sent("release-assets.githubusercontent.com")),
             )
             else -> files.flatMapIndexed { i, (name, bytes) ->
                 listOf(
-                    NetworkLogEntry(i * 2L + 1, t + i * 60_000L, NetworkPurpose.MODEL_DOWNLOAD, "github.com", "/potoq/potoq/releases/download/models-v1/$name", 0, 412, 302, NetworkResult.COMPLETED, 150),
-                    NetworkLogEntry(i * 2L + 2, t + i * 60_000L + 200, NetworkPurpose.MODEL_DOWNLOAD, "release-assets.githubusercontent.com", "/…/$name", bytes, 690, 200, NetworkResult.COMPLETED, bytes / 25_000),
+                    NetworkLogEntry(i * 2L + 1, t + i * 60_000L, NetworkPurpose.MODEL_DOWNLOAD, "github.com", "/potoq/potoq/releases/download/models-v1/$name", 0, 412, 302, NetworkResult.COMPLETED, 150, sent("github.com")),
+                    NetworkLogEntry(i * 2L + 2, t + i * 60_000L + 200, NetworkPurpose.MODEL_DOWNLOAD, "release-assets.githubusercontent.com", "/…/$name", bytes, 690, 200, NetworkResult.COMPLETED, bytes / 25_000, sent("release-assets.githubusercontent.com")),
                 )
             }.reversed()
         }

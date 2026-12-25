@@ -7,7 +7,8 @@ enum class NetworkResult { COMPLETED, FAILED, CANCELLED, RESUMED }
 
 /**
  * 네트워크 사용 기록 한 줄(X-09): "12월 25일 21:04 · github.com · 받음 370MB · 보냄 0바이트 · 완료".
- * [bytesSent] 는 요청 헤더 크기(본문 업로드는 없다).
+ * [bytesSent] 는 실제로 보낸 요청 줄 + 헤더를 HTTP/1.1 글자로 센 크기(본문 업로드는 없다). 보내기 전에 끊기면 0.
+ * [requestHeaders] 는 보낸 순서 그대로의 헤더. 자격 증명 헤더가 생기면 값은 [SentHeader.HIDDEN]. 기록이 없던 예전 줄은 빈 목록.
  */
 data class NetworkLogEntry(
     val id: Long,
@@ -20,7 +21,16 @@ data class NetworkLogEntry(
     val httpStatus: Int?,
     val result: NetworkResult,
     val durationMs: Long,
+    val requestHeaders: List<SentHeader> = emptyList(),
 )
+
+/** 보낸 요청 헤더 한 줄("User-Agent: Potoq/1.0"). */
+data class SentHeader(val name: String, val value: String) {
+    companion object {
+        /** 자격 증명 헤더의 값 자리. 이름만 남긴다. */
+        const val HIDDEN = "(hidden)"
+    }
+}
 
 /**
  * 앱 설정(SC-14). 분석 조건은 [AnalysisStatus.policy] 로 보고 `AnalysisRepository.setPolicy` 로 바꾼다.

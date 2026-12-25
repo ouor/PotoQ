@@ -6,6 +6,7 @@ import app.potoq.core.download.NetworkLogRecord
 import app.potoq.core.model.NetworkLogEntry
 import app.potoq.core.model.NetworkPurpose
 import app.potoq.core.model.NetworkResult
+import app.potoq.core.model.SentHeader
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import javax.inject.Inject
@@ -28,4 +29,5 @@ private fun NetworkLogRecord.toDomain() = NetworkLogEntry(
     httpStatus = httpStatus,
     result = runCatching { NetworkResult.valueOf(result) }.getOrDefault(NetworkResult.FAILED),
     durationMs = durationMs,
+    requestHeaders = requestHeaders.map { (name, value) -> SentHeader(name, value) },
 )

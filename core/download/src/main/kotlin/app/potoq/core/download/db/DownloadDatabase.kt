@@ -11,6 +11,9 @@ import androidx.room.Query
 import androidx.room.Room
 import androidx.room.RoomDatabase
 import androidx.room.Upsert
+import androidx.room.migration.Migration
+import androidx.sqlite.SQLiteConnection
+import androidx.sqlite.execSQL
 import androidx.sqlite.driver.bundled.BundledSQLiteDriver
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
@@ -20,7 +23,7 @@ import kotlinx.coroutines.flow.Flow
  * 둘 다 다시 만들 수 있는 데이터라 사용자 데이터 규칙(파괴적 마이그레이션 금지)의 대상은 아니지만,
  * 네트워크 기록은 사용자에게 보이므로 마이그레이션으로 보존한다.
  */
-@Database(entities = [DownloadFileEntity::class, NetworkLogEntity::class], version = 1, exportSchema = true)
+@Database(entities = [DownloadFileEntity::class, NetworkLogEntity::class], version = 2, exportSchema = true)
 internal abstract class DownloadDatabase : RoomDatabase() {
     abstract fun files(): DownloadFileDao
     abstract fun networkLog(): NetworkLogDao
@@ -37,9 +40,32 @@ internal abstract class DownloadDatabase : RoomDatabase() {
             return builder
                 .setDriver(BundledSQLiteDriver())
                 .setQueryCoroutineContext(Dispatchers.IO)
+                .addMigrations(*MIGRATIONS)
                 .build()
         }
+
+        /** 파괴적 대체 없음(어느 빌드에서도). 버전을 올릴 때마다 여기에 더하고 DownloadMigrationTest 에 시험을 더한다. */
+        val MIGRATIONS: Array<Migration> = arrayOf(MIGRATION_1_2)
     }
+}
+
+/** v2: 보낸 요청 헤더(S2-44). 예전 줄은 빈 값(헤더 기록 없음). */
+internal val MIGRATION_1_2 = object : Migration(1, 2) {
+    override fun migrate(connection: SQLiteConnection) {
+        connection.execSQL("ALTER TABLE network_log ADD COLUMN request_headers TEXT NOT NULL DEFAULT ''")
+    }
+}
+
+/** `request_headers` 칸 형식: 한 줄에 `이름: 값`, 줄바꿈으로 구분. HTTP 헤더에는 줄바꿈이 들어갈 수 없다. */
+internal object SentHeaderCodec {
+    fun encode(headers: List<Pair<String, String>>): String = headers.joinToString("\n") { (n, v) -> "$n: $v" }
+
+    fun decode(text: String): List<Pair<String, String>> =
+        if (text.isEmpty()) emptyList()
+        else text.split('\n').map { line ->
+            val i = line.indexOf(": ")
+            if (i < 0) line to "" else line.substring(0, i) to line.substring(i + 2)
+        }
 }
 
 /**
@@ -77,6 +103,8 @@ internal data class NetworkLogEntity(
     @ColumnInfo(name = "http_status") val httpStatus: Int?,
     val result: String,
     @ColumnInfo(name = "duration_ms") val durationMs: Long,
+    /** [SentHeaderCodec] 형식. */
+    @ColumnInfo(name = "request_headers", defaultValue = "''") val requestHeaders: String = "",
 )
 
 @Dao

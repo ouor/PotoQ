@@ -4,6 +4,7 @@ import app.potoq.core.download.BundleSpec
 import app.potoq.core.download.DownloadHttp
 import app.potoq.core.download.NetworkLogRecord
 import app.potoq.core.download.db.NetworkLogEntity
+import app.potoq.core.download.db.SentHeaderCodec
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
@@ -15,6 +16,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
+import okhttp3.Interceptor
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.Response
@@ -57,11 +59,14 @@ internal sealed interface FetchResult {
  * 모든 소켓은 [DownloadHttp.tagged] 안에서 연다(디버그 StrictMode 검사 통과).
  */
 internal class FileFetcher(
-    private val client: OkHttpClient,
+    client: OkHttpClient,
     private val userAgent: String,
     private val recorder: NetworkRecorder,
     private val clock: () -> Long = System::currentTimeMillis,
 ) {
+    /** 같은 연결 풀을 쓰되, 실제로 보내는 요청을 [SentRequest] 에 남기는 네트워크 인터셉터를 붙인다. */
+    private val client: OkHttpClient = client.newBuilder().addNetworkInterceptor(CaptureSent).build()
+
     private sealed interface Attempt {
         data class Done(val etag: String?) : Attempt
         data object Restart : Attempt
@@ -154,10 +159,10 @@ internal class FileFetcher(
         onValidators: suspend (String?) -> Unit,
         onProgress: (Long) -> Unit,
     ): Outcome = coroutineScope {
-        val call = client.newCall(request)
+        val sentRequest = SentRequest()
+        val call = client.newCall(request.newBuilder().tag(SentRequest::class.java, sentRequest).build())
         val watcher = launch { try { awaitCancellation() } finally { call.cancel() } }
         val started = clock()
-        val sent = requestBytes(request)
         var status: Int? = null
         var received = 0L
         // 200 응답의 새 검증자. 본문 도중에 끊겨도 저장해야 다음에 이어받는다.
@@ -172,10 +177,11 @@ internal class FileFetcher(
             host = request.url.host,
             path = request.url.encodedPath,
             bytesReceived = received,
-            bytesSent = sent,
+            bytesSent = sentRequest.bytes,
             httpStatus = status,
             result = result,
             durationMs = clock() - started,
+            requestHeaders = SentHeaderCodec.encode(sentRequest.headers),
         )
         try {
             val handled = withContext(Dispatchers.IO) {
@@ -307,8 +313,46 @@ internal class FileFetcher(
 
         fun strongEtag(response: Response): String? = response.header("ETag")?.takeUnless { it.startsWith("W/") }
 
-        /** 보낸 바이트 = 요청 줄 + 헤더(본문 없음). */
-        fun requestBytes(request: Request): Long =
-            ("GET ${request.url.encodedPath} HTTP/1.1\r\n".length + request.headers.byteCount() + 2).toLong()
+        /**
+         * 보낸 바이트 = 요청 줄 + 헤더 + 빈 줄을 HTTP/1.1 글자로 센 값(본문 없음). [request] 는 네트워크 인터셉터가 본
+         * 최종 요청이어야 한다. HTTP/2 에서는 HPACK 압축으로 실제 바이트가 이보다 작다(위로 어림).
+         */
+        fun requestBytes(request: Request): Long {
+            val target = request.url.encodedPath + (request.url.encodedQuery?.let { "?$it" } ?: "")
+            var total = "${request.method} $target HTTP/1.1\r\n".utf8Size()
+            for (i in 0 until request.headers.size) {
+                total += request.headers.name(i).utf8Size() + 2 + request.headers.value(i).utf8Size() + 2
+            }
+            return total + 2
+        }
+
+        /** 값을 남기면 안 되는 헤더(이름은 남긴다). 지금 받기는 이런 헤더를 보내지 않는다. */
+        private val CREDENTIAL_HEADERS = setOf("authorization", "proxy-authorization", "cookie")
+
+        fun redactedHeaders(request: Request): List<Pair<String, String>> =
+            (0 until request.headers.size).map { i ->
+                val name = request.headers.name(i)
+                name to if (name.lowercase() in CREDENTIAL_HEADERS) NetworkLogRecord.HIDDEN else request.headers.value(i)
+            }
+
+        private fun String.utf8Size(): Long = toByteArray(Charsets.UTF_8).size.toLong()
+    }
+}
+
+/** 실제로 보낸 요청(마지막 시도). 보내기 전에 끊기면 비어 있고 0 바이트다. */
+internal class SentRequest {
+    @Volatile var headers: List<Pair<String, String>> = emptyList()
+    @Volatile var bytes: Long = 0
+}
+
+/** 연결이 잡힌 뒤 소켓에 쓰기 직전의 요청을 본다(OkHttp 가 더한 Host·Connection·Accept-Encoding 포함). */
+internal object CaptureSent : Interceptor {
+    override fun intercept(chain: Interceptor.Chain): Response {
+        val request = chain.request()
+        request.tag(SentRequest::class.java)?.let { sent ->
+            sent.headers = FileFetcher.redactedHeaders(request)
+            sent.bytes = FileFetcher.requestBytes(request)
+        }
+        return chain.proceed(request)
     }
 }

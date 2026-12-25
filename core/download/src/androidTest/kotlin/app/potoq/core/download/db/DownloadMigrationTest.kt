@@ -1,0 +1,50 @@
+package app.potoq.core.download.db
+
+import androidx.room.testing.MigrationTestHelper
+import androidx.sqlite.driver.bundled.BundledSQLiteDriver
+import androidx.sqlite.execSQL
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import com.google.common.truth.Truth.assertThat
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+
+/** download.db 마이그레이션(파괴적 대체 없음). 버전을 올릴 때마다 시험을 하나 더한다. */
+@RunWith(AndroidJUnit4::class)
+class DownloadMigrationTest {
+    private val instrumentation = InstrumentationRegistry.getInstrumentation()
+
+    @get:Rule
+    val helper = MigrationTestHelper(
+        instrumentation = instrumentation,
+        file = instrumentation.targetContext.getDatabasePath(TEST_DB),
+        driver = BundledSQLiteDriver(),
+        databaseClass = DownloadDatabase::class,
+    )
+
+    /** v1 네트워크 기록은 남고, 보낸 헤더는 빈 값(기록 없음)이 된다. */
+    @Test
+    fun migrate1To2KeepsNetworkLog() {
+        helper.createDatabase(1).apply {
+            execSQL(
+                "INSERT INTO network_log (id, ts, purpose, host, path, bytes_received, bytes_sent, http_status, result, duration_ms) " +
+                    "VALUES (7, 1000, 'MODEL_DOWNLOAD', 'github.com', '/a.gz', 10, 412, 302, 'COMPLETED', 150)",
+            )
+            close()
+        }
+        helper.runMigrationsAndValidate(2, DownloadDatabase.MIGRATIONS.toList()).apply {
+            prepare("SELECT host, bytes_sent, request_headers FROM network_log WHERE id = 7").use { st ->
+                assertThat(st.step()).isTrue()
+                assertThat(st.getText(0)).isEqualTo("github.com")
+                assertThat(st.getLong(1)).isEqualTo(412L)
+                assertThat(st.getText(2)).isEmpty()
+            }
+            close()
+        }
+    }
+
+    private companion object {
+        const val TEST_DB = "download-migration-test.db"
+    }
+}

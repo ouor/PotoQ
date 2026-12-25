@@ -1,5 +1,6 @@
 package app.potoq.core.download.engine
 
+import app.potoq.core.download.db.SentHeaderCodec
 import com.google.common.truth.Truth.assertThat
 import kotlinx.coroutines.test.runTest
 import mockwebserver3.MockResponse
@@ -50,6 +51,50 @@ class FileFetcherTest {
         assertThat(recorder.entries.single().bytesReceived).isEqualTo(body.size.toLong())
         assertThat(recorder.entries.single().result).isEqualTo("COMPLETED")
         assertThat(recorder.entries.single().bytesSent).isGreaterThan(0L)
+    }
+
+    /** S2-44: 기록된 헤더 = 서버가 받은 헤더(순서까지), 보낸 바이트 = 그 요청 줄 + 헤더를 센 값. */
+    @Test fun logsHeadersExactlyAsSent() = runTest {
+        val part = tmp.newFile("a.part").apply { writeBytes(body.copyOf(50_000)) }
+        server.enqueue(partial(50_000))
+        fetcher.fetch(spec, url, body.size.toLong(), part, "\"v1\"", {}, {})
+        val got = server.takeRequest()
+        val entry = recorder.entries.single()
+        val logged = SentHeaderCodec.decode(entry.requestHeaders)
+        assertThat(logged.map { it.first }).containsExactlyElementsIn(got.headers.names().toList())
+        assertThat(logged).containsAtLeast("User-Agent" to "Potoq/test", "Range" to "bytes=50000-", "If-Range" to "\"v1\"")
+        assertThat(logged.map { it.first.lowercase() }).containsAtLeast("host", "accept-encoding")
+        assertThat(logged.map { it.first.lowercase() }).containsNoneOf("cookie", "authorization")
+        val line = "GET /a.bin HTTP/1.1\r\n".length
+        val headers = got.headers.sumOf { (n, v) -> n.length + 2 + v.length + 2 }
+        assertThat(entry.bytesSent).isEqualTo((line + headers + 2).toLong())
+    }
+
+    @Test fun credentialHeaderValuesAreHidden() {
+        val request = okhttp3.Request.Builder().url(url)
+            .header("Authorization", "Bearer secret").header("Cookie", "a=b").header("User-Agent", "Potoq/test").build()
+        assertThat(FileFetcher.redactedHeaders(request)).containsExactly(
+            "Authorization" to "(hidden)", "Cookie" to "(hidden)", "User-Agent" to "Potoq/test",
+        ).inOrder()
+        assertThat(FileFetcher.requestBytes(request)).isGreaterThan("Bearer secret".length.toLong())
+    }
+
+    @Test fun nothingSentMeansZeroBytesAndNoHeaders() = runTest {
+        val port = server.port
+        server.close()
+        val part = tmp.newFile("a.part").apply { delete() }
+        fetcher.fetch(spec, "http://${server.hostName}:$port/a.bin", body.size.toLong(), part, null, {}, {})
+        assertThat(recorder.entries).isNotEmpty()
+        recorder.entries.forEach {
+            assertThat(it.bytesSent).isEqualTo(0L)
+            assertThat(it.requestHeaders).isEmpty()
+        }
+    }
+
+    @Test fun headerCodecRoundTrips() {
+        val headers = listOf("Range" to "bytes=0-", "If-Range" to "\"a: b\"", "X-Empty" to "")
+        assertThat(SentHeaderCodec.decode(SentHeaderCodec.encode(headers))).isEqualTo(headers)
+        assertThat(SentHeaderCodec.decode("")).isEmpty()
     }
 
     @Test fun resumesWith206AndIfRange() = runTest {

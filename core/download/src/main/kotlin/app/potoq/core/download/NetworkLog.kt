@@ -7,13 +7,15 @@ interface NetworkLog {
     /** 최근순. */
     fun entries(): Flow<List<NetworkLogRecord>>
 
-    /** 보낸 바이트 합(요청 헤더 크기). */
+    /** 보낸 바이트 합(요청 줄 + 헤더, [NetworkLogRecord.bytesSent] 의 합). */
     fun totalBytesSent(): Flow<Long>
 }
 
 /**
  * 요청 한 번. [path] 는 쿼리를 뺀 경로(서명된 임시 주소의 토큰을 남기지 않는다).
  * [result] 는 COMPLETED, FAILED, CANCELLED, RESUMED(206 이어받기) 중 하나.
+ * [bytesSent]·[requestHeaders] 는 네트워크 인터셉터가 잡은 최종 요청(OkHttp 가 더한 Host·Connection 포함)이다.
+ * 자격 증명 헤더 값은 [HIDDEN] 으로 바꿔 저장한다(지금은 없다). 보내기 전에 끊기면 0 바이트, 빈 목록.
  */
 data class NetworkLogRecord(
     val id: Long,
@@ -26,8 +28,10 @@ data class NetworkLogRecord(
     val httpStatus: Int?,
     val result: String,
     val durationMs: Long,
+    val requestHeaders: List<Pair<String, String>> = emptyList(),
 ) {
     companion object {
+        const val HIDDEN = "(hidden)"
         const val PURPOSE_MODEL_DOWNLOAD = "MODEL_DOWNLOAD"
         const val COMPLETED = "COMPLETED"
         const val FAILED = "FAILED"
