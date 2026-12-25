@@ -54,9 +54,13 @@ data class SimilarKey(val basis: String) : NavKey
 @Serializable
 data class SimilarExternalKey(val uri: String) : NavKey
 
-/** SC-06 비교 보기(2~4장). [pickGroupId] 고르기에서 왔으면 묶음 id(하단 "N장 휴지통으로"). */
+/**
+ * SC-06 비교 보기(2~4장). [keep] = 고르기·검토에서 왔을 때 지금 남김 표지(`MediaRefs.encode`): 그 표지로 시작하고
+ * [완료]로 남긴 사진만 돌려준다. 비교 보기는 지우지 않는다(지우기는 고르기·검토 하단 버튼 하나).
+ * [pickGroupId] 는 예전 호출용으로 남겨 둔다(쓰지 않음).
+ */
 @Serializable
-data class CompareKey(val refs: String, val pickGroupId: Long? = null) : NavKey
+data class CompareKey(val refs: String, val pickGroupId: Long? = null, val keep: String? = null) : NavKey
 
 /** SC-08 앨범 상세. [album] = `AlbumId.encode()`. */
 @Serializable
