@@ -57,7 +57,8 @@ class ModelRuntime(
     private val npu = NpuDispatcher("potoq-npu")
 
     private val env by lazy { QnnEnvironment.from(context) }
-    private val factory by lazy { SessionFactory(env) }
+    private val notes = java.util.concurrent.ConcurrentHashMap<ModelKind, String>()
+    private val factory by lazy { SessionFactory(env, notes = notes) }
 
     private val locks = ALL.associateWith { Mutex() }
     private val openedFor = java.util.concurrent.ConcurrentHashMap<String, InstalledModelBundle>()
@@ -71,6 +72,11 @@ class ModelRuntime(
 
     private val _backends = MutableStateFlow<Map<String, ComputeBackend>>(emptyMap())
     override val backends: StateFlow<Map<String, ComputeBackend>> = _backends.asStateFlow()
+
+    /** 디버그 `state`: 모델별 마지막 열기 요약, 실행 오류 횟수, CPU 로만 쓰는 묶음. */
+    internal val sessionNotes: Map<ModelKind, String> get() = notes.toMap()
+    internal val runErrorCounts: Map<String, Int> get() = runErrors.toMap()
+    internal val cpuOnlyFamilies: Set<String> get() = cpuOnly.toSet()
 
     /** 지금 설치된 묶음 id(없으면 null). */
     val bundleId: String? get() = modelFiles.installed.value?.bundleId

@@ -30,6 +30,8 @@ class SessionFactory(
     private val env: QnnEnvironment,
     private val policy: RuntimePolicy = RuntimePolicy.DEFAULT,
     private val cpuThreads: Int = 4,
+    /** 모델별 마지막 열기 요약(디버그 `state` 가 읽는다). 경로 없음. */
+    private val notes: MutableMap<ModelKind, String> = java.util.concurrent.ConcurrentHashMap(),
 ) {
     /**
      * @param model 원본 ONNX(묶음 안, 읽기 전용).
@@ -61,6 +63,7 @@ class SessionFactory(
             NativeSessionConfig(ep = "CPU", symbolicDims = kind.symbolicDims, threads = cpuThreads),
         )
         val loadMs = ms(t0)
+        notes[kind] = "CPU load ${loadMs}ms reason=${reason ?: "-"}"
         PotoqLog.i(TAG) { "${kind.name}: CPU (load ${loadMs}ms, threads $cpuThreads, reason ${reason ?: "-"})" }
         return OpenedSession(kind, s, ComputeBackend.CPU, reason, SessionTimings(loadMs = loadMs))
     }
@@ -92,6 +95,7 @@ class SessionFactory(
             deleteCache(dir, kind)
             error("self-test cosine $cos < $SELF_TEST_MIN_COSINE")
         }
+        notes[kind] = "NPU ${if (compileMs > 0) "compiled ${compileMs}ms" else "cache"} load ${loadMs}ms cos=${"%.4f".format(cos)} ctx=${dir.name}"
         PotoqLog.i(TAG) { "${kind.name}: NPU ok (${if (compileMs > 0) "compile ${compileMs}ms, " else "cache hit, "}load ${loadMs}ms, selftest ${selfMs}ms cos=${"%.4f".format(cos)})" }
         return OpenedSession(kind, session, ComputeBackend.NPU, null, SessionTimings(compileMs, loadMs, selfMs))
     }
