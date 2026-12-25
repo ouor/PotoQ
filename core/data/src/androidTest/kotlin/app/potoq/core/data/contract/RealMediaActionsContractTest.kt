@@ -1,5 +1,6 @@
 package app.potoq.core.data.contract
 
+import app.potoq.core.media.exif.ExifReader
 import android.content.ContentUris
 import android.content.ContentValues
 import android.graphics.Bitmap
@@ -64,7 +65,7 @@ class RealMediaActionsContractTest : MediaActionsContract() {
         db = PotoqDatabases.build(context, Dispatchers.IO, NAME)
         val access = MediaAccess(context)
         syncer = MediaSyncer(db, db.mediaDao(), db.relinkDao(), MediaStoreScanner(context), access, Clock.SYSTEM, scope)
-        library = RealLibraryRepository(db, db.mediaDao(), AlbumScopes(db.albumDao(), Clock.SYSTEM), syncer, access)
+        library = RealLibraryRepository(db, db.mediaDao(), AlbumScopes(db.albumDao(), Clock.SYSTEM), syncer, access, ExifReader(context))
         actions = RealMediaActions(db, db.mediaDao(), db.mediaFlagDao(), MediaWriteRequests(context), syncer)
         trash = RealTrashRepository(db, db.mediaDao(), Clock.SYSTEM)
         insert(6)

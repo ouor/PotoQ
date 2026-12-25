@@ -13,6 +13,8 @@ import app.potoq.core.database.PotoqDatabases
 import app.potoq.core.database.media.rawQuery
 import app.potoq.core.domain.AlbumRepository
 import app.potoq.core.media.share.PdfBuilder
+import app.potoq.core.media.exif.ExifReader
+import app.potoq.core.media.share.PreparedCache
 import app.potoq.core.media.share.ShareFiles
 import app.potoq.core.media.store.MediaAccess
 import app.potoq.core.media.store.MediaStoreScanner
@@ -51,11 +53,12 @@ private class Env {
         db, db.mediaDao(), scopes,
         MediaSyncer(db, db.mediaDao(), db.relinkDao(), MediaStoreScanner(context), access, Clock.SYSTEM, scope),
         access,
+        ExifReader(context),
     )
     val albums = RealAlbumRepository(db, db.mediaDao(), db.albumDao(), scopes, Clock.SYSTEM, db.placeDao())
     val basket = RealBasketRepository(
         db, db.basketDao(), db.mediaDao(), db.sentRecordDao(), dagger.Lazy<AlbumRepository> { albums },
-        ShareFiles(context), PdfBuilder(context), Clock.SYSTEM, scope,
+        ShareFiles(context), PdfBuilder(context), PreparedCache(context), Clock.SYSTEM, scope,
     )
 
     suspend fun knownRefs(count: Int): List<MediaRef> =
