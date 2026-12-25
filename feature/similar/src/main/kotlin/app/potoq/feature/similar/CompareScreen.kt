@@ -208,7 +208,8 @@ private fun ComparePane(item: MediaItem, kept: Boolean, sharp: Boolean, zoom: Pa
         AsyncImage(
             model = request,
             contentDescription = null,
-            contentScale = ContentScale.Crop,
+            // 칸 안에 사진 전체(S2-51): 자르면 비교할 가장자리(프레임 양옆)가 안 보인다. 확대는 그대로.
+            contentScale = ContentScale.Fit,
             modifier = Modifier.fillMaxSize().graphicsLayer {
                 scaleX = zoom.scale
                 scaleY = zoom.scale
