@@ -225,23 +225,29 @@ fun SearchResultsScreen(initial: SearchQuery, nav: SearchResultsNav, viewModel: 
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
-                    Text(PotoqFormat.photos(r.count), style = MaterialTheme.typography.titleSmall, softWrap = false)
-                    // 분석 중에만 "· 분석한/전체장에서"(S2-06). 끝나면 사라진다. 숫자라 줄이지 않고 필요하면 줄바꿈.
+                Column(Modifier.weight(1f).padding(vertical = 4.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(PotoqFormat.photos(r.count), style = MaterialTheme.typography.titleSmall, softWrap = false)
+                        // 보는 동안 새로 맞는 사진이 생기면 자리를 바꾸지 않고 이 버튼만 보인다.
+                        if (hasUpdate) {
+                            IconButton(onClick = viewModel::refresh) {
+                                Icon(Icons.Rounded.Refresh, stringResource(R.string.refresh_results), tint = MaterialTheme.colorScheme.primary)
+                            }
+                        }
+                    }
+                    // 분석 중에만 "분석한/전체장에서"(S2-06). 끝나면 사라진다. 장수 아래 자기 줄(QA B-m26).
+                    // 숫자라 줄이지 않는다: 줄이 모자라면 "/" 에서만 줄바꿈하고 숫자 안에서는 끊지 않는다.
                     val coverage = status?.coverage ?: r.coverage
                     if (r.semanticAvailable && !coverage.isComplete) {
                         Text(
-                            stringResource(R.string.results_of_analyzed, PotoqFormat.number(coverage.analyzed), PotoqFormat.photos(coverage.total)),
+                            stringResource(
+                                R.string.results_of_analyzed,
+                                PotoqFormat.number(coverage.analyzed),
+                                PotoqFormat.photos(coverage.total),
+                            ).unbroken(),
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.weight(1f, fill = false).padding(start = 6.dp),
                         )
-                    }
-                    // 보는 동안 새로 맞는 사진이 생기면 자리를 바꾸지 않고 이 버튼만 보인다.
-                    if (hasUpdate) {
-                        IconButton(onClick = viewModel::refresh) {
-                            Icon(Icons.Rounded.Refresh, stringResource(R.string.refresh_results), tint = MaterialTheme.colorScheme.primary)
-                        }
                     }
                 }
                 SortButton(q.sort, viewModel::setSort)
@@ -490,3 +496,10 @@ private fun SaveSheet(
         actions = { SheetPrimaryButton(stringResource(R.string.save), { onSave(name.trim(), periodChoice != null && relative) }, enabled = name.isNotBlank()) },
     )
 }
+
+/**
+ * 줄바꿈은 문자열이 정한 자리(U+200B, 예: "/" 뒤)에서만. 그 밖의 글자 사이는 단어 결합자(U+2060)로 이어
+ * 숫자("1,164")나 "1,879장에서" 안에서 끊기지 않는다.
+ */
+internal fun String.unbroken(): String =
+    split('\u200B').joinToString("\u200B") { part -> part.toList().joinToString("\u2060") }

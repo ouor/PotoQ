@@ -68,5 +68,5 @@
     <string name="clear_conditions">조건 빼고 찾기</string>
     <string name="analysis_zero">분석 0%</string>
     <string name="analyze_now">지금 분석</string>
-    <string name="results_of_analyzed">· %1$s/%2$s에서</string>
+    <string name="results_of_analyzed">%1$s/\u200B%2$s에서</string>
 </resources>
