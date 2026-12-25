@@ -17,8 +17,10 @@ android {
             applicationIdSuffix = ".debug"
         }
         release {
-            // M0: R8 꺼 둠(바이트코드 검사는 축소 전 전체 클래스를 본다). M4 에 R8 + Baseline Profile.
-            isMinifyEnabled = false
+            // M4(코어 C): R8 축소·난독화 + 리소스 축소. 네트워크 검사는 R8 매핑으로 살아남은 클래스만 위반으로 본다(verifyNetworkIsolation<Variant>).
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }
         // :benchmark 용(코어 C): 릴리스와 같은 코드·검사, 디버그 서명, profileable. 출시물이 아니다.
         create("benchmark") {
