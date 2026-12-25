@@ -5,6 +5,7 @@ import app.potoq.core.model.ActionResult
 import app.potoq.core.model.CandidateParams
 import app.potoq.core.model.CleanupGroup
 import app.potoq.core.model.CleanupKind
+import app.potoq.core.model.CleanupReview
 import app.potoq.core.model.CleanupSummary
 import app.potoq.core.model.MediaItem
 import app.potoq.core.model.MediaRef
@@ -24,6 +25,18 @@ interface CleanupRepository {
 
     /** 묶음 목록(SIMILAR_BURST·DUPLICATE), 최근 것 먼저(O-02). 다른 종류면 IllegalArgumentException. */
     fun groups(kind: CleanupKind): Flow<PagingData<CleanupGroup>>
+
+    /**
+     * 한 번에 검토(SC-12R, S2-10). SIMILAR_BURST·DUPLICATE 의 모든 묶음, [groups] 와 같은 순서, 분석이 진행되면 다시 방출.
+     * 5천 장 라이브러리에서 첫 방출 1 s 이내. 다른 종류면 IllegalArgumentException.
+     */
+    fun review(kind: CleanupKind): Flow<CleanupReview>
+
+    /**
+     * 검토 화면의 [discard] 를 한 번에 휴지통으로(시스템 확인·되돌리기도 한 번). 지금 그 종류의 묶음 구성원이 아닌 것
+     * (그 사이 즐겨찾기·삭제 방지가 됐거나 이미 지워진 사진)은 조용히 뺀다. 결과는 [MediaActions.trash] 와 같다.
+     */
+    suspend fun applyReview(kind: CleanupKind, discard: Collection<MediaRef>): ActionResult
 
     /** "묶음 3/41" 이전/다음 이동용 id 목록(같은 순서). */
     fun groupIds(kind: CleanupKind): Flow<List<Long>>

@@ -29,6 +29,7 @@ import app.potoq.core.model.CleanupCard
 import app.potoq.core.model.CleanupGroup
 import app.potoq.core.model.CleanupKind
 import app.potoq.core.model.CleanupMember
+import app.potoq.core.model.CleanupReview
 import app.potoq.core.model.CleanupSummary
 import app.potoq.core.model.FailReason
 import app.potoq.core.model.MediaItem
@@ -92,6 +93,20 @@ class RealCleanupRepository @Inject constructor(
     override fun groups(kind: CleanupKind): Flow<PagingData<CleanupGroup>> {
         require(kind.isGrouped) { "$kind is not grouped" }
         return changes().map { PagingData.from(groupsOf(kind)) }.flowOn(Dispatchers.IO)
+    }
+
+    override fun review(kind: CleanupKind): Flow<CleanupReview> {
+        require(kind == CleanupKind.SIMILAR_BURST || kind == CleanupKind.DUPLICATE) { "$kind has no review" }
+        return changes().map { CleanupReview(kind, groupsOf(kind)) }.distinctUntilChanged().flowOn(Dispatchers.IO)
+    }
+
+    override suspend fun applyReview(kind: CleanupKind, discard: Collection<MediaRef>): ActionResult = withContext(Dispatchers.IO) {
+        require(kind == CleanupKind.SIMILAR_BURST || kind == CleanupKind.DUPLICATE) { "$kind has no review" }
+        val members = groupsOf(kind).flatMap { g -> g.members.map { it.item.ref } }.toSet()
+        val refs = discard.filter { it in members }.distinct()
+        if (refs.isEmpty()) return@withContext ActionResult.Done
+        picks.deleteOrphans()
+        actions.trash(refs)
     }
 
     override fun groupIds(kind: CleanupKind): Flow<List<Long>> {

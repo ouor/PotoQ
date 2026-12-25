@@ -65,7 +65,7 @@ data class CleanupMember(
     val inUserAlbum: Boolean,
 )
 
-/** 고르기 대상 묶음(SC-12). 추천 사진은 표지만, 미리 선택하지 않는다(O-03). */
+/** 고르기 대상 묶음(SC-12). 한 묶음 세부 화면에서는 추천 사진은 표지만. 검토 화면(SC-12R)은 [reviewKeep] 을 미리 남긴다. */
 data class CleanupGroup(
     val id: Long,
     val kind: CleanupKind,
@@ -75,6 +75,19 @@ data class CleanupGroup(
     val totalBytes: Long,
 ) {
     val recommended: MediaRef? get() = members.firstOrNull { it.isRecommended }?.item?.ref
+
+    /** 검토 화면에서 미리 남김으로 체크할 사진: 추천(가장 선명한) 1장 + 내 앨범에 든 사진(O-03 변경, S2-10). */
+    val reviewKeep: Set<MediaRef> get() = members.filter { it.isRecommended || it.inUserAlbum }.mapTo(LinkedHashSet()) { it.item.ref }
+}
+
+/**
+ * 한 번에 검토(SC-12R, S2-10): 한 종류의 모든 묶음을 세로로. 즐겨찾기·삭제 방지 사진은 이미 빠져 있다.
+ * [bundles] 는 [CleanupRepository.groups] 와 같은 순서(최근 묶음 먼저). 미리 남길 사진은 각 묶음의 [CleanupGroup.reviewKeep].
+ */
+data class CleanupReview(val kind: CleanupKind, val bundles: List<CleanupGroup>) {
+    /** 미리 체크된 상태 그대로 실행하면 휴지통으로 갈 사진. */
+    val defaultDiscard: List<CleanupMember> get() = bundles.flatMap { g -> g.reviewKeep.let { keep -> g.members.filter { it.item.ref !in keep } } }
+    val defaultDiscardBytes: Long get() = defaultDiscard.sumOf { it.item.sizeBytes }
 }
 
 /** 후보 목록 조건. [olderThanDays] 는 오래된 캡처(30/90/180). */

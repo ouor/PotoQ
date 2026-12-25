@@ -1,5 +1,6 @@
 package app.potoq.core.testing
 
+import app.potoq.core.model.ActionResult
 import app.potoq.core.model.CleanupKind
 import app.potoq.core.model.MediaFilter
 import app.potoq.core.model.ModelState
@@ -81,5 +82,29 @@ class FakeDataTest {
         assertTrue(items.size > 1)
         assertEquals(items.sortedBy { it.expiresAt }.map { it.expiresAt }, items.map { it.expiresAt })
         assertTrue(items.first().daysLeft < items.last().daysLeft)
+    }
+
+    @Test
+    fun reviewPrechecksSharpestAndAlbumPhotosAndAppliesOnce() = runTest {
+        val f = FakeDomain(FakeScenario(library = LibrarySize.MEDIUM))
+        val review = f.cleanup.review(CleanupKind.SIMILAR_BURST).first()
+        assertTrue(review.bundles.isNotEmpty())
+        review.bundles.forEach { g ->
+            assertTrue(g.members.none { it.item.isFavorite })
+            assertTrue(g.recommended!! in g.reviewKeep)
+            g.members.filter { it.inUserAlbum }.forEach { assertTrue(it.item.ref in g.reviewKeep) }
+        }
+        val discard = review.defaultDiscard.map { it.item.ref }
+        assertTrue(discard.isNotEmpty())
+
+        // 그 사이 즐겨찾기가 된 사진은 조용히 빠진다.
+        val favored = discard.first()
+        f.actions.setFavorite(listOf(favored), true)
+        assertEquals(ActionResult.Done, f.cleanup.applyReview(CleanupKind.SIMILAR_BURST, discard))
+        val trashed = f.world.current.trashed.keys
+        assertFalse(favored.id in trashed)
+        assertTrue(discard.drop(1).all { it.id in trashed })
+        val after = f.cleanup.review(CleanupKind.SIMILAR_BURST).first().bundles.flatMap { g -> g.members.map { it.item.ref } }.toSet()
+        assertTrue(discard.none { it in after })
     }
 }
