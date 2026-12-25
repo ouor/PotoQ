@@ -34,4 +34,22 @@ class VectorStoreTest {
         }
         dir.deleteRecursively()
     }
+
+    /** 노름 불변식(QuantizedVector 설명): 0.95 로 줄인 조각 벡터는 저장 뒤에도 점수가 0.95 배다(다시 정규화되지 않는다). */
+    @Test fun weightedVectorKeepsItsNormThroughTheStore() {
+        val dir = Files.createTempDirectory("vec").toFile()
+        val v = unit(7)
+        val tile = FloatArray(768) { v[it] * 0.95f }
+        assertThat(QuantizedVector.normOf(tile)).isWithin(1e-4f).of(0.95f)
+        assertThat(QuantizedVector.normOf(tile)).isAtLeast(QuantizedVector.MIN_NORM)
+        assertThat(QuantizedVector.normOf(v)).isAtMost(QuantizedVector.MAX_NORM)
+        VectorStore(dir, KotlinVectorKernel).use { s ->
+            s.reconcile(emptySet())
+            val slot = s.allocate()
+            s.put(slot, QuantizedVector.of(tile))
+            assertThat(s.get(slot)!!.norm()).isWithin(0.01f).of(0.95f)
+            assertThat(s.search(QuantizedVector.of(v), null, 1, -1f).single().second).isWithin(0.01f).of(0.95f)
+        }
+        dir.deleteRecursively()
+    }
 }

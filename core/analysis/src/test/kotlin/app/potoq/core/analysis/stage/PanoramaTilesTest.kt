@@ -1,5 +1,7 @@
 package app.potoq.core.analysis.stage
 
+import app.potoq.core.index.group.GroupingConfig
+import app.potoq.core.ml.vector.QuantizedVector
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -37,5 +39,13 @@ class PanoramaTilesTest {
         assertEquals(1345, PanoramaTiles.detailMaxSide(12000, 4000))
         assertEquals(1200, PanoramaTiles.detailMaxSide(1200, 400))
         assertEquals(4096, PanoramaTiles.detailMaxSide(60000, 1000))
+    }
+
+    /** 조각 하나가 정리 묶음의 중복(cos ≥ 0.97)을 만들지 못하고, 저장 노름 범위 안에 있다(아키텍처 리뷰 cycle2 m4). */
+    @Test fun tileWeightStaysBelowDuplicateCosineAndInsideTheNormRange() {
+        assertTrue(PanoramaTiles.TILE_WEIGHT < GroupingConfig().dupCosine)
+        assertTrue(PanoramaTiles.TILE_WEIGHT >= QuantizedVector.MIN_NORM)
+        val unit = FloatArray(QuantizedVector.DIM) { if (it == 0) 0.6f else if (it == 1) 0.8f else 0f }
+        assertEquals(PanoramaTiles.TILE_WEIGHT, QuantizedVector.normOf(PanoramaTiles.weighted(unit)), 1e-5f)
     }
 }

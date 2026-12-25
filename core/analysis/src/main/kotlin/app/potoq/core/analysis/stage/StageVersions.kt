@@ -8,8 +8,11 @@ import app.potoq.core.index.classify.Prompts
  * 묶음이 없으면(설치 전) 단계가 열리지 않으므로 값이 쓰이지 않는다.
  */
 internal object StageVersions {
-    /** 2: 넓은 파노라마 조각 벡터(S2-60). */
-    const val EMBED_LOGIC = 2
+    /**
+     * 첫 벡터(사진 전체, 하위 단계가 읽는 것)를 만드는 방식이 바뀔 때만 올린다. 올리면 품질·글자·분류까지 모든 사진이 다시 돈다.
+     * 파노라마 조각 벡터(S2-60)는 첫 벡터를 바꾸지 않으므로 올리지 않았다: 예전 파노라마만 [PanoramaBackfill] 이 다시 임베딩한다.
+     */
+    const val EMBED_LOGIC = 1
     const val QUALITY_LOGIC = 1
     const val CLASSIFY_LOGIC = 1
 

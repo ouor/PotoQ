@@ -27,6 +27,7 @@ class EmbedStage @Inject constructor(
     private val index: VectorIndex,
     private val dao: IndexDao,
     private val journal: EmbedJournal,
+    private val panoramaBackfill: PanoramaBackfill,
 ) : AnalysisStage {
     private val meter = StageMeter("embed")
     override val id = StageId.EMBED
@@ -47,6 +48,7 @@ class EmbedStage @Inject constructor(
     override suspend fun open(profile: PerformanceProfile): StageReadiness {
         mode = profile.perfMode()
         val backend = embedder.openImage() ?: return StageReadiness.Unavailable("image model not ready")
+        panoramaBackfill.runOnce(version)
         return StageReadiness.Ready(backend)
     }
 

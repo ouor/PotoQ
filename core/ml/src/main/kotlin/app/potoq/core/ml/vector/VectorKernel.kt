@@ -6,7 +6,13 @@ import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlin.math.sqrt
 
-/** int8 벡터 한 줄(768) + 대칭 scale. 실수 ≈ q · scale. L2 정규화된 벡터에서 만든다(ADR-0005). */
+/**
+ * int8 벡터 한 줄(768) + 대칭 scale. 실수 ≈ q · scale(ADR-0005). 점수 = 내적이라 노름이 그대로 점수 배율이 된다.
+ *
+ * 노름 불변식: 질의와 사진 첫 벡터는 단위 벡터(1). 넓은 파노라마 조각 벡터만 노름 < 1(PanoramaTiles.TILE_WEIGHT = 0.95)로
+ * 저장해 점수를 낮춘다(S2-60). 저장되는 벡터는 [MIN_NORM]..[MAX_NORM] 안이어야 한다(VectorIndex.put 이 검사).
+ * 그래서 저장된 벡터를 다시 정규화하면(norm 으로 나누기) 조각 가중치가 사라진다 — 하지 않는다.
+ */
 class QuantizedVector(val q: ByteArray, val scale: Float) {
     init {
         require(q.size == DIM) { "QuantizedVector must have $DIM values, got ${q.size}" }
@@ -15,12 +21,25 @@ class QuantizedVector(val q: ByteArray, val scale: Float) {
     companion object {
         const val DIM = 768
 
-        fun of(unit: FloatArray): QuantizedVector {
-            require(unit.size == DIM)
+        /** 저장 벡터 노름 하한: 조각 가중치(0.95)보다 넉넉히 아래. 이보다 작으면 어딘가 정규화가 빠졌다. */
+        const val MIN_NORM = 0.5f
+
+        /** 저장 벡터 노름 상한: 단위 벡터 + float 오차. */
+        const val MAX_NORM = 1.01f
+
+        fun normOf(v: FloatArray): Float {
+            var s = 0.0
+            for (x in v) s += (x * x).toDouble()
+            return sqrt(s).toFloat()
+        }
+
+        /** [v] = 단위 벡터, 또는 노름이 [MIN_NORM]..1 인 가중 벡터(클래스 설명). 노름은 scale 에 그대로 남는다. */
+        fun of(v: FloatArray): QuantizedVector {
+            require(v.size == DIM)
             var maxAbs = 0f
-            for (x in unit) maxAbs = maxOf(maxAbs, abs(x))
+            for (x in v) maxAbs = maxOf(maxAbs, abs(x))
             val s = if (maxAbs > 0f) maxAbs / 127f else 1f
-            val q = ByteArray(DIM) { i -> (unit[i] / s).roundToInt().coerceIn(-127, 127).toByte() }
+            val q = ByteArray(DIM) { i -> (v[i] / s).roundToInt().coerceIn(-127, 127).toByte() }
             return QuantizedVector(q, s)
         }
     }

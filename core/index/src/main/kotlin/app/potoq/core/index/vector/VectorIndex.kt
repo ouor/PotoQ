@@ -62,9 +62,17 @@ class VectorIndex(
         opened = true
     }
 
-    /** 사진 한 장(동영상이면 장면 여러 개)의 벡터를 바꿔 넣는다. [vectors] = L2 정규화 768차원. */
+    /**
+     * 사진 한 장의 벡터를 바꿔 넣는다. [vectors] 768차원: 첫 벡터 = 사진 전체(단위 벡터, 비슷한 사진·분류·정리 묶음이 쓴다),
+     * 그 뒤 = 동영상 장면(단위) 또는 넓은 파노라마 조각(노름 0.95, S2-60). 검색은 사진의 모든 벡터 중 최댓값이라
+     * 조각 하나가 맞은 파노라마가 0.95×코사인으로 섞일 수 있다(일반 사진의 "비슷한 사진" 포함). 노름 범위는 [QuantizedVector] 설명.
+     */
     suspend fun put(mediaId: Long, vectors: List<FloatArray>, backend: ComputeBackend) = locked {
         require(vectors.isNotEmpty())
+        for (v in vectors) {
+            val n = QuantizedVector.normOf(v)
+            require(n in QuantizedVector.MIN_NORM..QuantizedVector.MAX_NORM) { "vector norm $n outside ${QuantizedVector.MIN_NORM}..${QuantizedVector.MAX_NORM}" }
+        }
         val old = mediaSlots[mediaId] ?: IntArray(0)
         val slots = IntArray(vectors.size) { store.allocate() }
         vectors.forEachIndexed { i, v -> store.put(slots[i], QuantizedVector.of(v)) }

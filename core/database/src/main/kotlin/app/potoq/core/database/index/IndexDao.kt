@@ -39,6 +39,21 @@ interface IndexDao {
     @Query("SELECT COUNT(DISTINCT media_id) FROM vector_slot")
     suspend fun embeddedCount(): Int
 
+    /**
+     * 넓은 파노라마(긴 변 ≥ [minAspect]×짧은 변, 사진만)인데 벡터가 한 개뿐인 사진: 조각 벡터(S2-60) 전에 [embedVersion] 으로 임베딩됐다.
+     * 분석 장부의 embed 버전만 되돌려 그 사진들만 다시 임베딩한다(PanoramaBackfill).
+     */
+    @Query(
+        """
+        SELECT m.id FROM media m JOIN analysis a ON a.media_id = m.id
+        WHERE m.media_type = 1 AND m.is_trashed = 0 AND m.volume_present = 1 AND m.width > 0 AND m.height > 0
+          AND (m.width >= :minAspect * m.height OR m.height >= :minAspect * m.width)
+          AND a.embed_ver = :embedVersion
+          AND (SELECT COUNT(*) FROM vector_slot s WHERE s.media_id = m.id) < 2
+        """,
+    )
+    suspend fun panoramasWithoutTiles(embedVersion: Int, minAspect: Int): List<Long>
+
     @Query("SELECT COUNT(*) FROM vector_slot WHERE backend = :backend")
     suspend fun countByBackend(backend: Int): Int
 

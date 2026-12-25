@@ -15,7 +15,11 @@ import app.potoq.core.media.decode.AndroidMediaDecoder
 internal object PanoramaTiles {
     const val MIN_ASPECT = 3
 
-    /** 조각 벡터에 곱하는 값. 바꾸면 [StageVersions.EMBED_LOGIC] 도 올린다. */
+    /**
+     * 조각 벡터에 곱하는 값(노름 = 이 값, 단위 벡터가 아니다 — QuantizedVector 가 허용하는 범위 안).
+     * 정리 묶음의 중복 기준(CleanupGrouping.dupCosine 0.97)보다 낮아야 조각 하나로 중복이 되지 않는다(시험이 지킨다).
+     * 바꾸면 이미 저장된 조각에는 반영되지 않는다: 다시 임베딩할 방법(표시 파일 이름 바꾸기 등)을 함께 정한다.
+     */
     const val TILE_WEIGHT = 0.95f
 
     /** 조각 한 변을 이만큼 이상으로 디코딩한다(임베딩 축소와 같은 단계를 밟도록 224×2). */
