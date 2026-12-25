@@ -96,7 +96,8 @@ object MediaFilterSql {
                     KindChip.PHOTO -> "(m.media_type = ${MediaTypes.IMAGE} AND m.source != ${SourceCodes.SCREENSHOT})"
                     KindChip.VIDEO -> "m.media_type = ${MediaTypes.VIDEO}"
                     KindChip.SCREENSHOT -> "m.source = ${SourceCodes.SCREENSHOT}"
-                    KindChip.RECEIPT_DOCUMENT -> category(Category.RECEIPT_DOCUMENT).also { tables += CATEGORY_TABLES }
+                    KindChip.RECEIPT_DOCUMENT, KindChip.SLIDE_NOTE, KindChip.CHAT_CAPTURE, KindChip.SHOPPING_CAPTURE ->
+                        category(kind.category!!).also { tables += CATEGORY_TABLES }
                 }
             }
         }

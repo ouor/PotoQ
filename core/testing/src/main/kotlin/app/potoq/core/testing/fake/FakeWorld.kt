@@ -258,7 +258,7 @@ class FakeWorld(
         KindChip.PHOTO -> m.item.kind == MediaKind.IMAGE && m.item.source != MediaSource.SCREENSHOT
         KindChip.VIDEO -> m.item.kind == MediaKind.VIDEO
         KindChip.SCREENSHOT -> m.item.source == MediaSource.SCREENSHOT
-        KindChip.RECEIPT_DOCUMENT -> Category.RECEIPT_DOCUMENT in categoriesOf(s, m)
+        KindChip.RECEIPT_DOCUMENT, KindChip.SLIDE_NOTE, KindChip.CHAT_CAPTURE, KindChip.SHOPPING_CAPTURE -> chip.category!! in categoriesOf(s, m)
     }
 
     fun filtered(s: State, f: MediaFilter): List<FakeMedia> = s.media.filter { matches(s, it, f) }

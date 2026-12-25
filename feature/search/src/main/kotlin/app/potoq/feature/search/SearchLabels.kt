@@ -58,6 +58,9 @@ internal val KindChip.label: Int
         KindChip.VIDEO -> R.string.kind_video
         KindChip.SCREENSHOT -> R.string.kind_screenshot
         KindChip.RECEIPT_DOCUMENT -> R.string.kind_receipt
+        KindChip.SLIDE_NOTE -> R.string.kind_slide_note
+        KindChip.CHAT_CAPTURE -> R.string.kind_chat_capture
+        KindChip.SHOPPING_CAPTURE -> R.string.kind_shopping_capture
     }
 
 internal val MediaSource.label: Int

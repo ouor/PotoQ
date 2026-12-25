@@ -14,9 +14,18 @@ data class DateRange(val startMs: Long, val endMsExclusive: Long) {
     operator fun contains(epochMs: Long): Boolean = epochMs >= startMs && epochMs < endMsExclusive
 }
 
-/** 조건 칩 "종류"(S-05). 스크린샷·영수증은 분류/출처에서 계산된다. */
+/**
+ * 조건 칩 "종류"(S-05, S2-07 7개). 스크린샷은 출처, 나머지 넷은 자동 분류([Category])에서 계산된다.
+ * 분류 칩은 같은 이름의 자동 분류 앨범과 같은 사진이 나온다. 순서 = 화면 순서.
+ */
 @Serializable
-enum class KindChip { PHOTO, VIDEO, SCREENSHOT, RECEIPT_DOCUMENT }
+enum class KindChip(val category: Category? = null) {
+    PHOTO, VIDEO, SCREENSHOT,
+    RECEIPT_DOCUMENT(Category.RECEIPT_DOCUMENT),
+    SLIDE_NOTE(Category.SLIDE_NOTE),
+    CHAT_CAPTURE(Category.CHAT_CAPTURE),
+    SHOPPING_CAPTURE(Category.SHOPPING_CAPTURE),
+}
 
 /** 조건 칩 "보냄 여부"(S-12). */
 @Serializable

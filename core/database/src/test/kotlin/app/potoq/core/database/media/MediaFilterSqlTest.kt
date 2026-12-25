@@ -15,6 +15,7 @@ class MediaFilterSqlTest {
         MediaFilter(includeArchived = true),
         MediaFilter(photosOnly = true),
         MediaFilter(kinds = setOf(KindChip.RECEIPT_DOCUMENT), includeArchived = true),
+        MediaFilter(kinds = setOf(KindChip.SLIDE_NOTE, KindChip.CHAT_CAPTURE, KindChip.SHOPPING_CAPTURE)),
         MediaFilter(kinds = setOf(KindChip.PHOTO, KindChip.VIDEO), includeArchived = true),
         MediaFilter(sent = SentFilter.SENT, includeArchived = true),
         MediaFilter(sent = SentFilter.NOT_SENT),
@@ -45,4 +46,12 @@ class MediaFilterSqlTest {
 
     private fun tablesIn(sql: String): Set<String> =
         Regex("""\b(?:FROM|JOIN)\s+([a-z_]+)""").findAll(sql).map { it.groupValues[1] }.toSet()
+
+    /** S2-07: 분류 칩은 같은 이름의 자동 분류 조건을 그대로 쓴다. */
+    @Test fun categoryKindChipsUseCategoryCondition() {
+        for (chip in KindChip.entries.filter { it.category != null }) {
+            val w = MediaFilterSql.where(MediaFilter(kinds = setOf(chip)), null)
+            assertThat(w.clause).contains(MediaFilterSql.category(chip.category!!))
+        }
+    }
 }

@@ -30,6 +30,9 @@
     <string name="kind_video">동영상</string>
     <string name="kind_screenshot">스크린샷</string>
     <string name="kind_receipt">영수증·서류</string>
+    <string name="kind_slide_note">슬라이드·필기</string>
+    <string name="kind_chat_capture">대화 캡처</string>
+    <string name="kind_shopping_capture">쇼핑·주문 캡처</string>
     <string name="source_camera">카메라</string>
     <string name="source_kakao">카카오톡</string>
     <string name="source_screenshot">스크린샷</string>
