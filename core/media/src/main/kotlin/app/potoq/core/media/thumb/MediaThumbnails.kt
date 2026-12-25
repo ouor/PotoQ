@@ -29,7 +29,7 @@ import kotlin.coroutines.coroutineContext
  *
  * - `ContentResolver.loadThumbnail`(시스템 썸네일 캐시)을 크기 버킷 2개(256/512 px)로.
  * - **뷰어에는 쓰지 않는다**: 뷰어는 원본 content URI 를 Coil 기본 경로/telephoto 서브샘플링으로(#167).
- * - 메모리 캐시 키 = id + 버킷. 내용이 바뀐·지워진 사진은 동기화 변경([invalidate])으로 지운다.
+ * - 메모리 캐시 키 = id + 버킷. 내용이 바뀐·지워진 사진은 동기화가 끝날 때([invalidate]) 지운다(뷰어 원본 키도 함께).
  */
 object MediaThumbnails {
     const val SMALL = 256
@@ -43,12 +43,29 @@ object MediaThumbnails {
 
     fun memoryKey(ref: MediaRef, bucket: Int) = "t:${ref.id}:$bucket"
 
-    /** 지워진·바뀐 사진의 메모리 캐시 항목 제거. */
+    /**
+     * 지워진·바뀐 사진의 메모리 캐시 항목 제거: 썸네일(`t:<id>:*`)과 뷰어 원본(content URI 키). 키에 크기 등 extras 가
+     * 붙으므로 키 문자열로 찾아 지운다. 편집기가 같은 `_id` 로 덮어쓴 사진이 옛 모습으로 남지 않게 한다.
+     */
     fun invalidate(loader: ImageLoader, ids: Collection<Long>) {
         val cache = loader.memoryCache ?: return
-        for (id in ids) for (b in intArrayOf(SMALL, LARGE)) {
-            cache.remove(MemoryCache.Key("t:$id:$b"))
-        }
+        if (ids.isEmpty()) return
+        val wanted = ids.toHashSet()
+        cache.keys.filter { idOfKey(it.key) in wanted }.forEach(cache::remove)
+    }
+
+    /** 이 객체가 만든 모든 로더에서 [invalidate]. 동기화가 바뀐·지운 id 로 부른다. */
+    fun invalidate(ids: Collection<Long>) {
+        if (ids.isEmpty()) return
+        loaders.removeAll { it.get() == null }
+        loaders.forEach { ref -> ref.get()?.let { invalidate(it, ids) } }
+    }
+
+    /** 썸네일 키 또는 MediaStore content URI 키의 id. 아니면 null. */
+    internal fun idOfKey(key: String): Long? = when {
+        key.startsWith("t:") -> key.substring(2).substringBefore(':').toLongOrNull()
+        key.startsWith("content://media/") -> key.substringAfterLast('/').substringBefore('?').toLongOrNull()
+        else -> null
     }
 
     /** 그리드 디코딩 전용 스레드 4개(분석 디코딩 풀과 별도, ARCHITECTURE 2.9). */

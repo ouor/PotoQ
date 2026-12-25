@@ -13,6 +13,7 @@ import app.potoq.core.media.boundary.MediaChangeEvents
 import app.potoq.core.media.boundary.SyncPhase
 import app.potoq.core.media.store.MediaAccess
 import app.potoq.core.media.store.MediaStoreScanner
+import app.potoq.core.media.thumb.MediaThumbnails
 import app.potoq.core.database.write
 import app.potoq.core.model.AccessLevel
 import kotlinx.coroutines.CompletableDeferred
@@ -36,10 +37,10 @@ import javax.inject.Singleton
  * MediaStore → `media` 미러 동기화(ARCHITECTURE 2.6 r2, ADR-0006). 한 번에 하나만 돈다(Mutex).
  *
  * 볼륨마다 `sync_state(version, generation, zone)` 를 둔다.
- * - version·시간대가 바뀌었거나 처음이면 그 볼륨 전체(최신순 2,000행 페이지, 첫 페이지 즉시 반영).
+ * - version·시간대가 바뀌었거나 처음이면 그 볼륨 전체(최신순 2,000행 키셋 페이지, 첫 페이지 즉시 반영).
  * - 같으면 `GENERATION_MODIFIED > generation` 행만 읽어 반영.
  * - 휴지통 사진도 읽어 `is_trashed` 로 남긴다(되살리면 분석 결과 유지). 영구 삭제는 generation 에 드러나지 않으므로
- *   매번 `_id` 집합 차이로 찾는다.
+ *   매번 스캔이 끝난 뒤 `_id` 집합 차이로 찾는다(전체 동기화도 같다).
  * - 부분 접근(PARTIAL)은 선택 범위가 바뀌어도 generation 이 그대로라 매번 전체를 다시 읽는다(작은 집합).
  * - 사라진 볼륨은 행을 지우지 않고 숨긴다(`volume_present=0`).
  * 끝나면 사용자 데이터 재연결(media_sig) 후 [MediaChangeEvents.changes] 를 방출한다.
@@ -101,10 +102,13 @@ class MediaSyncer @Inject constructor(
         var fullResync = false
         var rowsRead = 0
 
-        // 사라진 볼륨은 숨기고, 다시 나타난 볼륨은 되살린다.
+        // 사라진 볼륨은 숨기고, 다시 나타난 볼륨은 되살린다. 이미 숨긴 볼륨은 다시 알리지 않는다.
         for (gone in dao.volumes() - volumes) {
-            removed += dao.idsIn(gone)
-            dao.setVolumePresent(gone, false)
+            val stillShown = dao.presentIdsIn(gone)
+            if (stillShown.isNotEmpty()) {
+                dao.setVolumePresent(gone, false)
+                removed += stillShown
+            }
         }
 
         for (volume in volumes.sorted()) {
@@ -117,36 +121,22 @@ class MediaSyncer @Inject constructor(
             if (full) {
                 if (state == null && _phase.value == SyncPhase.NEVER) _phase.value = SyncPhase.INITIAL
                 fullResync = fullResync || state != null
-                val seen = HashSet<Long>(before.size)
-                var offset = 0
-                while (true) {
-                    val page = scanner.page(volume, null, offset, PAGE, zone)
-                    rowsRead += page.rows.size
-                    applyRows(page.rows, before, added, modified, removed)
-                    page.rows.forEach { seen += it.id }
-                    offset += PAGE
-                    if (offset == PAGE) onDisplayable()
-                    if (page.isLast) break
+                var first = true
+                rowsRead += scanPages(volume, sinceGeneration = null, zone) { rows ->
+                    applyRows(rows, before, added, modified, removed)
+                    if (first) { first = false; onDisplayable() }
                 }
-                val gone = before - seen
-                deleteIds(gone)
-                removed += gone
-            } else {
-                if (generation > state.generation) {
-                    var offset = 0
-                    while (true) {
-                        val page = scanner.page(volume, state.generation, offset, PAGE, zone)
-                        rowsRead += page.rows.size
-                        applyRows(page.rows, before, added, modified, removed)
-                        offset += PAGE
-                        if (page.isLast) break
-                    }
+            } else if (generation > state.generation) {
+                rowsRead += scanPages(volume, sinceGeneration = state.generation, zone) { rows ->
+                    applyRows(rows, before, added, modified, removed)
                 }
-                val present = scanner.allIds(volume).toHashSet()
-                val gone = before.filterNot { it in present }
-                deleteIds(gone)
-                removed += gone
             }
+            // 삭제는 스캔이 끝난 뒤 지금 있는 id 집합과 비교해 정한다. 페이지에서 못 본 행을 지우지 않는다(스캔 도중
+            // 순서가 바뀌어도 사진을 잃지 않게). 전체·증분 모두 같은 방식.
+            val present = scanner.allIds(volume).toHashSet()
+            val gone = before.filterNot { it in present }
+            deleteIds(gone)
+            removed += gone
             dao.putSyncState(SyncStateEntity(volume, version, generation, clock.nowMs(), zone.id))
         }
 
@@ -157,6 +147,7 @@ class MediaSyncer @Inject constructor(
         PotoqLog.i(TAG) { "sync $stats" }
         _phase.value = SyncPhase.READY
         onDisplayable()
+        MediaThumbnails.invalidate(modified + removed)
         if (!change.isEmpty) _changes.emit(change)
     }
 
@@ -198,6 +189,24 @@ class MediaSyncer @Inject constructor(
                 old.dateModified != row.dateModified || old.sizeBytes != row.sizeBytes -> modified += row.id
             }
         }
+    }
+
+    /** 키셋 페이지로 끝까지 읽어 [onPage] 에 넘긴다. 읽은 행 수. */
+    private suspend fun scanPages(
+        volume: String,
+        sinceGeneration: Long?,
+        zone: ZoneId,
+        onPage: suspend (List<MediaEntity>) -> Unit,
+    ): Int {
+        var read = 0
+        var key: ScanKeyset.Key? = null
+        do {
+            val page = scanner.page(volume, sinceGeneration, key, PAGE, zone)
+            read += page.rows.size
+            onPage(page.rows)
+            key = page.next
+        } while (key != null)
+        return read
     }
 
     private suspend fun deleteIds(ids: Collection<Long>) {
