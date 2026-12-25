@@ -21,6 +21,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
@@ -62,6 +63,7 @@ import app.potoq.core.model.NetworkResult
 import app.potoq.core.model.SentHeader
 import app.potoq.core.ui.format.PotoqFormat
 import app.potoq.core.ui.permission.appSettingsIntent
+import kotlinx.coroutines.launch
 import java.time.Instant
 import java.time.ZoneId
 
@@ -78,12 +80,16 @@ fun SettingsScreen(nav: SettingsNav, viewModel: SettingsViewModel = hiltViewMode
     val s by viewModel.settings.collectAsStateWithLifecycle()
     val status by viewModel.status.collectAsStateWithLifecycle()
     val model by viewModel.model.collectAsStateWithLifecycle()
+    val modelSource by viewModel.modelSource.collectAsStateWithLifecycle()
     val log by viewModel.log.collectAsStateWithLifecycle()
     val sent by viewModel.sentBytes.collectAsStateWithLifecycle()
     val usage by viewModel.usage.collectAsStateWithLifecycle()
     val modelSize by viewModel.modelSize.collectAsStateWithLifecycle()
     val access by viewModel.access.collectAsStateWithLifecycle()
     val context = LocalContext.current
+    val chrome = app.potoq.core.ui.common.LocalAppChrome.current
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    val resources = androidx.compose.ui.platform.LocalResources.current
     var policySheet by rememberSaveable { mutableStateOf(false) }
     var modelSheet by rememberSaveable { mutableStateOf(false) }
     var licenseSheet by rememberSaveable { mutableStateOf(false) }
@@ -158,7 +164,12 @@ fun SettingsScreen(nav: SettingsNav, viewModel: SettingsViewModel = hiltViewMode
             SettingsItem(
                 title = stringResource(R.string.st_save_search_history),
                 icon = PotoqIcons.History,
-                trailing = SettingsTrailing.Toggle(s.saveSearchHistory) { on -> viewModel.update { it.copy(saveSearchHistory = on) } },
+                // 2B-14: 끄면 기록을 바로 지우고 "최근 검색 N개 지움"(찾기 홈 메뉴와 같은 스낵바).
+                trailing = SettingsTrailing.Toggle(s.saveSearchHistory) { on ->
+                    viewModel.setSaveSearchHistory(on) { wiped ->
+                        scope.launch { chrome.snackbar.showSnackbar(resources.getString(R.string.st_search_history_wiped, wiped)) }
+                    }
+                },
             )
             val m = model
             SettingsItem(
@@ -217,12 +228,11 @@ fun SettingsScreen(nav: SettingsNav, viewModel: SettingsViewModel = hiltViewMode
             subtitle = usage?.let { u -> stringResource(R.string.st_model_ready, PotoqFormat.bytes(u.modelBytes), PotoqFormat.date(ready.installedAt)) },
             onDismissRequest = { modelSheet = false },
             body = {
-                // S2-42: 설치 때 확인한 manifest 의 SHA-256 앞 8자리 + 검증됨. 버전 = bundleId.
-                ModelFactRow(stringResource(R.string.st_model_version), ready.bundleId)
-                ModelFactRow(
-                    stringResource(R.string.st_model_check),
-                    stringResource(R.string.st_model_verified, ready.manifestSha256.take(8)),
-                )
+                // 2B-17: 버전 = 릴리스 태그, SHA-256 = 받은 파일들의 sha256sum 결과의 해시(전체, 길게 눌러 복사).
+                // manifestSha256 은 내부 무결성 표시라 보이지 않는다(sha256sum 으로 재현할 수 없다).
+                val source = modelSource
+                ModelFactRow(stringResource(R.string.st_model_version), source?.version?.ifEmpty { null } ?: ready.bundleId)
+                source?.sha256?.ifEmpty { null }?.let { HashRow(stringResource(R.string.st_model_sha256), it) }
             },
         ) {
             SheetSecondaryButton(stringResource(R.string.st_model_redownload), { modelSheet = false; viewModel.redownloadModel() })
@@ -414,6 +424,7 @@ private fun resultLabel(r: NetworkResult): String = stringResource(
  * S2-44 연결 상세: 요청 주소, 보낸 헤더(보낸 순서 그대로: 쿠키·기기 ID 가 없음이 목록으로 보인다), 받은·보낸 바이트.
  * 보낸 바이트는 목록 합계·개인정보 화면 숫자에 그대로 더해지는 값(Core C: SUM(bytes_sent)).
  */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 private fun LogDetailSheet(e: NetworkLogEntry, onDismiss: () -> Unit) {
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
@@ -427,9 +438,27 @@ private fun LogDetailSheet(e: NetworkLogEntry, onDismiss: () -> Unit) {
                 Modifier.heightIn(max = 520.dp).verticalScroll(rememberScrollState()).padding(bottom = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
+                // 2B-20: 요청 줄(없으면 숨김) + 전체 주소(가운데 줄임, 길게 눌러 전체 복사). 가린 쿼리는 "(숨김)".
+                val hidden = stringResource(R.string.nl_hidden)
+                e.requestLine?.let { line ->
+                    Text(stringResource(R.string.nl_request), style = MaterialTheme.typography.labelLarge, color = muted)
+                    Text(line.replace(SentHeader.HIDDEN, hidden), style = mono, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.MiddleEllipsis)
+                    Spacer(Modifier.size(8.dp))
+                }
                 Text(stringResource(R.string.nl_url), style = MaterialTheme.typography.labelLarge, color = muted)
-                // 주소는 줄이면 확인할 수 없다: 줄을 바꿔 전부 보인다.
-                Text("https://${e.host}${e.path}", style = mono)
+                val url = e.url.replace(SentHeader.HIDDEN, hidden)
+                val context = androidx.compose.ui.platform.LocalContext.current
+                val copyLabel = stringResource(R.string.nl_copy)
+                Text(
+                    url,
+                    style = mono,
+                    maxLines = 1,
+                    overflow = androidx.compose.ui.text.style.TextOverflow.MiddleEllipsis,
+                    modifier = Modifier.fillMaxWidth().combinedClickable(onClick = {}, onLongClickLabel = copyLabel, onLongClick = {
+                        context.getSystemService(android.content.ClipboardManager::class.java)
+                            ?.setPrimaryClip(android.content.ClipData.newPlainText(null, url))
+                    }),
+                )
                 if (e.requestHeaders.isNotEmpty()) {
                     Spacer(Modifier.size(8.dp))
                     Text(stringResource(R.string.nl_headers, e.requestHeaders.size), style = MaterialTheme.typography.labelLarge, color = muted)
@@ -524,6 +553,25 @@ private fun ModelSourceRow(name: String, detail: String) {
     Column {
         Text(name, style = MaterialTheme.typography.bodyLarge)
         Text(detail, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+/** SHA-256 전체: 이름 아래 64자(고정폭, 줄바꿈). 길게 누르면 복사(시스템이 복사됨을 알린다). */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+@Composable
+private fun HashRow(label: String, hash: String) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    androidx.compose.foundation.layout.Column(
+        Modifier
+            .fillMaxWidth()
+            .combinedClickable(onClick = {}, onLongClick = {
+                context.getSystemService(android.content.ClipboardManager::class.java)
+                    ?.setPrimaryClip(android.content.ClipData.newPlainText(label, hash))
+            })
+            .padding(vertical = 6.dp),
+    ) {
+        Text(label, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(hash, style = MaterialTheme.typography.bodyMedium.copy(fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace))
     }
 }
 

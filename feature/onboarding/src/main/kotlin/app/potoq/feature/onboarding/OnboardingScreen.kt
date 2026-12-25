@@ -213,6 +213,8 @@ private fun DownloadPage(
             else -> stringResource(R.string.onb_download_title)
         },
         onPrimary = onDownload,
+        // 받는 곳(2B-17): 실제 첫 연결 호스트(core:download 설정 주소에서). 사실 한 줄, 설명 없음.
+        primaryCaption = requirements?.source?.host?.ifEmpty { null },
         onBack = onBack,
         secondaryLabel = stringResource(R.string.onb_later),
         onSecondary = onLater,

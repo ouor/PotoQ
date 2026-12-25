@@ -28,8 +28,8 @@
     <string name="st_model_download">받기</string>
     <string name="st_model_redownload">다시 받기</string>
     <string name="st_model_version">버전</string>
-    <string name="st_model_check">확인</string>
-    <string name="st_model_verified">검증됨 · %1$s</string>
+    <string name="st_model_sha256">SHA-256</string>
+    <string name="st_search_history_wiped">최근 검색 %1$d개 지움</string>
     <string name="st_storage">저장 공간</string>
     <string name="st_access">사진 접근</string>
     <string name="st_access_full">모든 사진</string>
@@ -68,6 +68,8 @@
     <string name="nl_cancelled">끊김</string>
     <string name="nl_resumed">이어받음</string>
     <string name="nl_url">주소</string>
+    <string name="nl_request">요청</string>
+    <string name="nl_copy">주소 복사</string>
     <string name="nl_headers">보낸 헤더 %1$d개</string>
     <string name="nl_hidden">(숨김)</string>
     <string name="nl_received">받은 데이터</string>

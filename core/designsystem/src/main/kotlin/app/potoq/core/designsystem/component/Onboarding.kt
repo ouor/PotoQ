@@ -43,6 +43,8 @@ fun OnboardingPage(
     secondaryLabel: String? = null,
     onSecondary: () -> Unit = {},
     header: (@Composable ColumnScope.() -> Unit)? = null,
+    /** 주 버튼 바로 아래 한 줄 정보(예: 받는 곳 "github.com", 2B-17). 안내 문장은 넣지 않는다. */
+    primaryCaption: String? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     Column(modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
@@ -63,6 +65,15 @@ fun OnboardingPage(
         }
         Column(Modifier.padding(horizontal = 24.dp, vertical = 16.dp)) {
             PotoqBigButton(primaryLabel, onPrimary, enabled = primaryEnabled)
+            if (primaryCaption != null) {
+                Text(
+                    primaryCaption,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                )
+            }
             if (secondaryLabel != null) {
                 TextButton(onClick = onSecondary, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(top = 4.dp)) {
                     Text(secondaryLabel, style = MaterialTheme.typography.titleMedium)

@@ -48,11 +48,22 @@ class SettingsViewModel @Inject constructor(
     val modelSize: StateFlow<Long?> = kotlinx.coroutines.flow.flow { emit(models.requirements().downloadBytes) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
+    /** 분석 파일 출처(2B-17): 버전(릴리스 태그)과 받은 파일들의 SHA-256(`sha256sum` 결과의 해시). */
+    val modelSource: StateFlow<app.potoq.core.model.ModelSource?> = kotlinx.coroutines.flow.flow { emit(models.requirements().source) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
     init {
         usageLog.screen("settings")
     }
 
     /** 바뀐 설정 항목 이름만 남긴다(값은 남기지 않는다). */
+    /** 최근 검색 저장(2B-14): 찾기 홈 메뉴와 같은 길. 끄면 기록을 바로 지우고 지운 개수를 [onWiped] 로. */
+    fun setSaveSearchHistory(on: Boolean, onWiped: (Int) -> Unit = {}) = viewModelScope.launch {
+        val wiped = settingsRepo.setSaveSearchHistory(on)
+        usageLog.action(if (on) "search_history_on" else "search_history_off", wiped)
+        if (wiped > 0) onWiped(wiped)
+    }
+
     fun update(transform: (Settings) -> Settings) = viewModelScope.launch {
         var changed = emptyList<String>()
         settingsRepo.update { old -> transform(old).also { changed = changedFields(old, it) } }
