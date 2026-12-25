@@ -52,6 +52,7 @@ import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.mapLatest
+import app.potoq.core.ui.format.PotoqFormat
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -138,6 +139,17 @@ class ViewerViewModel @Inject constructor(
             }
         }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), InfoState())
+
+    /** 지금 사진의 촬영 정보 조각(셔터·조리개·ISO). 고르기·검토 뷰어 머리글(2B-16)에만 쓴다. */
+    val shot: StateFlow<List<String>> = combine(reviewToken, current) { t, r -> if (t == null) null else r }
+        .mapLatest { ref ->
+            ref?.let { runCatching { library.details(it) }.getOrNull() }
+                ?.let { PotoqFormat.shot(it.exposureTimeS, it.fNumber, it.iso) }.orEmpty()
+        }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    /** 열 수 없는 사진 화면(2B-11)의 파일 이름. 화면에만 쓴다(로그에 남기지 않는다). */
+    suspend fun displayName(ref: MediaRef): String? = runCatching { library.details(ref)?.displayName }.getOrNull()
 
     /** 움직이는 사진이면 그 동영상 구간(가짜 데이터는 늘 null). */
     val motion: StateFlow<MotionVideo?> = current.mapLatest { ref -> ref?.takeIf { it.kind == MediaKind.IMAGE }?.let { viewer.motionVideo(it) } }

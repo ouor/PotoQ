@@ -38,6 +38,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -124,7 +125,9 @@ import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 import me.saket.telephoto.zoomable.ZoomSpec
+import app.potoq.core.ui.format.isRaw
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.runtime.produceState
 import androidx.compose.ui.platform.testTag
 import androidx.compose.foundation.layout.statusBarsPadding
 import kotlin.math.roundToInt
@@ -168,6 +171,7 @@ private fun ViewerContent(nav: ViewerNav, viewModel: ViewerViewModel, tapped: Me
     val startIndex by viewModel.startIndex.collectAsStateWithLifecycle()
     val item by viewModel.item.collectAsStateWithLifecycle()
     val reviewKeep by viewModel.reviewKeep.collectAsStateWithLifecycle()
+    val shot by viewModel.shot.collectAsStateWithLifecycle()
     val features by viewModel.features.collectAsStateWithLifecycle()
     val modelState by viewModel.model.collectAsStateWithLifecycle()
     val textBlocks by viewModel.textBlocks.collectAsStateWithLifecycle()
@@ -191,6 +195,8 @@ private fun ViewerContent(nav: ViewerNav, viewModel: ViewerViewModel, tapped: Me
     var pagerRef by remember { mutableStateOf<MediaRef?>(null) }
     // 지금 페이지의 확대 비율(%). 표지는 페이저 밖 겹에서 그린다(B-M7).
     var zoomPercent by remember { mutableStateOf<Int?>(null) }
+    // 페이저 순번(1부터)과 전체 장수. 고르기·검토 뷰어 머리글 "2/3"(2B-16).
+    var position by remember { mutableStateOf<Pair<Int, Int>?>(null) }
     var pagerMoving by remember { mutableStateOf(false) }
 
     val launcher = rememberPlatformRequestLauncher { }
@@ -244,7 +250,14 @@ private fun ViewerContent(nav: ViewerNav, viewModel: ViewerViewModel, tapped: Me
                 VideoPlayerPage(foreign.uri, Uri.parse(foreign.uri), current = true, onTap = { chromeVisible = !chromeVisible }) {}
             } else {
                 // 보낸 앱의 provider 는 믿지 않는다(보안 c2 #4): 한도 있는 Fetcher(10 s / 64 MB, core:media)로만 읽는다.
-                ZoomablePhoto(ForeignImage(foreign.uri), placeholderKey = null, onTap = { chromeVisible = !chromeVisible })
+                // 열 수 없을 때(2B-11): 깨진 사진 + 파일 이름 + [다른 앱으로 열기]. 이름은 실패했을 때만 묻는다.
+                ZoomablePhoto(
+                    ForeignImage(foreign.uri),
+                    placeholderKey = null,
+                    onTap = { chromeVisible = !chromeVisible },
+                    brokenName = { context.foreignDisplayName(Uri.parse(foreign.uri)) },
+                    openElsewhere = { context.openElsewhere(Uri.parse(foreign.uri), foreign.mime) },
+                )
             }
         } else if (start != null && pages.itemCount > 0) {
             LaunchedEffect(Unit) { ViewerOpenTrace.endPhase(ViewerOpenTrace.DATA) }
@@ -257,6 +270,7 @@ private fun ViewerContent(nav: ViewerNav, viewModel: ViewerViewModel, tapped: Me
                     .collect { ref -> if (ref != null) viewModel.onPage(ref) }
             }
             LaunchedEffect(pager.settledPage) { zoomPercent = null }
+            LaunchedEffect(pager) { snapshotFlow { pager.settledPage + 1 to pager.pageCount }.collect { position = it } }
             LaunchedEffect(pager, pages) {
                 snapshotFlow { pager.isScrollInProgress to pages.itemSnapshotList.getOrNull(pager.currentPage)?.ref }
                     .collect { (moving, ref) -> pagerMoving = moving; pagerRef = ref }
@@ -298,6 +312,8 @@ private fun ViewerContent(nav: ViewerNav, viewModel: ViewerViewModel, tapped: Me
                         current = pager.currentPage == index,
                         originalLongPx = maxOf(page.width, page.height).takeIf { it > 0 },
                         onZoomPercent = { if (pager.settledPage == index) zoomPercent = it },
+                        brokenName = { viewModel.displayName(page.ref) },
+                        openElsewhere = { context.openElsewhere(MediaImages.contentUri(page.ref), page.mime) },
                     )
                 }
             }
@@ -329,9 +345,41 @@ private fun ViewerContent(nav: ViewerNav, viewModel: ViewerViewModel, tapped: Me
 
         val current = item
         AnimatedVisibility(chromeVisible || showInfo, enter = fadeIn(), exit = fadeOut(), modifier = Modifier.align(Alignment.TopCenter)) {
+            // 고르기·검토에서 연 뷰어(2B-16): "2/3 · 오전 7:23:29" + 아래 줄 "1/250 ƒ/2.8 ISO 400"(연속 촬영을 가른다).
+            // 그 밖: 한 줄 짧은 날짜만(S2-23), 시각은 정보 패널 첫 줄에 있다.
+            val pickHeader = reviewKeep != null && current != null
+            val pos = position
             PotoqTopBar(
-                // 한 줄 짧은 날짜만(S2-23): 시각은 정보 패널 첫 줄에 있다.
-                title = current?.let { PotoqFormat.dateShort(it.takenAt) } ?: "",
+                title = when {
+                    current == null -> ""
+                    pickHeader && pos != null -> "${pos.first}/${pos.second} · ${PotoqFormat.timeSeconds(current.takenAt)}"
+                    pickHeader -> PotoqFormat.timeSeconds(current.takenAt)
+                    else -> PotoqFormat.dateShort(current.takenAt)
+                },
+                subtitle = if (pickHeader) shot.joinToString(" ").ifEmpty { null } else null,
+                // M13 RAW(2B-18): 날짜 오른쪽에 같은 알약.
+                titleContent = if (current?.isRaw == true) {
+                    {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f, fill = false)) {
+                                Text(
+                                    when {
+                                        pickHeader && pos != null -> "${pos.first}/${pos.second} · ${PotoqFormat.timeSeconds(current.takenAt)}"
+                                        pickHeader -> PotoqFormat.timeSeconds(current.takenAt)
+                                        else -> PotoqFormat.dateShort(current.takenAt)
+                                    },
+                                    style = MaterialTheme.typography.titleLarge,
+                                    maxLines = 1,
+                                )
+                                if (pickHeader && shot.isNotEmpty()) Text(shot.joinToString(" "), style = MaterialTheme.typography.bodySmall)
+                            }
+                            Spacer(Modifier.width(8.dp))
+                            app.potoq.core.designsystem.component.RawBadge()
+                        }
+                    }
+                } else {
+                    null
+                },
                 onBack = nav.back,
                 containerColor = PotoqTheme.colors.photoScrimTop,
                 actions = {
@@ -492,6 +540,10 @@ private fun ZoomablePhoto(
     originalLongPx: Int? = null,
     /** 확대 비율(%) 알림. 확대 안 했거나 모르면 null. */
     onZoomPercent: (Int?) -> Unit = {},
+    /** 열 수 없을 때 보일 파일 이름(실패했을 때만 부른다). 모르면 null. */
+    brokenName: (suspend () -> String?)? = null,
+    /** 열 수 없을 때 [다른 앱으로 열기]. null 이면 버튼 없음. */
+    openElsewhere: (() -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val zoomState = rememberZoomableState(zoomSpec = ZoomSpec(maxZoomFactor = 8f))
@@ -525,9 +577,34 @@ private fun ZoomablePhoto(
         onDoubleClick = remember(originalLongPx) { FitOrActualSize(originalLongPx) },
     )
     ZoomPercentReporter(zoomState, originalLongPx, onZoomPercent)
-    if (failed) {
-        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            Icon(PotoqIcons.BrokenImage, null, tint = Color.White, modifier = Modifier.size(56.dp))
+    if (failed) BrokenPhoto(brokenName, openElsewhere)
+}
+
+/** 열 수 없는 사진(2B-11): 깨진 사진 모양, 파일 이름(가운데 줄임), [다른 앱으로 열기]. 검은 빈 화면 없음. */
+@Composable
+private fun BrokenPhoto(name: (suspend () -> String?)?, openElsewhere: (() -> Unit)?) {
+    val shown by produceState<String?>(null, name) { value = runCatching { name?.invoke() }.getOrNull()?.let(::cleanName) }
+    Column(
+        Modifier.fillMaxSize().padding(horizontal = 32.dp),
+        verticalArrangement = Arrangement.Center,
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Icon(PotoqIcons.BrokenImage, null, tint = Color.White, modifier = Modifier.size(56.dp))
+        shown?.let {
+            Spacer(Modifier.height(12.dp))
+            PotoqFileNameText(it, color = Color.White.copy(alpha = 0.8f), style = MaterialTheme.typography.bodyMedium)
+        }
+        if (openElsewhere != null) {
+            Spacer(Modifier.height(24.dp))
+            androidx.compose.material3.OutlinedButton(
+                onClick = openElsewhere,
+                colors = androidx.compose.material3.ButtonDefaults.outlinedButtonColors(contentColor = Color.White),
+                border = androidx.compose.foundation.BorderStroke(1.dp, Color.White.copy(alpha = 0.5f)),
+            ) {
+                Icon(PotoqIcons.OpenWith, null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.size(8.dp))
+                Text(stringResource(R.string.v_open_with))
+            }
         }
     }
 }
