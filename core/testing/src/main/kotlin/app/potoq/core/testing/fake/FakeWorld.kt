@@ -16,6 +16,7 @@ import app.potoq.core.model.MotionKind
 import app.potoq.core.model.PickProgress
 import app.potoq.core.model.SearchHistoryEntry
 import app.potoq.core.model.SearchQuery
+import app.potoq.core.model.SearchSort
 import app.potoq.core.model.SentFilter
 import app.potoq.core.model.SentRecord
 import app.potoq.core.model.ShareTarget
@@ -188,8 +189,19 @@ class FakeWorld(
             }
             memberCache
         }
-        return cache.getOrPut(a.id) { computeAlbumMembers(s, a) }
+        cache[a.id]?.let { return it }
+        // 저장한 검색 앨범은 검색으로 계산하고, 검색 조건(matches)은 보관·보호 앨범 구성원을 본다.
+        // 그 앨범 자신이 보관·보호면 자기 자신을 다시 계산하게 되므로, 계산 중인 앨범은 비어 있는 것으로 본다.
+        val inProgress = computing.get()
+        if (!inProgress.add(a.id)) return emptySet()
+        try {
+            return cache.getOrPut(a.id) { computeAlbumMembers(s, a) }
+        } finally {
+            inProgress.remove(a.id)
+        }
     }
+
+    private val computing = ThreadLocal.withInitial { HashSet<Long>() }
 
     @Volatile private var memberCacheState: State? = null
     @Volatile private var memberCache = java.util.concurrent.ConcurrentHashMap<Long, Set<Long>>()
@@ -197,7 +209,10 @@ class FakeWorld(
     private fun computeAlbumMembers(s: State, a: FakeAlbum): Set<Long> = when (a.type) {
         AlbumType.CATEGORY -> s.visible.filter { a.category in categoriesOf(s, it) }.map { it.id }.toSet()
         AlbumType.PLACE -> (s.visible.filter { it.place == a.place }.map { it.id } + a.members).toSet() - a.excluded
-        AlbumType.SMART -> (s.visible.filter { m -> a.query?.let { FakeSearch.textMatches(m, it.text) } ?: false }.map { it.id }).toSet() - a.excluded
+        // 실제 matchingIds 와 같다: 검색 첫 화면 결과(조건·접근 범위·관련도 0.3 접기 반영, "그 밖의 결과" 제외) - 뺀 사진.
+        AlbumType.SMART -> a.query?.takeUnless { it.isEmpty }
+            ?.let { q -> searchScores(s, q, semanticDone = true).filter { onFirstScreen(q, it.second.score) }.mapTo(HashSet()) { it.first.id } - a.excluded }
+            .orEmpty()
         else -> a.members.toSet()
     }
 
@@ -244,6 +259,23 @@ class FakeWorld(
 
     fun filtered(s: State, f: MediaFilter): List<FakeMedia> = s.media.filter { matches(s, it, f) }
 
+    /** 검색이 맞춘 사진과 점수(조건 통과 + 점수 0.05 이상). [FakeSearchRepository] 와 저장한 검색 앨범이 같이 쓴다. */
+    internal fun searchScores(s: State, query: SearchQuery, semanticDone: Boolean): List<Pair<FakeMedia, FakeSearch.Score>> {
+        val candidates = filtered(s, query.filter)
+        if (query.text.isBlank()) return candidates.map { it to CONDITION_ONLY }
+        val semanticAvailable = modelReady()
+        val analyzed = analyzedIds(s)
+        return candidates.mapNotNull { m ->
+            val isAnalyzed = m.id in analyzed
+            val sc = FakeSearch.score(m, query.text, semantic = semanticAvailable && semanticDone && isAnalyzed, ocrDone = isAnalyzed, memo = s.memos[m.id])
+            if (sc.score < 0.05f) null else m to sc
+        }
+    }
+
+    /** 첫 화면에 남는가: 조건만 있거나 날짜순이면 전부, 아니면 관련도 [FOLD] 이상(아래는 "그 밖의 결과"). */
+    internal fun onFirstScreen(query: SearchQuery, score: Float): Boolean =
+        query.text.isBlank() || query.sort == SearchSort.DATE || score >= FOLD
+
     /** 분석이 끝난 사진 수. 최근 것부터 분석된다(X-01). */
     fun analyzedCount(total: Int): Int = (total * analysisFraction(scenarios.current.analysis)).toInt()
 
@@ -259,6 +291,9 @@ class FakeWorld(
 
     companion object {
         const val DAY_MS = 86_400_000L
+        /** 검색 첫 화면 관련도 하한. 아래는 "그 밖의 결과"로 접힌다. */
+        const val FOLD = 0.3f
+        private val CONDITION_ONLY = FakeSearch.Score(1f, emptySet(), null)
         const val ID_BASE = 1_000_000L
 
         fun analysisFraction(a: AnalysisScenario): Float = when (a) {

@@ -158,22 +158,14 @@ class FakeSearchRepository @Inject constructor(private val world: FakeWorld) : S
     internal fun compute(s: FakeWorld.State, query: SearchQuery, semanticDone: Boolean): SearchResult {
         val semanticAvailable = world.modelReady()
         val analyzed = world.analyzedIds(s)
-        val candidates = world.filtered(s, query.filter)
         val total = s.visible.count { world.accessible(s, it) }
         val coverage = AnalysisCoverage(analyzed.size, total)
         if (query.isEmpty) return SearchResult(query, SearchPhase.COMPLETE, emptyList(), emptyList(), coverage, semanticAvailable)
 
-        val hits = if (query.text.isBlank()) {
-            candidates.map { SearchHit(world.item(s, it), 1f, emptySet()) }
-        } else {
-            candidates.mapNotNull { m ->
-                val isAnalyzed = m.id in analyzed
-                val sc = FakeSearch.score(m, query.text, semantic = semanticAvailable && semanticDone && isAnalyzed, ocrDone = isAnalyzed, memo = s.memos[m.id])
-                if (sc.score < 0.05f) null else SearchHit(world.item(s, m), sc.score, sc.matched, sc.snippet)
-            }
-        }
-        val fold = 0.3f
-        val (main, others) = if (query.text.isBlank() || query.sort == SearchSort.DATE) hits to emptyList() else hits.partition { it.score >= fold }
+        // 저장한 검색 앨범도 같은 함수로 구성원을 정한다(앨범 수 = 첫 화면 수).
+        val (main, others) = world.searchScores(s, query, semanticDone)
+            .map { (m, sc) -> SearchHit(world.item(s, m), sc.score, sc.matched, sc.snippet) }
+            .partition { world.onFirstScreen(query, it.score) }
         val groups = main.groupBy { it.item.dayKey }.map { (day, list) ->
             SearchGroup(day, list.sortedByDescending { it.score }, list.maxOf { it.score })
         }.let { g -> if (query.sort == SearchSort.RELEVANCE && query.text.isNotBlank()) g.sortedByDescending { it.bestScore } else g.sortedByDescending { it.dayKey } }
