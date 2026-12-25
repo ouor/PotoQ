@@ -51,7 +51,9 @@ class ResultCountLineTest {
         val action = fetchSemanticsNode().config.getOrNull(SemanticsActions.GetTextLayoutResult)
         assertTrue("no text layout", action?.action?.invoke(results) == true)
         val layout = results.single()
-        assertFalse("text overflows its box: ${layout.layoutInput.text}", layout.hasVisualOverflow)
+        // 폭만 본다: hasVisualOverflow 는 테마 줄 높이 때문에 잘림이 없어도 켜진다(QA 451cba0, "81장" 1.0 에서도 실패).
+        // 543daa1 회귀처럼 칸이 글자보다 좁으면 softWrap=false 글자는 폭이 넘친다.
+        assertFalse("text wider than its box: ${layout.layoutInput.text}", layout.didOverflowWidth)
         assertTrue("one line only", layout.lineCount == 1)
     }
 
