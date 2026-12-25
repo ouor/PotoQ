@@ -113,7 +113,8 @@ private fun Storage(s: CleanupSummary) {
         label = stringResource(R.string.cleanup_reclaimable),
         amount = PotoqFormat.bytes(s.reclaimableBytes),
         usedFraction = used / total.toFloat(),
-        freeUpFraction = (s.reclaimableBytes / total.toFloat()).coerceAtMost(used / total.toFloat()),
+        // 확보 가능이 전체의 1% 남짓이면 막대에서 안 보이므로 최소 폭을 준다(0이면 그리지 않음).
+        freeUpFraction = if (s.reclaimableBytes <= 0) 0f else (s.reclaimableBytes / total.toFloat()).coerceAtLeast(MIN_FREE_UP).coerceAtMost(used / total.toFloat()),
         legend = listOf(
             stringResource(R.string.cleanup_used, PotoqFormat.bytes(used)) to PotoqTheme.colors.storageUsed,
             stringResource(R.string.cleanup_free_up, PotoqFormat.bytes(s.reclaimableBytes)) to PotoqTheme.colors.storageFreeUp,
@@ -143,3 +144,5 @@ internal val CleanupKind.title: Int
         CleanupKind.LARGE_VIDEO -> R.string.kind_large_video
         else -> R.string.kind_burst // DAY_PICK(그 날 고르기) 등 카드에 나오지 않는 종류
     }
+
+private const val MIN_FREE_UP = 0.02f

@@ -100,7 +100,8 @@ class CleanupListViewModel @Inject constructor(
         if (refs.isNotEmpty()) selectionActions.delete(refs)
     }
 
+    /** 휴지통으로 보낸 뒤 남은 후보(빼 둔 것·경고에서 건너뛴 것)는 선택 없이 둔다. */
     fun onTrashed() {
-        _pick.update { it.copy(toggled = emptyMap()) }
+        _pick.value = CandidatePick(allMode = false)
     }
 }
