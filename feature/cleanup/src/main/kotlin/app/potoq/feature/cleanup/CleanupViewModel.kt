@@ -22,6 +22,8 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import app.potoq.core.model.MediaRef
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.first
@@ -43,6 +45,8 @@ class CleanupViewModel @Inject constructor(
     private val usage: UsageLog,
     /** 검토 화면에서 지운 뒤 이 탭에서 띄우는 되돌리기(복원도 시스템 확인이 필요할 수 있다). */
     val selectionActions: SelectionActions,
+    private val reviewMarks: ReviewMarks,
+    private val saved: androidx.lifecycle.SavedStateHandle,
 ) : ViewModel() {
 
     init {
@@ -83,7 +87,34 @@ class CleanupViewModel @Inject constructor(
 
     fun analyzeNow() = viewModelScope.launch { analysis.analyzeAllNow() }
 
+    /**
+     * 검토에서 지운 뒤의 되돌리기(10초). 화면이 아니라 여기(SavedStateHandle)에 끝 시각과 함께 두어,
+     * 회전·탭 이동으로 화면이 다시 붙으면 남은 시간만큼 다시 띄운다(리뷰 Minor 7).
+     */
+    private val _undo = MutableStateFlow(
+        saved.get<String>(SAVED_UNDO_REFS)?.let { refs ->
+            PendingUndo(app.potoq.core.model.MediaRefs.decode(refs), saved.get<Long>(SAVED_UNDO_UNTIL) ?: 0L)
+        }?.takeIf { it.until > System.currentTimeMillis() },
+    )
+    val pendingUndo: StateFlow<PendingUndo?> = _undo
+
+    fun offerUndo(refs: List<MediaRef>) {
+        if (refs.isEmpty()) return
+        val p = PendingUndo(refs, System.currentTimeMillis() + UNDO_MS)
+        _undo.value = p
+        saved[SAVED_UNDO_REFS] = app.potoq.core.model.MediaRefs.encode(refs)
+        saved[SAVED_UNDO_UNTIL] = p.until
+    }
+
+    fun undoFinished() {
+        _undo.value = null
+        saved.remove<String>(SAVED_UNDO_REFS)
+        saved.remove<Long>(SAVED_UNDO_UNTIL)
+    }
+
     fun setOldCaptureDays(days: Int) = viewModelScope.launch {
+        // 기간이 바뀌면 오래된 캡처 검토의 표지는 다른 후보에 대한 것이다: 처음으로(리뷰 Major 4).
+        if (days != params.value.olderThanDays) reviewMarks.clear(CleanupKind.OLD_CAPTURE)
         settings.update { it.copy(oldCaptureDays = days) }
         usage.action("old_capture_days", days)
     }
@@ -95,3 +126,10 @@ class CleanupViewModel @Inject constructor(
         return id.takeIf { (cleanup.group(it).first()?.members?.size ?: 0) >= 2 }
     }
 }
+
+/** 검토 뒤 되돌리기 대기(끝 시각 [until], epoch ms). */
+data class PendingUndo(val refs: List<MediaRef>, val until: Long)
+
+private const val UNDO_MS = 10_000L
+private const val SAVED_UNDO_REFS = "cleanup.undo.refs"
+private const val SAVED_UNDO_UNTIL = "cleanup.undo.until"

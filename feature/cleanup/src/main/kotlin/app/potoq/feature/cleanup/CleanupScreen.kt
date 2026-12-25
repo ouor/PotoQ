@@ -2,10 +2,8 @@ package app.potoq.feature.cleanup
 
 import androidx.compose.runtime.LaunchedEffect
 import app.potoq.core.ui.common.LocalAppChrome
-import app.potoq.core.designsystem.component.showUndo
 import app.potoq.core.ui.selection.SelectionEffects
 import app.potoq.core.model.MediaRefs
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.Flow
 import androidx.compose.foundation.layout.Arrangement
@@ -77,14 +75,22 @@ fun CleanupScreen(nav: CleanupNav, viewModel: CleanupViewModel = hiltViewModel()
     val trashedFmt = stringResource(R.string.pick_trashed, "%s")
     val undoLabel = stringResource(R.string.pick_undo)
     LaunchedEffect(nav.reviewTrashed) {
-        nav.reviewTrashed.collect { encoded ->
-            val refs = MediaRefs.decode(encoded)
-            if (refs.isNotEmpty()) launch {
-                if (chrome.snackbar.showUndo(trashedFmt.format(PotoqFormat.photos(refs.size)), undoLabel)) {
-                    viewModel.selectionActions.undoTrash(refs)
-                }
-            }
-        }
+        nav.reviewTrashed.collect { encoded -> viewModel.offerUndo(MediaRefs.decode(encoded)) }
+    }
+    // 되돌리기 대기는 뷰 모델에 있다: 회전·탭 이동으로 이 효과가 취소돼도 다시 붙으면 남은 시간만큼 다시 띄운다.
+    val pendingUndo by viewModel.pendingUndo.collectAsStateWithLifecycle()
+    LaunchedEffect(pendingUndo) {
+        val p = pendingUndo ?: return@LaunchedEffect
+        val left = p.until - System.currentTimeMillis()
+        val acted = left > 0 && kotlinx.coroutines.withTimeoutOrNull(left) {
+            chrome.snackbar.showSnackbar(
+                trashedFmt.format(PotoqFormat.photos(p.refs.size)),
+                actionLabel = undoLabel,
+                duration = androidx.compose.material3.SnackbarDuration.Indefinite,
+            )
+        } == androidx.compose.material3.SnackbarResult.ActionPerformed
+        if (acted) viewModel.selectionActions.undoTrash(p.refs)
+        viewModel.undoFinished()
     }
 
     Column(Modifier.fillMaxSize()) {
