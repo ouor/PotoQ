@@ -8,7 +8,7 @@ import kotlinx.coroutines.flow.Flow
 
 /**
  * 분석 장부 접근(소유: 코어 C, 스키마 리뷰: 코어 B). 큐는 저장하지 않고 이 조회로 만든다(ARCHITECTURE 2.7):
- * 미러(`media`) LEFT JOIN 장부, 단계 버전이 현재보다 낮고 실패 3회 미만, 휴지통·빠진 볼륨 제외.
+ * 미러(`media`) LEFT JOIN 장부, 단계 버전이 현재 값과 다르고(합성 버전, r5 12) 실패 3회 미만, 휴지통·빠진 볼륨 제외.
  * 버전 인자를 0 으로 주면 그 단계는 조건에서 빠진다(준비 안 된 단계).
  */
 @Dao
@@ -23,8 +23,8 @@ interface AnalysisDao {
                COALESCE(a.fail_count, 0) AS failCount
         FROM media m LEFT JOIN analysis a ON a.media_id = m.id
         WHERE m.is_trashed = 0 AND m.volume_present = 1 AND COALESCE(a.fail_count, 0) < :maxFailures
-          AND (COALESCE(a.embed_ver, 0) < :embed OR COALESCE(a.quality_ver, 0) < :quality
-               OR COALESCE(a.ocr_ver, 0) < :ocr OR COALESCE(a.classify_ver, 0) < :classify)
+          AND ((:embed > 0 AND COALESCE(a.embed_ver, 0) <> :embed) OR (:quality > 0 AND COALESCE(a.quality_ver, 0) <> :quality)
+               OR (:ocr > 0 AND COALESCE(a.ocr_ver, 0) <> :ocr) OR (:classify > 0 AND COALESCE(a.classify_ver, 0) <> :classify))
         ORDER BY (m.id IN (:priority)) DESC, (m.sort_key >= :recentFrom) DESC, m.sort_key DESC, m.id DESC
         LIMIT :limit
         """,
@@ -81,7 +81,7 @@ interface AnalysisDao {
         """
         SELECT
           (SELECT COUNT(*) FROM media m JOIN analysis a ON a.media_id = m.id
-             WHERE m.is_trashed = 0 AND m.volume_present = 1 AND a.embed_ver >= :embedVersion AND :embedVersion > 0) AS analyzed,
+             WHERE m.is_trashed = 0 AND m.volume_present = 1 AND a.embed_ver = :embedVersion AND :embedVersion > 0) AS analyzed,
           (SELECT COUNT(*) FROM media m WHERE m.is_trashed = 0 AND m.volume_present = 1) AS total
         """,
     )
@@ -92,7 +92,7 @@ interface AnalysisDao {
         """
         SELECT
           (SELECT COUNT(*) FROM media m JOIN analysis a ON a.media_id = m.id
-             WHERE m.is_trashed = 0 AND m.volume_present = 1 AND a.ocr_ver >= :ocrVersion AND :ocrVersion > 0) AS analyzed,
+             WHERE m.is_trashed = 0 AND m.volume_present = 1 AND a.ocr_ver = :ocrVersion AND :ocrVersion > 0) AS analyzed,
           (SELECT COUNT(*) FROM media m WHERE m.is_trashed = 0 AND m.volume_present = 1) AS total
         """,
     )

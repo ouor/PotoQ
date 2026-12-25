@@ -24,6 +24,8 @@ data class BatchResult(
     val processed: Int,
     val exhausted: Boolean,
     val stopped: Boolean = false,
+    /** 배치의 모든 사진이 다시 시도할 수 있는 실패였다: 실행기는 잠시 쉬고 다시 돈다(ml 리뷰 M2). */
+    val backoff: Boolean = false,
     val modelReady: Boolean,
     val backend: ComputeBackend?,
     val changedDayKeys: Set<Int>,
@@ -61,6 +63,7 @@ class AnalysisEngine @Inject constructor(
                 is StageReadiness.Unavailable -> PotoqLog.i(TAG) { "stage ${stage.id} unavailable: ${r.detail}" }
             }
         }
+        closeOverDependencies(ready)
         val modelReady = ready.keys.any { it.id == StageId.EMBED } || stages.none { it.id == StageId.EMBED }
         if (ready.isEmpty()) return@coroutineScope BatchResult(0, exhausted = true, modelReady = modelReady, backend = null, changedDayKeys = emptySet())
 
@@ -89,6 +92,8 @@ class AnalysisEngine @Inject constructor(
         }
 
         val records = ArrayList<StageRecord>()
+        var retryableOnly = 0
+        val sessionErrors = LinkedHashSet<AnalysisStage>()
         val changedDays = HashSet<Int>()
         var processed = 0
         var lastBackend: ComputeBackend? = null
@@ -108,16 +113,20 @@ class AnalysisEngine @Inject constructor(
             input.use { d ->
                 val plan = plan(item, ready.keys)
                 if (d.failure != null) {
-                    if (!d.failure.retryable) plan.forEach { records += StageRecord(item.media.ref.id, it.id, it.version, RecordResult.Failed(d.failure.code)) }
+                    val code = if (d.failure.retryable) retryLimitCode(item.media.ref.id, DECODE_KEY, d.failure.code) else d.failure.code
+                    if (code == null) retryableOnly++ else plan.forEach { records += StageRecord(item.media.ref.id, it.id, it.version, RecordResult.Failed(code)) }
                     return@use
                 }
+                clearRetries(item.media.ref.id, DECODE_KEY)
+                var retriedHere = false
                 val doneNow = item.done.toMutableMap()
                 for (stage in plan) {
-                    if (!stage.dependsOn.all { dep -> (doneNow[dep] ?: 0) >= (versions[dep] ?: Int.MAX_VALUE) }) continue
+                    if (!stage.dependsOn.all { dep -> (doneNow[dep] ?: 0) == versions[dep] }) continue
                     val outcome = runCatching { stage.process(StageInput(item.media, d.image, d.frames)) }
                         .getOrElse { e -> if (e is kotlinx.coroutines.CancellationException) throw e else StageOutcome.Failed(true, e.toString()) }
                     when (outcome) {
                         is StageOutcome.Done -> {
+                            clearRetries(item.media.ref.id, stage.id.name)
                             records += StageRecord(item.media.ref.id, stage.id, stage.version, RecordResult.Done(outcome.backend))
                             doneNow[stage.id] = stage.version
                             lastBackend = outcome.backend
@@ -127,18 +136,33 @@ class AnalysisEngine @Inject constructor(
                             records += StageRecord(item.media.ref.id, stage.id, stage.version, RecordResult.NotApplicable)
                             doneNow[stage.id] = stage.version
                         }
-                        is StageOutcome.Failed -> if (!outcome.retryable) {
-                            PotoqLog.w(TAG) { "stage ${stage.id} failed: ${outcome.detail}" }
-                            records += StageRecord(item.media.ref.id, stage.id, stage.version, RecordResult.Failed("STAGE_${stage.id}"))
+                        is StageOutcome.Failed -> {
+                            if (outcome.detail.startsWith(SESSION_ERROR_PREFIX)) sessionErrors += stage
+                            val code = if (outcome.retryable) retryLimitCode(item.media.ref.id, stage.id.name, "STAGE_${stage.id}") else "STAGE_${stage.id}"
+                            if (code == null) {
+                                retriedHere = true
+                            } else {
+                                PotoqLog.w(TAG) { "stage ${stage.id} failed: ${outcome.detail}" }
+                                records += StageRecord(item.media.ref.id, stage.id, stage.version, RecordResult.Failed(code))
+                            }
                         }
                     }
                 }
+                if (retriedHere) retryableOnly++
                 processed++
             }
         }
         ledger.commit(records)
+        // 세션 오류(ORT_*): 그 단계를 닫는다. 다음 배치의 open() 이 세션을 다시 만들고, NPU 가 안 되면 CPU 로 연다(2.1).
+        sessionErrors.forEach { st ->
+            PotoqLog.w(TAG) { "stage ${st.id} session error, reopening next batch" }
+            runCatching { st.close() }
+        }
         if (changedDays.isNotEmpty()) postStages.forEach { runCatching { it.afterBatch(changedDays) }.onFailure { e -> PotoqLog.w(TAG, e) { "post ${it.name}" } } }
-        BatchResult(processed, exhausted = false, stopped = stopped, modelReady = modelReady, backend = lastBackend ?: ready.values.firstOrNull(), changedDayKeys = changedDays)
+        // 아무것도 기록하지 못한 배치(ml 리뷰 M1b): 다시 시도할 실패만 있었다면 쉬었다가, 아니면 끝.
+        val backoff = !stopped && records.isEmpty() && retryableOnly > 0
+        val exhausted = !stopped && records.isEmpty() && !backoff
+        BatchResult(processed, exhausted = exhausted, stopped = stopped, backoff = backoff, modelReady = modelReady, backend = lastBackend ?: ready.values.firstOrNull(), changedDayKeys = changedDays)
     }
 
     /** 사진이 지워지거나 바뀜: 단계 결과를 버리고(단계별 forget) 바뀐 것은 장부를 초기화. */
@@ -149,10 +173,40 @@ class AnalysisEngine @Inject constructor(
         if (modified.isNotEmpty()) ledger.reset(modified)
     }
 
+    /** (사진, 단계) 별 연속 재시도 수. 프로세스 안에서만 센다(재시작하면 다시 [RETRY_LIMIT] 번). */
+    private val retries = HashMap<Pair<Long, String>, Int>()
+
+    private fun clearRetries(mediaId: Long, key: String) = synchronized(retries) { retries.remove(mediaId to key) }
+
+    /** 다시 시도할 실패 한 번 더. [RETRY_LIMIT] 번째면 기록할 실패 코드, 아니면 null(기록하지 않음). */
+    private fun retryLimitCode(mediaId: Long, key: String, code: String): String? = synchronized(retries) {
+        val n = (retries[mediaId to key] ?: 0) + 1
+        if (n >= RETRY_LIMIT) {
+            retries.remove(mediaId to key)
+            "RETRY_LIMIT_$code"
+        } else {
+            retries[mediaId to key] = n
+            null
+        }
+    }
+
+    /** 의존 단계가 준비되지 않은 단계를 뺀다(ml 리뷰 M1a). 빼지 않으면 그 단계 때문에 같은 사진이 매 배치 다시 뽑힌다. */
+    private fun closeOverDependencies(ready: MutableMap<AnalysisStage, ComputeBackend>) {
+        while (true) {
+            val readyIds = ready.keys.mapTo(HashSet()) { it.id }
+            val blocked = ready.keys.filter { !readyIds.containsAll(it.dependsOn) }
+            if (blocked.isEmpty()) return
+            blocked.forEach {
+                PotoqLog.i(TAG) { "stage ${it.id} skipped: dependency not ready" }
+                ready.remove(it)
+            }
+        }
+    }
+
     suspend fun closeStages() = stages.forEach { it.close() }
 
     private fun plan(item: LedgerItem, ready: Collection<AnalysisStage>): List<AnalysisStage> =
-        ordered.filter { it in ready && (item.done[it.id] ?: 0) < it.version }
+        ordered.filter { it in ready && (item.done[it.id] ?: 0) != it.version }
 
     private class Failure(val retryable: Boolean, val code: String)
 
@@ -191,6 +245,13 @@ class AnalysisEngine @Inject constructor(
         const val BATCH_SIZE = 32
         const val DECODE_PARALLELISM = 4
         const val CHANNEL_BUFFER = 8
+
+        /** 같은 사진·단계가 다시 시도할 실패를 이만큼 거듭하면 실패로 기록한다(fail_count +1, 3번이면 큐에서 빠짐). */
+        const val RETRY_LIMIT = 5
+        private const val DECODE_KEY = "DECODE"
+
+        /** stageCatching 이 ORT 오류에 붙이는 접두어(코어 A). 세션을 다시 만들어야 한다는 뜻. */
+        private const val SESSION_ERROR_PREFIX = "ORT_"
         private const val TAG = "Analysis"
     }
 }

@@ -38,6 +38,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withTimeoutOrNull
 import java.util.concurrent.atomic.AtomicBoolean
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -110,13 +111,11 @@ class AnalysisController @Inject constructor(
     /** 모델(분석 파일) 설치 여부. */
     val modelInstalled: Flow<Boolean> = modelFiles.installed.map { it != null }.distinctUntilChanged()
 
-    /** 도메인 진행 상태. 처음 구독하면 실행기도 시작한다. */
-    val status: Flow<AnalysisStatus> by lazy {
-        start()
+    /** 도메인 진행 상태. 부수 효과 없음(실행기는 앱 시작 때 [start], ARCHITECTURE 12). */
+    val status: Flow<AnalysisStatus> =
         combine(inputs, coverage, runtime) { i, c, r -> toStatus(i, c, r) }.distinctUntilChanged()
-    }
 
-    /** 실행기 시작(여러 번 불러도 한 번). 앱 시작 또는 첫 status 구독 때. */
+    /** 실행기 시작(여러 번 불러도 한 번). 앱 시작 때 AppInitializer 가 부른다. */
     fun start() {
         if (!started.compareAndSet(false, true)) return
         scope.launch { consumeMediaChanges() }
@@ -172,6 +171,7 @@ class AnalysisController @Inject constructor(
     /** @return true = 큐가 비었다. */
     private suspend fun runBatches(runner: Runner): Boolean {
         var processedTotal = 0
+        var backoffMs = 0L
         try {
             while (true) {
                 device.refreshHeadroom()
@@ -203,6 +203,16 @@ class AnalysisController @Inject constructor(
                     return true
                 }
                 if (result.stopped) return false
+                if (result.backoff) {
+                    // 배치 전체가 다시 시도할 실패(세션 오류 등): 같은 사진을 쉬지 않고 다시 돌지 않는다(ml 리뷰 M2).
+                    backoffMs = if (backoffMs == 0L) BACKOFF_FIRST_MS else (backoffMs * 2).coerceAtMost(BACKOFF_MAX_MS)
+                    PotoqLog.i(TAG) { "$runner backoff ${backoffMs / 1000}s" }
+                    setRuntime(force = true) { it.copy(running = false) }
+                    val wakeBefore = inputs.value.wake
+                    withTimeoutOrNull(backoffMs) { inputs.first { it.wake != wakeBefore || !decide(runner, it).canRun } }
+                } else {
+                    backoffMs = 0L
+                }
             }
         } finally {
             setRuntime(force = true) { it.copy(running = false) }
@@ -259,6 +269,8 @@ class AnalysisController @Inject constructor(
     private companion object {
         const val TAG = "Analysis"
         const val RECENT_WINDOW_MS = 90L * 24 * 60 * 60 * 1000
+        const val BACKOFF_FIRST_MS = 30_000L
+        const val BACKOFF_MAX_MS = 10 * 60_000L
         val RETRYABLE = setOf(PauseReason.THERMAL, PauseReason.BATTERY_HOT)
     }
 }
