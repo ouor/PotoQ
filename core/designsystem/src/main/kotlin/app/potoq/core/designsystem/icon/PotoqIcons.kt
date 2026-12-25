@@ -51,7 +51,6 @@ import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.ImageSearch
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.LocationOff
-import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.MoreHoriz
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.MotionPhotosOn
@@ -113,7 +112,6 @@ object PotoqIcons {
     val Add: ImageVector = Icons.Rounded.Add
     val Check: ImageVector = Icons.Rounded.Check
     val Search: ImageVector = Icons.Rounded.Search
-    val Mic: ImageVector = Icons.Rounded.Mic
     val Sort: ImageVector = Icons.AutoMirrored.Rounded.Sort
 
     val Similar: ImageVector = Icons.Rounded.ImageSearch
