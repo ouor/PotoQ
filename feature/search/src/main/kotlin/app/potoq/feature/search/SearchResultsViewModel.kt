@@ -93,8 +93,25 @@ class SearchResultsViewModel @Inject constructor(
     /** 화면 키로 처음 한 번. */
     fun start(initial: SearchQuery) {
         if (_query.value != null) return
-        _query.value = initial
-        _text.value = initial.text
+        val q = normalize(initial)
+        _query.value = q
+        _text.value = q.text
+    }
+
+    /**
+     * 화면에서 다루기 쉬운 모양으로: 상대 기간은 오늘 기준 범위로 펼치고(칩·시트가 범위로 동작),
+     * 조건 없이 글자만 있는 기록("지난달 영수증")은 다시 해석해 기간 칩으로 뺀다.
+     */
+    private fun normalize(q: SearchQuery): SearchQuery {
+        q.relativePeriod?.let { preset ->
+            val range = PeriodWord.entries.firstOrNull { it.preset(search) == preset }?.range(search)
+            if (range != null) return q.copy(filter = q.filter.copy(period = range), relativePeriod = null)
+        }
+        if (q.filter.period == null && q.relativePeriod == null && q.text.isNotBlank()) {
+            val p = search.parse(q.text)
+            if (p.period != null) return q.copy(text = p.remainingText, filter = q.filter.copy(period = p.period!!.range))
+        }
+        return q
     }
 
     fun setText(value: String) {

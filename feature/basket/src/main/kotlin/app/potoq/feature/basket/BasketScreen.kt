@@ -126,7 +126,8 @@ fun BasketScreen(nav: BasketNav, viewModel: BasketViewModel = hiltViewModel()) {
     val list = items ?: return
     Column(Modifier.fillMaxSize()) {
         PotoqTopBar(
-            title = if (list.isEmpty()) stringResource(R.string.basket_title) else "${stringResource(R.string.basket_title)} ${PotoqFormat.photos(list.size)}",
+            title = stringResource(R.string.basket_title),
+            subtitle = if (list.isEmpty()) null else "${PotoqFormat.photos(list.size)} · ${PotoqFormat.bytes(list.sumOf { it.sizeBytes })}",
             onBack = nav.back,
             actions = {
                 if (list.isNotEmpty()) TextButton(onClick = viewModel::clear) { Text(stringResource(R.string.basket_clear)) }

@@ -5,7 +5,7 @@
     <string name="basket_clear">비우기</string>
     <string name="basket_empty">빈 바구니</string>
     <string name="basket_cleared">바구니 비움</string>
-    <string name="basket_strip_location">위치 정보 빼기</string>
+    <string name="basket_strip_location">위치 정보 빼고 보내기</string>
     <string name="basket_send">%1$s 보내기</string>
     <string name="basket_pdf">PDF로 만들기</string>
     <string name="basket_save_album">앨범으로 저장</string>

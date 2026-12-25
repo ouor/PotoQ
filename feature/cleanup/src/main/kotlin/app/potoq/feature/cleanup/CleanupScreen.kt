@@ -60,12 +60,12 @@ fun CleanupScreen(nav: CleanupNav, viewModel: CleanupViewModel = hiltViewModel()
     Column(Modifier.fillMaxSize()) {
         PotoqTopBar(
             title = stringResource(R.string.cleanup_title),
-            actions = { AnalysisProgressChip(status, nav.openAnalysisSettings, compact = true) },
+            actions = { AnalysisProgressChip(status, nav.openAnalysisSettings) },
         )
         val s = summary ?: return@Column
         val cards = s.cards.filter { it.ready && it.count > 0 }
         LazyColumn(
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 24.dp),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 96.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
             modifier = Modifier.fillMaxSize(),
         ) {

@@ -188,6 +188,23 @@ fun SearchResultsScreen(initial: SearchQuery, nav: SearchResultsNav, viewModel: 
             }
         }
 
+        // "6장" + 분석 칩 ··· 정렬 · 앨범으로 저장. 목록 밖에 고정(선택을 끝낸 뒤에도 스크롤에 밀려 사라지지 않게).
+        if (!selectionMode && r != null && !r.isEmpty) {
+            Row(
+                Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(start = 16.dp, end = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text(PotoqFormat.photos(r.count), style = MaterialTheme.typography.titleSmall)
+                AnalysisProgressChip(status, nav.openAnalysisSettings, compact = true)
+                Spacer(Modifier.weight(1f))
+                SortButton(q.sort, viewModel::setSort)
+                TextButton(onClick = { sheet = Sheet.SAVE }) {
+                    Icon(PotoqIcons.SaveSearch, null, Modifier.padding(end = 4.dp))
+                    Text(stringResource(R.string.save_album))
+                }
+            }
+        }
         Box(Modifier.weight(1f)) {
             when {
                 r == null -> Unit // 첫 방출 전(50ms): 빈 화면 그대로
@@ -217,25 +234,6 @@ fun SearchResultsScreen(initial: SearchQuery, nav: SearchResultsNav, viewModel: 
                     modifier = Modifier.fillMaxSize(),
                 ) {
                     banner?.let { b -> fullSpan("banner") { ResultBanner(b, viewModel, nav) } }
-                    if (!selectionMode) {
-                        fullSpan("meta") {
-                            // "6장" + 분석 칩 ··· 정렬 · 앨범으로 저장 (ResultMetaRow 와 같은 치수, 칩을 개수 옆에 두려고 직접 배치)
-                            Row(
-                                Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(start = 16.dp, end = 8.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            ) {
-                                Text(PotoqFormat.photos(r.count), style = MaterialTheme.typography.titleSmall)
-                                AnalysisProgressChip(status, nav.openAnalysisSettings, compact = true)
-                                Spacer(Modifier.weight(1f))
-                                SortButton(q.sort, viewModel::setSort)
-                                TextButton(onClick = { sheet = Sheet.SAVE }) {
-                                    Icon(PotoqIcons.SaveSearch, null, Modifier.padding(end = 4.dp))
-                                    Text(stringResource(R.string.save_album))
-                                }
-                            }
-                        }
-                    }
                     val below: (@androidx.compose.runtime.Composable (MediaItem) -> Unit)? = if (hasSnippets) {
                         { item -> Snippet(hitOf[item.ref]) }
                     } else {
