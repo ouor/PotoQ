@@ -2,6 +2,8 @@ package app.potoq.ui
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import app.potoq.core.domain.PermissionState
+import app.potoq.core.model.AccessLevel
 import app.potoq.core.domain.BasketRepository
 import app.potoq.core.domain.SettingsRepository
 import app.potoq.core.model.MediaItem
@@ -22,7 +24,12 @@ enum class AppStart { Loading, Onboarding, Main }
 class AppViewModel @Inject constructor(
     basketRepository: BasketRepository,
     private val settingsRepository: SettingsRepository,
+    permissions: PermissionState,
 ) : ViewModel() {
+    /** 사진 접근: 없으면 바구니 막대를 띄우지 않는다(S2-25). */
+    val access: StateFlow<AccessLevel?> = permissions.media()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
     private val _start = MutableStateFlow(AppStart.Loading)
     val start: StateFlow<AppStart> = _start
 

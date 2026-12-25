@@ -4,6 +4,7 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
@@ -30,11 +31,16 @@ import app.potoq.core.designsystem.component.PotoqNavItem
 import app.potoq.core.designsystem.component.PotoqNavigationBar
 import app.potoq.core.designsystem.component.PotoqSnackbarHost
 import app.potoq.core.designsystem.icon.PotoqIcons
+import app.potoq.core.model.AccessLevel
+import app.potoq.core.navigation.AlbumDetailKey
 import app.potoq.core.navigation.BasketKey
 import app.potoq.core.navigation.EntryProviderInstaller
 import app.potoq.core.navigation.Navigator
 import app.potoq.core.navigation.OnboardingKey
 import app.potoq.core.navigation.PhotosKey
+import app.potoq.core.navigation.SearchResultsKey
+import app.potoq.core.navigation.SimilarExternalKey
+import app.potoq.core.navigation.SimilarKey
 import app.potoq.core.navigation.TopLevelKeys
 import app.potoq.core.ui.common.AppChrome
 import app.potoq.core.ui.common.LocalAppChrome
@@ -92,6 +98,10 @@ private fun MainHost(installers: Set<EntryProviderInstaller>, viewModel: AppView
     }
     val basket by viewModel.basket.collectAsStateWithLifecycle()
     val showTabs = state.isAtTopLevel && !chrome.bottomBarHidden
+    val access by viewModel.access.collectAsStateWithLifecycle()
+    // 바구니 막대는 사진을 고르는 화면에서만(S2-25): 사진 탭, 검색 결과, 앨범 상세, 비슷한 사진. 사진 접근이 없으면 없음.
+    val currentKey = state.currentSubStack.lastOrNull()
+    val basketHere = !chrome.bottomBarHidden && access != AccessLevel.NONE && currentKey.isPickingScreen()
     val navItems = TabLabels.mapIndexed { i, res -> PotoqNavItem(stringResource(res), TabIcons[i].first, TabIcons[i].second) }
 
     CompositionLocalProvider(LocalAppChrome provides chrome) {
@@ -117,12 +127,13 @@ private fun MainHost(installers: Set<EntryProviderInstaller>, viewModel: AppView
                     modifier = Modifier.fillMaxSize(),
                 )
                 AnimatedVisibility(
-                    visible = showTabs && basket.isNotEmpty(),
+                    visible = basketHere && basket.isNotEmpty(),
                     enter = slideInVertically(tween(300)) { it * 2 },
                     exit = slideOutVertically(tween(200)) { it * 2 },
-                    modifier = Modifier.align(Alignment.BottomCenter),
+                    modifier = Modifier.align(Alignment.BottomEnd),
                 ) {
-                    Column(Modifier.padding(start = 12.dp, end = 12.dp, bottom = 8.dp)) {
+                    // 오른쪽 아래 작은 막대: 하단 탭이 없는 화면에서는 시스템 막대 위로.
+                    Column(Modifier.then(if (showTabs) Modifier else Modifier.navigationBarsPadding()).padding(end = 12.dp, bottom = 8.dp)) {
                         BasketBar(
                             label = stringResource(R.string.basket_count, PotoqFormat.photos(basket.size)),
                             count = basket.size,
@@ -136,3 +147,5 @@ private fun MainHost(installers: Set<EntryProviderInstaller>, viewModel: AppView
     }
 }
 
+private fun NavKey?.isPickingScreen(): Boolean =
+    this == PhotosKey || this is SearchResultsKey || this is AlbumDetailKey || this is SimilarKey || this is SimilarExternalKey

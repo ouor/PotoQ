@@ -40,6 +40,10 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import app.potoq.core.designsystem.R
 import app.potoq.core.designsystem.icon.PotoqIcons
@@ -111,8 +115,8 @@ suspend fun SnackbarHostState.showUndo(message: String, actionLabel: String): Bo
 suspend fun SnackbarHostState.showWithAction(message: String, actionLabel: String): Boolean = showUndo(message, actionLabel)
 
 /**
- * 바구니 막대(10.5): inverseSurface, 모서리 16, 높이 56. 썸네일 3장 겹침 + "바구니 7장" + "보기 ›".
- * [count] 가 바뀌면 살짝 튀어 오른다(150ms).
+ * 작은 바구니 막대(cycle 2, S2-25): 썸네일 겹침(최대 3장, 32dp) + 숫자만. 글은 TalkBack 만([label] "바구니 7장").
+ * inverseSurface, 모서리 16, 높이 48. 담길 때 숫자가 바뀌며 살짝 튀어 오름(150ms).
  */
 @Composable
 fun BasketBar(
@@ -135,10 +139,10 @@ fun BasketBar(
         color = MaterialTheme.colorScheme.inverseSurface,
         contentColor = MaterialTheme.colorScheme.inverseOnSurface,
         shadowElevation = 6.dp,
-        modifier = modifier.scale(bump.value),
+        modifier = modifier.scale(bump.value).clearAndSetSemantics { contentDescription = label; role = Role.Button },
     ) {
         Row(
-            Modifier.fillMaxWidth().height(56.dp).padding(start = 12.dp, end = 12.dp),
+            Modifier.height(48.dp).padding(start = 8.dp, end = 14.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             val n = thumbnailCount.coerceAtMost(3)
@@ -153,10 +157,8 @@ fun BasketBar(
                     ) { thumbnail(i) }
                 }
             }
-            Spacer(Modifier.width(12.dp))
-            Text(label, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
-            Text(stringResource(R.string.ds_view), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.inversePrimary)
-            Icon(PotoqIcons.Chevron, null, tint = MaterialTheme.colorScheme.inversePrimary, modifier = Modifier.size(20.dp))
+            Spacer(Modifier.width(10.dp))
+            Text(String.format(java.util.Locale.ROOT, "%,d", count), style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum"))
         }
     }
 }
