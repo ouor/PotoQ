@@ -107,5 +107,11 @@ interface PermissionState {
 
     fun notificationsGranted(): Flow<Boolean>
 
+    /**
+     * 사진 위치 읽기(`ACCESS_MEDIA_LOCATION`, 런타임 권한). 사진 권한과 같은 요청에 넣으면 따로 묻지 않고 함께 받는다.
+     * false 면 장소 앨범·장소 제안·정보 패널 위치가 비어 있다.
+     */
+    fun mediaLocationGranted(): Flow<Boolean>
+
     suspend fun refresh()
 }

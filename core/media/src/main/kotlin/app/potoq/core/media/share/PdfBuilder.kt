@@ -3,11 +3,9 @@ package app.potoq.core.media.share
 import android.content.ContentValues
 import android.content.Context
 import android.graphics.Bitmap
+import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.ImageDecoder
-import android.graphics.Paint
-import android.graphics.RectF
-import android.graphics.pdf.PdfDocument
 import android.provider.MediaStore
 import app.potoq.core.database.media.MediaTypes
 import app.potoq.core.media.store.MediaStoreScanner
@@ -19,6 +17,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.ensureActive
+import java.io.ByteArrayOutputStream
 import java.io.File
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -26,6 +25,9 @@ import javax.inject.Singleton
 /**
  * 바구니 PDF(B-05): A4(595×842 pt), 여백 24 pt, 장당 한 페이지, 이미지 긴 변 최대 2,000 px(비율 유지, 가운데).
  * 동영상은 MediaStore 썸네일(대표 장면)로 한 페이지. 결과는 `cacheDir/pdf/`.
+ *
+ * 메모리: 장마다 디코딩 → JPEG(품질 [JPEG_QUALITY])로 압축 → 비트맵 해제 → [JpegPdfWriter] 로 파일에 바로 쓴다.
+ * 동시에 잡는 비트맵은 앞서 푸는 [AHEAD] 장뿐이라 바구니 크기와 상관없이 일정하다.
  */
 @Singleton
 class PdfBuilder @Inject constructor(@ApplicationContext private val context: Context) {
@@ -35,39 +37,53 @@ class PdfBuilder @Inject constructor(@ApplicationContext private val context: Co
 
     suspend fun build(id: String, refs: List<MediaRef>, onPage: (Int) -> Unit): File {
         val out = fileOf(id)
-        val doc = PdfDocument()
-        val paint = Paint(Paint.FILTER_BITMAP_FLAG or Paint.ANTI_ALIAS_FLAG)
         try {
-            coroutineScope {
-                // 디코딩이 시간 대부분 → [AHEAD] 장 앞서 풀어 두고, 페이지 그리기는 순서대로(PdfDocument 는 한 스레드).
-                val decoded = refs.map { ref -> async(Dispatchers.IO, start = CoroutineStart.LAZY) { load(ref) } }
-                for (i in refs.indices) {
-                    ensureActive()
-                    for (k in i until minOf(i + AHEAD, refs.size)) decoded[k].start()
-                    val bitmap = decoded[i].await()
-                    drawPage(doc, i + 1, bitmap, paint)
-                    bitmap.recycle()
-                    onPage(i + 1)
+            JpegPdfWriter(out.outputStream(), A4_W, A4_H, MARGIN).use { pdf ->
+                coroutineScope {
+                    // 디코딩·압축이 시간 대부분 → [AHEAD] 장 앞서 처리해 두고, 쓰기는 순서대로.
+                    val pages = refs.map { ref -> async(Dispatchers.IO, start = CoroutineStart.LAZY) { encode(ref) } }
+                    for (i in refs.indices) {
+                        ensureActive()
+                        for (k in i until minOf(i + AHEAD, refs.size)) pages[k].start()
+                        val page = pages[i].await()
+                        pdf.addPage(page.jpeg, page.width, page.height)
+                        onPage(i + 1)
+                    }
                 }
             }
-            out.outputStream().use { doc.writeTo(it) }
-        } finally {
-            doc.close()
+        } catch (e: Throwable) {
+            out.delete()
+            throw e
         }
         return out
     }
 
-    private fun drawPage(doc: PdfDocument, number: Int, bitmap: Bitmap, paint: Paint) {
-        val page = doc.startPage(PdfDocument.PageInfo.Builder(A4_W, A4_H, number).create())
-        page.canvas.drawColor(Color.WHITE)
-        val box = RectF(MARGIN, MARGIN, A4_W - MARGIN, A4_H - MARGIN)
-        val scale = minOf(box.width() / bitmap.width, box.height() / bitmap.height)
-        val w = bitmap.width * scale
-        val h = bitmap.height * scale
-        val left = box.left + (box.width() - w) / 2
-        val top = box.top + (box.height() - h) / 2
-        page.canvas.drawBitmap(bitmap, null, RectF(left, top, left + w, top + h), paint)
-        doc.finishPage(page)
+    private class Page(val jpeg: ByteArray, val width: Int, val height: Int)
+
+    private fun encode(ref: MediaRef): Page {
+        val bitmap = load(ref)
+        try {
+            val bytes = ByteArrayOutputStream(bitmap.width * bitmap.height / 4)
+            // PDF 는 알파가 없다: 투명 부분은 흰색 위에 그린 것처럼 보이도록 흰 바탕에 합친다.
+            val opaque = if (bitmap.hasAlpha()) bitmap.onWhite() else bitmap
+            try {
+                opaque.compress(Bitmap.CompressFormat.JPEG, JPEG_QUALITY, bytes)
+            } finally {
+                if (opaque !== bitmap) opaque.recycle()
+            }
+            return Page(bytes.toByteArray(), bitmap.width, bitmap.height)
+        } finally {
+            bitmap.recycle()
+        }
+    }
+
+    private fun Bitmap.onWhite(): Bitmap {
+        val out = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+        Canvas(out).apply {
+            drawColor(Color.WHITE)
+            drawBitmap(this@onWhite, 0f, 0f, null)
+        }
+        return out
     }
 
     private fun load(ref: MediaRef): Bitmap {
@@ -110,5 +126,6 @@ class PdfBuilder @Inject constructor(@ApplicationContext private val context: Co
         const val MARGIN = 24f
         const val MAX_SIDE = 2_000
         const val AHEAD = 3
+        const val JPEG_QUALITY = 88
     }
 }

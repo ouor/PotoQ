@@ -18,5 +18,6 @@ class RealPermissionState @Inject constructor(private val access: MediaAccess) :
     override fun media(): Flow<AccessLevel> = access.levelFlow
     override fun manageMediaGranted(): Flow<Boolean> = access.manageMediaFlow
     override fun notificationsGranted(): Flow<Boolean> = access.notificationsFlow
+    override fun mediaLocationGranted(): Flow<Boolean> = access.locationFlow
     override suspend fun refresh() = withContext(Dispatchers.Default) { access.refresh() }
 }

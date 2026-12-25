@@ -29,18 +29,23 @@ class MediaAccess @Inject constructor(@ApplicationContext private val context: C
     /** 알림(분석·모델 받기 진행). 같은 [refresh] 로 갱신. */
     val notificationsFlow: StateFlow<Boolean> = _notifications.asStateFlow()
 
+    private val _location = MutableStateFlow(granted(Manifest.permission.ACCESS_MEDIA_LOCATION))
+    /** 사진 위치 읽기(`ACCESS_MEDIA_LOCATION`). 없으면 장소 앨범·위치 정보가 비어 있다. 같은 [refresh] 로 갱신. */
+    val locationFlow: StateFlow<Boolean> = _location.asStateFlow()
+
     fun level(): AccessLevel = compute().also { _level.value = it }
 
     fun refresh() {
         _level.value = compute()
         _manageMedia.value = computeManageMedia()
         _notifications.value = granted(Manifest.permission.POST_NOTIFICATIONS)
+        _location.value = granted(Manifest.permission.ACCESS_MEDIA_LOCATION)
     }
 
     /** "미디어 관리" 특별 권한: 있으면 휴지통·즐겨찾기 요청이 대화상자 없이 끝난다. */
     fun canManageMedia(): Boolean = computeManageMedia().also { _manageMedia.value = it }
 
-    fun hasLocationAccess(): Boolean = granted(Manifest.permission.ACCESS_MEDIA_LOCATION)
+    fun hasLocationAccess(): Boolean = granted(Manifest.permission.ACCESS_MEDIA_LOCATION).also { _location.value = it }
 
     private fun granted(permission: String) =
         context.checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED

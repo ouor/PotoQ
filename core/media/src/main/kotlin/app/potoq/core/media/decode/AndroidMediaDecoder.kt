@@ -133,9 +133,26 @@ class AndroidMediaDecoder @Inject constructor(
                 Bitmap.createScaledBitmap(decoded, (decoded.width * scale).roundToInt().coerceAtLeast(1), (decoded.height * scale).roundToInt().coerceAtLeast(1), true)
             }
         }
-        val embed = if (request.embed) Bitmap.createScaledBitmap(decoded, EMBED_SIDE, EMBED_SIDE, true) else null
+        val embed = if (request.embed) embedFrom(decoded) else null
         if (decoded !== detail && decoded !== embed) decoded.recycle()
         return DecodedImage(embed, detail, srcW, srcH)
+    }
+
+    /**
+     * 임베딩 입력은 디코딩 요청 조합과 상관없이 같은 절차로 만든다(색인 벡터와 질의 벡터가 같은 전처리를 거치게).
+     * 짧은 변이 [EMBED_SIDE]×2 미만이 될 때까지 필터를 켜고 1/2씩 줄인 뒤 224×224 로 마지막 축소를 한다.
+     * 한 번에 4배 넘게 bilinear 로 줄이면(2×2 탭) 무늬·글자에 계단 현상이 생긴다(ml 리뷰 M5).
+     */
+    private fun embedFrom(decoded: Bitmap): Bitmap {
+        var cur = decoded
+        repeat(embedHalvings(decoded.width, decoded.height)) {
+            val next = Bitmap.createScaledBitmap(cur, (cur.width / 2).coerceAtLeast(1), (cur.height / 2).coerceAtLeast(1), true)
+            if (cur !== decoded) cur.recycle()
+            cur = next
+        }
+        val out = Bitmap.createScaledBitmap(cur, EMBED_SIDE, EMBED_SIDE, true)
+        if (cur !== decoded && cur !== out) cur.recycle()
+        return out
     }
 
     private inline fun <T> guarded(block: () -> T): DecodeResult<T> = try {
@@ -169,6 +186,17 @@ class AndroidMediaDecoder @Inject constructor(
         private val POOL = Executors.newFixedThreadPool(4) { r ->
             Thread(r, "potoq-decode-${threadId.incrementAndGet()}").apply { priority = Thread.NORM_PRIORITY - 1 }
         }.asCoroutineDispatcher()
+
+        /** [embedFrom] 의 1/2 축소 횟수: 짧은 변이 [EMBED_SIDE]×2 미만이 될 때까지. */
+        fun embedHalvings(width: Int, height: Int): Int {
+            var short = minOf(width, height)
+            var n = 0
+            while (short / 2 >= EMBED_SIDE) {
+                short /= 2
+                n++
+            }
+            return n
+        }
 
         /** 2의 거듭제곱 샘플링: 짧은 변 ≥ 224, detail 이면 긴 변 ≥ detailMaxSide(원본이 더 작으면 1). */
         fun sampleSize(width: Int, height: Int, request: DecodeRequest): Int {

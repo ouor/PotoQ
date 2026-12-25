@@ -12,6 +12,7 @@ import android.net.Uri
 import androidx.core.content.FileProvider
 import androidx.exifinterface.media.ExifInterface
 import app.potoq.core.database.media.MediaTypes
+import app.potoq.core.media.motion.MotionProbe
 import app.potoq.core.media.store.MediaStoreScanner
 import app.potoq.core.model.MediaKind
 import app.potoq.core.model.MediaRef
@@ -20,6 +21,8 @@ import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import java.io.File
+import java.io.IOException
+import java.io.RandomAccessFile
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -87,14 +90,34 @@ class ShareFiles @Inject constructor(@ApplicationContext private val context: Co
         val file = File(dir, "${ref.id}.${if (writable) mime.substringAfter('/').replace("jpeg", "jpg") else "jpg"}")
         if (writable) {
             context.contentResolver.openInputStream(original)!!.use { input -> file.outputStream().use { input.copyTo(it) } }
+            // 움직이는 사진의 동영상(위치가 들어 있을 수 있음)은 잘라 낸다. 앞쪽 정지 사진은 그대로 유효한 JPEG 다.
+            RandomAccessFile(file, "rw").use { raf ->
+                MotionProbe.probe(raf.channel)?.let { raf.channel.truncate(it.offset) }
+            }
             ExifInterface(file).apply {
                 GPS_TAGS.forEach { setAttribute(it, null) }
+                setAttribute(ExifInterface.TAG_XMP, null) // XMP 에도 위치·동영상 정보가 들어갈 수 있다
                 saveAttributes()
             }
         } else {
-            val bitmap = ImageDecoder.decodeBitmap(ImageDecoder.createSource(context.contentResolver, original))
-            file.outputStream().use { bitmap.compress(Bitmap.CompressFormat.JPEG, 95, it) }
-            bitmap.recycle()
+            // HEIC 등: 긴 변을 [STRIP_MAX_SIDE] 로 줄여 디코딩한다(고화소 원본 해상도는 수백 MB).
+            val bitmap = try {
+                ImageDecoder.decodeBitmap(ImageDecoder.createSource(context.contentResolver, original)) { decoder, info, _ ->
+                    decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
+                    val long = maxOf(info.size.width, info.size.height)
+                    if (long > STRIP_MAX_SIDE) {
+                        val k = STRIP_MAX_SIDE.toFloat() / long
+                        decoder.setTargetSize((info.size.width * k).toInt().coerceAtLeast(1), (info.size.height * k).toInt().coerceAtLeast(1))
+                    }
+                }
+            } catch (e: OutOfMemoryError) {
+                throw IOException("not enough memory to strip location from ${ref.id}", e)
+            }
+            try {
+                file.outputStream().use { bitmap.compress(Bitmap.CompressFormat.JPEG, 95, it) }
+            } finally {
+                bitmap.recycle()
+            }
         }
         return FileProvider.getUriForFile(context, authority, file)
     }
@@ -120,6 +143,8 @@ class ShareFiles @Inject constructor(@ApplicationContext private val context: Co
                 .getOrDefault(component.packageName)
             _chosen.tryEmit(ChosenTarget(sessionId, component.packageName, label))
         }
+
+        private const val STRIP_MAX_SIDE = 4_096
 
         private val GPS_TAGS = listOf(
             ExifInterface.TAG_GPS_VERSION_ID, ExifInterface.TAG_GPS_LATITUDE_REF, ExifInterface.TAG_GPS_LATITUDE,

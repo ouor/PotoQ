@@ -197,5 +197,6 @@ class FakePermissionState @Inject constructor(private val world: FakeWorld) : Pe
     override fun media(): Flow<AccessLevel> = world.scenarios.scenario.map { it.access.toLevel() }.distinctUntilChanged()
     override fun manageMediaGranted(): Flow<Boolean> = world.scenarios.scenario.map { !it.requireSystemConfirmation }.distinctUntilChanged()
     override fun notificationsGranted(): Flow<Boolean> = world.scenarios.scenario.map { true }.distinctUntilChanged()
+    override fun mediaLocationGranted(): Flow<Boolean> = world.scenarios.scenario.map { it.access.toLevel() != AccessLevel.NONE }.distinctUntilChanged()
     override suspend fun refresh() = world.latency()
 }

@@ -1,5 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- "미디어 관리" 특별 권한(ARCHITECTURE 2.6, DECISIONS Q-A4). 선언해야 설정 > 특별 앱 접근 목록에 나오고,
+         켜면 휴지통·복구·즐겨찾기 요청이 시스템 대화상자 없이 끝난다(MediaAccess.canManageMedia). 요청 UI 는 UI 담당. -->
+    <uses-permission android:name="android.permission.MANAGE_MEDIA" />
     <application>
         <!-- 위치 정보 뺀 임시 사본·PDF 공유(cacheDir/share, cacheDir/pdf). 권한 추가 없음. -->
         <provider
