@@ -8,6 +8,15 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.Color
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.getValue
@@ -46,32 +55,46 @@ class ExternalActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
-        val request = ExternalRequest.from(
-            intent,
-            typeOf = { contentResolver.getType(Uri.parse(it)) },
-            ownsAuthority = { packageManager.resolveContentProvider(it, 0)?.packageName == packageName },
-        )
-        if (request == null) {
-            usage.error("external", "rejected", intent?.action) // uri 는 남기지 않는다(2.6)
-            finish()
-            return
-        }
-        if (savedInstanceState == null) usage.action(if (request is ExternalRequest.Send) "external_send" else "external_view")
+        val firstCreate = savedInstanceState == null
         setContent {
+            // 요청 판정(getType·resolveContentProvider)은 메인 밖에서: 보낸 앱의 provider 가 느리거나 멈춰도 ANR 이 없다.
+            // 그동안은 뷰어 바탕과 같은 검은 화면.
+            var request by remember { mutableStateOf<ExternalRequest?>(null) }
+            LaunchedEffect(Unit) {
+                val r = withContext(Dispatchers.IO) {
+                    ExternalRequest.from(
+                        intent,
+                        typeOf = { contentResolver.getType(Uri.parse(it)) },
+                        ownsAuthority = { packageManager.resolveContentProvider(it, 0)?.packageName == packageName },
+                    )
+                }
+                if (r == null) {
+                    usage.error("external", "rejected", intent?.action) // uri 는 남기지 않는다(2.6)
+                    finish()
+                } else {
+                    if (firstCreate) usage.action(if (r is ExternalRequest.Send) "external_send" else "external_view")
+                    request = r
+                }
+            }
             val settings by appViewModel.settings.collectAsStateWithLifecycle()
             PotoqTheme(dynamicColor = settings.dynamicColor, largeScreen = settings.largeScreen) {
                 Surface(color = MaterialTheme.colorScheme.background, modifier = Modifier.fillMaxSize()) {
-                    ExternalHost(
-                        installers = entryInstallers,
-                        request = request,
-                        // 문맥 찾기 실패(권한·읽기 오류)도 그 한 장 보기로: 열기 실패는 뷰어의 깨진 사진 상태가 맡는다.
-                        resolve = { r -> runCatching { viewer.resolveExternal(r.uri, r.mime) }.getOrElse { app.potoq.core.model.ViewerContext.Foreign(r.uri, r.mime) } },
-                        promptDefaultGallery = request is ExternalRequest.View && !settings.defaultGalleryPromptShown && !isDefaultGallery(),
-                        onPromptShown = appViewModel::markDefaultGalleryPromptShown,
-                        openDefaultAppSettings = ::openDefaultAppSettings,
-                        openMainApp = ::openMainApp,
-                        finish = ::finish,
-                    )
+                    val req = request
+                    if (req == null) {
+                        Box(Modifier.fillMaxSize().background(Color.Black))
+                    } else {
+                        ExternalHost(
+                            installers = entryInstallers,
+                            request = req,
+                            // 문맥 찾기 실패(권한·읽기 오류)도 그 한 장 보기로: 열기 실패는 뷰어의 깨진 사진 상태가 맡는다.
+                            resolve = { r -> runCatching { viewer.resolveExternal(r.uri, r.mime) }.getOrElse { app.potoq.core.model.ViewerContext.Foreign(r.uri, r.mime) } },
+                            promptDefaultGallery = req is ExternalRequest.View && !settings.defaultGalleryPromptShown && !isDefaultGallery(),
+                            onPromptShown = appViewModel::markDefaultGalleryPromptShown,
+                            openDefaultAppSettings = ::openDefaultAppSettings,
+                            openMainApp = ::openMainApp,
+                            finish = ::finish,
+                        )
+                    }
                 }
             }
         }

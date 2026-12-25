@@ -13,7 +13,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -23,6 +22,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.runtime.entryProvider
+import androidx.navigation3.runtime.rememberNavBackStack
 import androidx.navigation3.ui.NavDisplay
 import app.potoq.R
 import app.potoq.core.designsystem.component.ConfirmSheet
@@ -67,9 +67,13 @@ sealed interface ExternalRequest {
             } else {
                 null
             }
+            val raw = (if (intent.action == Intent.ACTION_SEND) stream else intent.data)?.toString()
+            // 판정과 여는 쪽이 같은 해석기를 쓴다: android.net.Uri 의 authority(ContentResolver 가 쓰는 값)가
+            // 규칙의 authority 와 다르면 거부(`content://우리\x/...` 처럼 해석이 갈리는 입력).
+            if (raw != null && Uri.parse(raw).authority != ExternalRules.contentAuthority(raw)) return null
             ExternalRules.decide(
                 action = intent.action,
-                uri = (if (intent.action == Intent.ACTION_SEND) stream else intent.data)?.toString(),
+                uri = raw,
                 intentType = intent.type,
                 typeOf = typeOf,
                 ownsAuthority = ownsAuthority,
@@ -109,13 +113,17 @@ object ExternalRules {
         }
     }
 
-    /** `content://<authority>/...` 의 authority, 아니면 null. 대소문자 무시, userinfo(`a@b`)·빈 authority 거부. */
-    internal fun contentAuthority(uri: String): String? {
+    /**
+     * `content://<authority>/...` 의 authority, 아니면 null. android.net.Uri 처럼 `/` `\` `?` `#` 에서 끝난다
+     * (CVE-2017-13274 뒤로 `\` 는 경로 시작). userinfo(`a@b`)·포트(`:`)·공백·빈 authority 거부.
+     */
+    fun contentAuthority(uri: String): String? {
         val prefix = "content://"
         if (!uri.startsWith(prefix, ignoreCase = true)) return null
         val rest = uri.substring(prefix.length)
-        val authority = rest.substringBefore('/').substringBefore('?').substringBefore('#')
-        if (authority.isEmpty() || '@' in authority || authority.any { it.isWhitespace() }) return null
+        val end = rest.indexOfFirst { it == '/' || it == '\\' || it == '?' || it == '#' }.let { if (it < 0) rest.length else it }
+        val authority = rest.substring(0, end)
+        if (authority.isEmpty() || '@' in authority || ':' in authority || authority.any { it.isWhitespace() }) return null
         return authority
     }
 }
@@ -136,7 +144,8 @@ fun ExternalHost(
     openMainApp: () -> Unit,
     finish: () -> Unit,
 ) {
-    val backStack = remember { mutableStateListOf<NavKey>() }
+    // 회전·다시 만들기·프로세스 종료 뒤에도 그대로(키는 직렬화된다). 받은 uri 권한은 액티비티 기록에 붙어 남는다.
+    val backStack = rememberNavBackStack()
     LaunchedEffect(request) {
         if (backStack.isNotEmpty()) return@LaunchedEffect
         val first: NavKey = when (request) {

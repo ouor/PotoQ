@@ -35,6 +35,15 @@ class ExternalRulesTest {
         assertThat(decide(ACTION_VIEW, "content://media/external/images/media/1", typeOf = { "image/jpeg" }, ownsAuthority = { error("pm") })).isNull()
     }
 
+    @Test fun backslashEndsAuthorityLikeAndroidUri() {
+        // android.net.Uri 는 `\` 에서 authority 를 끝낸다 → 우리 provider 로 보고 거부해야 한다.
+        assertThat(ExternalRules.contentAuthority("content://app.potoq.fileprovider\\share/s1/a.jpg")).isEqualTo("app.potoq.fileprovider")
+        assertThat(decide(ACTION_VIEW, "content://app.potoq.fileprovider\\share/s1/a.jpg", typeOf = { "image/jpeg" })).isNull()
+        assertThat(decide(ACTION_SEND, "content://app.potoq.debug.fileprovider\\x", typeOf = { "image/png" })).isNull()
+        // 포트·userinfo 모양은 거부.
+        assertThat(decide(ACTION_VIEW, "content://media:80/external/images/media/1", typeOf = { "image/jpeg" })).isNull()
+    }
+
     @Test fun typeComesFromResolverFirstAndMustMatch() {
         // 인텐트는 image 라고 하지만 실제(getType)는 다른 것 → 거부.
         assertThat(decide(ACTION_VIEW, "content://com.other/doc/1", intentType = "image/jpeg", typeOf = { "application/octet-stream" })).isNull()
