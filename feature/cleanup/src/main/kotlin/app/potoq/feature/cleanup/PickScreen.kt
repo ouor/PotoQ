@@ -60,6 +60,7 @@ import app.potoq.core.ui.format.PotoqFormat
 import app.potoq.core.ui.image.MediaImages
 import app.potoq.core.ui.image.MediaThumbnail
 import app.potoq.core.ui.selection.SelectionEffects
+import app.potoq.core.ui.permission.rememberManageMediaPrompt
 import app.potoq.core.ui.selection.TrashWarningSheet
 import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
@@ -98,7 +99,8 @@ fun PickScreen(kind: String, groupId: Long, nav: PickNav, viewModel: PickViewMod
     val freed by viewModel.freed.collectAsStateWithLifecycle()
     val warning by viewModel.warning.collectAsStateWithLifecycle()
     HideAppBottomBar(true)
-    SelectionEffects(viewModel.selectionActions, onDone = {})
+    val manageMedia = rememberManageMediaPrompt()
+    SelectionEffects(viewModel.selectionActions, onDone = {}, onTrashed = { manageMedia.onTrashed() })
     warning?.let { TrashWarningSheet(it, viewModel::resolveWarning) }
 
     if (order.isEmpty()) return

@@ -72,6 +72,7 @@ import app.potoq.core.ui.grid.stateOf
 import app.potoq.core.ui.grid.toggleAll
 import app.potoq.core.ui.image.MediaImages
 import app.potoq.core.ui.selection.SelectionEffects
+import app.potoq.core.ui.permission.rememberManageMediaPrompt
 import app.potoq.core.ui.status.AnalysisProgressChip
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Refresh
@@ -119,7 +120,8 @@ fun SearchResultsScreen(initial: SearchQuery, nav: SearchResultsNav, viewModel: 
 
     HideAppBottomBar(selectionMode)
     BackHandler(enabled = selectionMode) { viewModel.clearSelection() }
-    SelectionEffects(viewModel.selectionActions, onDone = viewModel::clearSelection)
+    val manageMedia = rememberManageMediaPrompt()
+    SelectionEffects(viewModel.selectionActions, onDone = viewModel::clearSelection, onTrashed = { manageMedia.onTrashed() })
 
     val savedFmt = stringResource(R.string.saved_album, "%s")
     val viewLabel = stringResource(R.string.view)

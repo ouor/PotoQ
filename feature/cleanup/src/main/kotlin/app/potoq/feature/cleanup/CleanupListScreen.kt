@@ -39,6 +39,7 @@ import app.potoq.core.ui.common.HideAppBottomBar
 import app.potoq.core.ui.format.PotoqFormat
 import app.potoq.core.ui.image.MediaThumbnail
 import app.potoq.core.ui.selection.SelectionEffects
+import app.potoq.core.ui.permission.rememberManageMediaPrompt
 
 /**
  * 정리 후보 목록(흐린 사진·오래된 캡처·큰 동영상): 전부 미리 선택된 3열(큰 동영상은 미선택) /
@@ -58,7 +59,11 @@ fun CleanupListScreen(
     val pick by viewModel.pick.collectAsStateWithLifecycle()
     val haptic = LocalHapticFeedback.current
     HideAppBottomBar(true)
-    SelectionEffects(viewModel.selectionActions, onDone = {}, onTrashed = { viewModel.onTrashed() })
+    val manageMedia = rememberManageMediaPrompt()
+    SelectionEffects(viewModel.selectionActions, onDone = {}, onTrashed = {
+        viewModel.onTrashed()
+        manageMedia.onTrashed()
+    })
 
     val total = card?.count ?: items.itemCount
     val totalBytes = card?.bytes ?: 0L

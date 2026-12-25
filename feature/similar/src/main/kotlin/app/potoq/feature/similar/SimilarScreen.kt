@@ -57,6 +57,7 @@ import app.potoq.core.ui.grid.toggleAll
 import app.potoq.core.ui.image.MediaImages
 import app.potoq.core.ui.image.MediaThumbnail
 import app.potoq.core.ui.selection.SelectionEffects
+import app.potoq.core.ui.permission.rememberManageMediaPrompt
 import app.potoq.core.ui.status.AnalysisProgressChip
 import app.potoq.core.ui.status.StatusBanner
 import app.potoq.core.ui.status.StatusBannerActions
@@ -92,7 +93,11 @@ fun SimilarScreen(basis: SimilarBasis, nav: SimilarNav, viewModel: SimilarViewMo
 
     HideAppBottomBar(selectionMode)
     BackHandler(enabled = selectionMode) { viewModel.clearSelection() }
-    SelectionEffects(viewModel.selectionActions, onDone = viewModel::clearSelection, onTrashed = { viewModel.reload() })
+    val manageMedia = rememberManageMediaPrompt()
+    SelectionEffects(viewModel.selectionActions, onDone = viewModel::clearSelection, onTrashed = {
+        viewModel.reload()
+        manageMedia.onTrashed()
+    })
 
     val r = result
     val order = remember(r) { r?.let { SimilarViewModel.all(it).map(MediaItem::ref) } ?: emptyList() }
