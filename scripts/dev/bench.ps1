@@ -11,18 +11,22 @@
   ./scripts/dev/bench.ps1                                  # 측정, 프로필 없이(potoq.compilation=none)
   ./scripts/dev/bench.ps1 -Compilation partial             # 앱에 든 프로필 적용 상태로 측정
   ./scripts/dev/bench.ps1 -Profile                         # 프로필 생성 → app/src/main/baseline-prof.txt
+  ./scripts/dev/bench.ps1 -Compilation partial -Test gridFling   # 측정 하나만
 #>
 param(
     [string] $Serial = 's23u:42661',
     [switch] $Profile,
     [ValidateSet('none', 'partial')] [string] $Compilation = 'none',
     [int] $Photos = 0,
+    # 측정 하나만(예: gridFling). 비우면 전부.
+    [string] $Test = '',
     # 여러 번 이어 돌릴 때: 끝나도 stayon 을 끄지 않는다(사이에 화면이 꺼져 잠기지 않게). 마지막에 직접 끈다.
     [switch] $KeepAwake
 )
 $ErrorActionPreference = 'Stop'
 $repo = Resolve-Path (Join-Path $PSScriptRoot '../..')
 $class = if ($Profile) { 'app.potoq.benchmark.BaselineProfileGenerator' } else { 'app.potoq.benchmark.PotoqBenchmarks' }
+if ($Test -and -not $Profile) { $class = "$class#$Test" }
 $gradleArgs = @(':benchmark:connectedBenchmarkAndroidTest', '--no-parallel',
     "-Pandroid.testInstrumentationRunnerArguments.class=$class",
     "-Pandroid.testInstrumentationRunnerArguments.potoq.compilation=$Compilation",
