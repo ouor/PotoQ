@@ -1,7 +1,7 @@
 package app.potoq
 
 import android.app.Application
-import app.potoq.core.media.sync.MediaSyncController
+import app.potoq.core.common.init.AppInitializer
 import app.potoq.image.PotoqImageLoader
 import coil3.ImageLoader
 import coil3.PlatformContext
@@ -11,11 +11,11 @@ import javax.inject.Inject
 
 @HiltAndroidApp
 class PotoqApplication : Application(), SingletonImageLoader.Factory {
-    @Inject lateinit var mediaSync: MediaSyncController
+    @Inject lateinit var initializers: Set<@JvmSuppressWildcards AppInitializer>
 
     override fun onCreate() {
         super.onCreate()
-        mediaSync.attach(this)
+        initializers.forEach { it.init() }
         VariantInit.onCreate(this)
     }
 
