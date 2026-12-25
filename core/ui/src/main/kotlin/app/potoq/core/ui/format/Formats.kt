@@ -39,8 +39,16 @@ object PotoqFormat {
         }
     }
 
-    /** 보낸 데이터처럼 바이트 단위가 의미 있는 곳: "0바이트", "812바이트", 그 이상은 [bytes]. */
-    fun bytesExact(bytes: Long): String = if (bytes < 1_000) "${bytes}바이트" else bytes(bytes)
+    /**
+     * 보낸 데이터처럼 작은 양이 의미 있는 곳: "0바이트", "812바이트", "5.5KB", "48KB", 1MB 부터는 [bytes].
+     * (1KB~1MB 를 [bytes] 로 쓰면 "0.1MB" 로 올라가 실제보다 크게 보인다.)
+     */
+    fun bytesExact(bytes: Long): String = when {
+        bytes < 1_000 -> "${bytes.coerceAtLeast(0)}바이트"
+        bytes < 10_000 -> String.format(Locale.ROOT, "%.1fKB", bytes / 1_000.0)
+        bytes < 1_000_000 -> "${(bytes / 1_000.0).roundToLong()}KB"
+        else -> bytes(bytes)
+    }
 
     /** 받기 진행: "140 / 370MB". */
     fun bytesProgress(done: Long, total: Long): String = "${(done / 1_000_000.0).roundToLong()} / ${bytes(total)}"

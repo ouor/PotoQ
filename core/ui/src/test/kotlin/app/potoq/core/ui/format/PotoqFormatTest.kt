@@ -18,6 +18,10 @@ class PotoqFormatTest {
         assertThat(PotoqFormat.bytes(380_000_000)).isEqualTo("380MB")
         assertThat(PotoqFormat.bytes(500_000)).isEqualTo("0.5MB")
         assertThat(PotoqFormat.bytesExact(0)).isEqualTo("0바이트")
+        assertThat(PotoqFormat.bytesExact(812)).isEqualTo("812바이트")
+        assertThat(PotoqFormat.bytesExact(5_512)).isEqualTo("5.5KB")
+        assertThat(PotoqFormat.bytesExact(48_300)).isEqualTo("48KB")
+        assertThat(PotoqFormat.bytesExact(2_400_000)).isEqualTo("2MB")
         assertThat(PotoqFormat.bytesProgress(140_000_000, 370_000_000)).isEqualTo("140 / 370MB")
     }
 
