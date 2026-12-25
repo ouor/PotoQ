@@ -27,7 +27,13 @@ class PotoqFormatTest {
 
     @Test fun eta() {
         assertThat(PotoqFormat.eta(25 * 60_000L)).isEqualTo("약 25분")
-        assertThat(PotoqFormat.eta(90 * 60_000L)).isEqualTo("약 1시간 30분")
+        // 한 시간이 넘으면 끝나는 시각: 12월 26일 21:40 기준.
+        val zone = java.time.ZoneId.of("Asia/Seoul")
+        val now = java.time.ZonedDateTime.of(2026, 12, 26, 21, 40, 0, 0, zone).toInstant().toEpochMilli()
+        assertThat(PotoqFormat.eta(80 * 60_000L, now, zone)).isEqualTo("오후 11시쯤")
+        assertThat(PotoqFormat.eta(110 * 60_000L, now, zone)).isEqualTo("오후 11시 30분쯤")
+        assertThat(PotoqFormat.eta(5 * 3_600_000L, now, zone)).isEqualTo("내일 오전 2시 30분쯤")
+        assertThat(PotoqFormat.eta(50 * 3_600_000L, now, zone)).isEqualTo("12월 28일쯤")
         assertThat(PotoqFormat.eta(30_000)).isEqualTo("곧 끝나요")
     }
 

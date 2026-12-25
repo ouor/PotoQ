@@ -54,14 +54,29 @@ object PotoqFormat {
     fun bytesProgress(done: Long, total: Long): String = "${(done / 1_000_000.0).roundToLong()} / ${bytes(total)}"
 
     /** 남은 시간: "약 25분", "약 1시간 30분", 1분 미만 "곧 끝나요". */
-    fun eta(ms: Long): String {
+    fun eta(ms: Long, nowMs: Long = System.currentTimeMillis(), zone: ZoneId = ZoneId.systemDefault()): String {
         val minutes = (ms / 60_000.0).roundToInt()
         return when {
             ms < 60_000 -> "곧 끝나요"
             minutes < 60 -> "약 ${minutes}분"
-            minutes % 60 == 0 -> "약 ${minutes / 60}시간"
-            else -> "약 ${minutes / 60}시간 ${minutes % 60}분"
+            else -> endsAround(nowMs + ms, nowMs, zone) // 한 시간이 넘으면 끝나는 시각(S2-26)
         }
+    }
+
+    /** 끝나는 시각, 30분 단위: "오후 11시쯤", "오후 11시 30분쯤", 다음 날 "내일 오전 2시쯤", 그 뒤 "12월 28일쯤". */
+    fun endsAround(endMs: Long, nowMs: Long = System.currentTimeMillis(), zone: ZoneId = ZoneId.systemDefault()): String {
+        val halfHour = 30 * 60_000L
+        val end = zoned(((endMs + halfHour / 2) / halfHour) * halfHour, zone)
+        val days = java.time.temporal.ChronoUnit.DAYS.between(zoned(nowMs, zone).toLocalDate(), end.toLocalDate())
+        if (days >= 2) return "${end.monthValue}월 ${end.dayOfMonth}일쯤"
+        val h = end.hour
+        val clock = buildString {
+            append(if (h < 12) "오전 " else "오후 ")
+            append(if (h % 12 == 0) 12 else h % 12).append("시")
+            if (end.minute != 0) append(" ").append(end.minute).append("분")
+            append("쯤")
+        }
+        return if (days == 1L) "내일 $clock" else clock
     }
 
     /** 동영상 길이 "1:15", 한 시간 넘으면 "1:02:03". */
