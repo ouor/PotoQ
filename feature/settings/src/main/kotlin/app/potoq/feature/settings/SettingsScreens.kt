@@ -1,5 +1,7 @@
 package app.potoq.feature.settings
 
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.AlertDialog
 import android.content.Intent
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -204,6 +206,7 @@ fun PrivacyScreen(nav: SettingsNav, viewModel: SettingsViewModel = hiltViewModel
     val log by viewModel.log.collectAsStateWithLifecycle()
     val sent by viewModel.sentBytes.collectAsStateWithLifecycle()
     var clearing by rememberSaveable { mutableStateOf(false) }
+    var licenses by rememberSaveable { mutableStateOf(false) }
     Column(Modifier.fillMaxSize()) {
         PotoqTopBar(title = stringResource(R.string.st_privacy), onBack = nav.back)
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(bottom = 24.dp)) {
@@ -231,7 +234,27 @@ fun PrivacyScreen(nav: SettingsNav, viewModel: SettingsViewModel = hiltViewModel
                 icon = PotoqIcons.DeleteForever,
                 onClick = { clearing = true },
             )
+            SettingsItem(
+                title = stringResource(R.string.pv_model_sources),
+                value = stringResource(R.string.pv_model_sources_value),
+                icon = PotoqIcons.Info,
+                trailing = SettingsTrailing.Chevron,
+                onClick = { licenses = true },
+            )
         }
+    }
+    if (licenses) {
+        AlertDialog(
+            onDismissRequest = { licenses = false },
+            title = { Text(stringResource(R.string.pv_model_sources)) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    ModelSourceRow(stringResource(R.string.pv_src_siglip), stringResource(R.string.pv_src_siglip_detail))
+                    ModelSourceRow(stringResource(R.string.pv_src_ocr), stringResource(R.string.pv_src_ocr_detail))
+                }
+            },
+            confirmButton = { TextButton(onClick = { licenses = false }) { Text(stringResource(R.string.pv_close)) } },
+        )
     }
     if (clearing) {
         ConfirmDialog(
@@ -348,5 +371,13 @@ fun StorageScreen(nav: SettingsNav, viewModel: SettingsViewModel = hiltViewModel
                 SettingsItem(title = stringResource(label), value = PotoqFormat.bytes(bytes))
             }
         }
+    }
+}
+
+@Composable
+private fun ModelSourceRow(name: String, detail: String) {
+    Column {
+        Text(name, style = MaterialTheme.typography.bodyLarge)
+        Text(detail, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }

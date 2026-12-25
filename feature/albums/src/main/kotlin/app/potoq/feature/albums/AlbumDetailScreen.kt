@@ -1,5 +1,28 @@
 package app.potoq.feature.albums
 
+import app.potoq.core.ui.grid.toggleAll
+import app.potoq.core.ui.grid.stateOf
+import app.potoq.core.ui.grid.mediaHeader
+import app.potoq.core.ui.grid.mediaCells
+import app.potoq.core.ui.grid.fullSpan
+import app.potoq.core.ui.grid.MediaSelection
+import app.potoq.core.model.SentFilter
+import app.potoq.core.model.SearchResult
+import app.potoq.core.model.MediaSource
+import app.potoq.core.model.MediaItem
+import app.potoq.core.model.MediaFilter
+import app.potoq.core.designsystem.component.PotoqSearchField
+import app.potoq.core.designsystem.component.ConditionChip
+import androidx.compose.runtime.remember
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -62,6 +85,10 @@ fun AlbumDetailScreen(albumArg: String, nav: AlbumDetailNav, viewModel: AlbumDet
     val selectionBytes by viewModel.selectionBytes.collectAsStateWithLifecycle()
     val pending by viewModel.pending.collectAsStateWithLifecycle()
     val rows = viewModel.rows.collectAsLazyPagingItems()
+    val query by viewModel.query.collectAsStateWithLifecycle()
+    val filter by viewModel.filter.collectAsStateWithLifecycle()
+    val period by viewModel.period.collectAsStateWithLifecycle()
+    val results by viewModel.results.collectAsStateWithLifecycle()
     val chrome = LocalAppChrome.current
     var step by rememberSaveable { mutableStateOf(GridStep.DEFAULT) }
     var renaming by rememberSaveable { mutableStateOf(false) }
@@ -129,10 +156,32 @@ fun AlbumDetailScreen(albumArg: String, nav: AlbumDetailNav, viewModel: AlbumDet
                 },
             )
         }
+        val narrowed = query.isNotBlank() || filter != MediaFilter()
+        if (!selectionMode && a != null && (a.count > 0 || narrowed)) {
+            AlbumSearchHeader(
+                query = query,
+                onQuery = viewModel::setQuery,
+                filter = filter,
+                period = period,
+                onPeriod = viewModel::setPeriod,
+                onSent = viewModel::setSent,
+                onSource = viewModel::setSource,
+            )
+        }
         Box(Modifier.weight(1f)) {
             val l = layout
+            val r = results
             when {
                 l == null || a == null -> Unit
+                r != null -> AlbumSearchResults(
+                    result = r,
+                    selection = selection,
+                    selectionMode = selectionMode,
+                    onOpen = { nav.openViewer(a.id, it.ref) },
+                    onSelectionChange = viewModel::setSelection,
+                    onAddAll = viewModel::addAllToBasket,
+                )
+                l.isEmpty && narrowed -> EmptyState(PotoqIcons.NoResults, stringResource(R.string.ad_no_results))
                 l.isEmpty -> EmptyState(PotoqIcons.NoPhotos, stringResource(R.string.al_empty))
                 else -> MediaGrid(
                     rows = rows,
@@ -149,12 +198,7 @@ fun AlbumDetailScreen(albumArg: String, nav: AlbumDetailNav, viewModel: AlbumDet
                         null
                     } else {
                         {
-                            ResultMetaRow(PotoqFormat.photos(l.mediaCount)) {
-                                FilledTonalButton(onClick = viewModel::addAllToBasket) {
-                                    Icon(PotoqIcons.Basket, null, Modifier.size(18.dp))
-                                    Text(stringResource(R.string.al_add_all), modifier = Modifier.padding(start = 6.dp))
-                                }
-                            }
+                            CountRow(l.mediaCount, viewModel::addAllToBasket)
                         }
                     },
                 )
@@ -194,3 +238,150 @@ fun AlbumDetailScreen(albumArg: String, nav: AlbumDetailNav, viewModel: AlbumDet
         )
     }
 }
+
+
+/** "46장" + [전체 담기]. */
+@Composable
+private fun CountRow(count: Int, onAddAll: () -> Unit) {
+    ResultMetaRow(PotoqFormat.photos(count)) {
+        FilledTonalButton(onClick = onAddAll) {
+            Icon(PotoqIcons.Basket, null, Modifier.size(18.dp))
+            Text(stringResource(R.string.al_add_all), modifier = Modifier.padding(start = 6.dp))
+        }
+    }
+}
+
+/** 앨범 안 검색창 + 조건 칩(기간 / 보냄 / 출처). */
+@Composable
+private fun AlbumSearchHeader(
+    query: String,
+    onQuery: (String) -> Unit,
+    filter: MediaFilter,
+    period: AlbumPeriod?,
+    onPeriod: (AlbumPeriod?) -> Unit,
+    onSent: (SentFilter) -> Unit,
+    onSource: (MediaSource?) -> Unit,
+) {
+    Column {
+        PotoqSearchField(
+            query = query,
+            onQueryChange = onQuery,
+            placeholder = stringResource(R.string.ad_search_hint),
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+        )
+        LazyRow(
+            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            item {
+                val labels = AlbumPeriod.entries.associateWith { stringResource(it.label) }
+                MenuChip(
+                    label = period?.let { labels.getValue(it) } ?: stringResource(R.string.ad_chip_period),
+                    selected = period != null,
+                    icon = PotoqIcons.Period,
+                    options = AlbumPeriod.entries.map { labels.getValue(it) to { onPeriod(it) } },
+                    onClear = { onPeriod(null) },
+                )
+            }
+            item {
+                val not = stringResource(R.string.ad_sent_not)
+                val only = stringResource(R.string.ad_sent_only)
+                MenuChip(
+                    label = when (filter.sent) {
+                        SentFilter.ANY -> stringResource(R.string.ad_chip_sent)
+                        SentFilter.NOT_SENT -> not
+                        SentFilter.SENT -> only
+                    },
+                    selected = filter.sent != SentFilter.ANY,
+                    options = listOf(not to { onSent(SentFilter.NOT_SENT) }, only to { onSent(SentFilter.SENT) }),
+                    onClear = { onSent(SentFilter.ANY) },
+                )
+            }
+            item {
+                val labels = MediaSource.entries.associateWith { stringResource(it.label) }
+                val current = filter.sources.firstOrNull()
+                MenuChip(
+                    label = current?.let { labels.getValue(it) } ?: stringResource(R.string.ad_chip_source),
+                    selected = current != null,
+                    options = MediaSource.entries.map { labels.getValue(it) to { onSource(it) } },
+                    onClear = { onSource(null) },
+                )
+            }
+        }
+    }
+}
+
+/** 누르면 고를 거리 메뉴가 펼쳐지는 조건 칩. 골라져 있으면 x 로 풀기. */
+@Composable
+private fun MenuChip(
+    label: String,
+    selected: Boolean,
+    options: List<Pair<String, () -> Unit>>,
+    onClear: () -> Unit,
+    icon: androidx.compose.ui.graphics.vector.ImageVector? = null,
+) {
+    var open by remember { mutableStateOf(false) }
+    Box {
+        ConditionChip(label, selected, { open = true }, icon = icon, dropdown = !selected, onClear = if (selected) onClear else null)
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            options.forEach { (text, pick) ->
+                DropdownMenuItem(text = { Text(text) }, onClick = { pick(); open = false })
+            }
+        }
+    }
+}
+
+/** 앨범 안 검색 결과: 날짜 묶음 + 칸(SC-04 와 같은 형식). */
+@Composable
+private fun AlbumSearchResults(
+    result: SearchResult,
+    selection: MediaSelection,
+    selectionMode: Boolean,
+    onOpen: (MediaItem) -> Unit,
+    onSelectionChange: (MediaSelection) -> Unit,
+    onAddAll: () -> Unit,
+) {
+    if (result.isEmpty) {
+        EmptyState(PotoqIcons.NoResults, stringResource(R.string.ad_no_results))
+        return
+    }
+    LazyVerticalGrid(
+        columns = GridCells.Fixed(4),
+        horizontalArrangement = Arrangement.spacedBy(2.dp),
+        verticalArrangement = Arrangement.spacedBy(2.dp),
+        contentPadding = PaddingValues(bottom = 96.dp),
+        modifier = Modifier.fillMaxSize(),
+    ) {
+        if (!selectionMode) fullSpan("meta") { CountRow(result.count + result.others.size, onAddAll) }
+        result.groups.forEach { g ->
+            val items = g.hits.map { it.item }
+            val (lead, rest) = PotoqFormat.dayHeaderWithCount(g.dayKey, items.size)
+            mediaHeader("g${g.dayKey}", lead, rest, if (selectionMode) selection.stateOf(items.map { it.ref }) else null) {
+                onSelectionChange(selection.toggleAll(items))
+            }
+            mediaCells(items, "c", selection, selectionMode, onOpen, onSelectionChange)
+        }
+        if (result.others.isNotEmpty()) {
+            val items = result.others.map { it.item }
+            fullSpan("others_h", "header") { Spacer(Modifier.height(16.dp)) }
+            mediaCells(items, "o", selection, selectionMode, onOpen, onSelectionChange)
+        }
+    }
+}
+
+private val AlbumPeriod.label: Int
+    get() = when (this) {
+        AlbumPeriod.THIS_MONTH -> R.string.ad_period_this_month
+        AlbumPeriod.LAST_MONTH -> R.string.ad_period_last_month
+        AlbumPeriod.THIS_YEAR -> R.string.ad_period_this_year
+        AlbumPeriod.LAST_YEAR -> R.string.ad_period_last_year
+    }
+
+private val MediaSource.label: Int
+    get() = when (this) {
+        MediaSource.CAMERA -> R.string.ad_source_camera
+        MediaSource.KAKAO -> R.string.ad_source_kakao
+        MediaSource.SCREENSHOT -> R.string.ad_source_screenshot
+        MediaSource.DOWNLOAD -> R.string.ad_source_download
+        MediaSource.OTHER -> R.string.ad_source_other
+    }

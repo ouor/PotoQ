@@ -1,6 +1,19 @@
 package app.potoq.feature.viewer
 
 import android.content.ClipData
+import androidx.activity.compose.BackHandler
+import androidx.compose.material3.Surface
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.shape.CornerSize
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.gestures.rememberDraggableState
+import androidx.compose.foundation.gestures.draggable
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.animation.core.Animatable
 import kotlin.math.abs
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.input.pointer.pointerInput
@@ -164,15 +177,22 @@ private fun ViewerContent(nav: ViewerNav, viewModel: ViewerViewModel) {
         }
     }
 
-    Box(
+    val reveal = remember { Animatable(0f) }
+    val scope = rememberCoroutineScope()
+    LaunchedEffect(showInfo) { reveal.animateTo(if (showInfo) 1f else 0f) }
+
+    BoxWithConstraints(
         Modifier
             .fillMaxSize()
             .background(PotoqTheme.colors.viewerBackground)
             // 확대 안 했을 때만: 위로 밀면 정보, 아래로 쓸면 닫기(SCREENS SC-02).
-            .verticalSwipe(enabled = { !zoomed }, onUp = { showInfo = true }, onDown = nav.back),
+            .verticalSwipe(enabled = { !zoomed }, onUp = { showInfo = true }, onDown = { if (showInfo) showInfo = false else nav.back() }),
     ) {
+        val panelHeightPx = with(LocalDensity.current) { (maxHeight * 0.62f).toPx() }
         val foreign = viewModel.viewerContext as? ViewerContext.Foreign
         val start = startIndex
+        // 정보 패널이 열리는 만큼 사진을 위로 민다.
+        Box(Modifier.fillMaxSize().graphicsLayer { translationY = -reveal.value * panelHeightPx * 0.5f }) {
         if (foreign != null) {
             ZoomablePhoto(Uri.parse(foreign.uri), placeholderKey = null, onTap = { chromeVisible = !chromeVisible })
         } else if (start != null && pages.itemCount > 0) {
@@ -206,6 +226,8 @@ private fun ViewerContent(nav: ViewerNav, viewModel: ViewerViewModel) {
             }
         }
 
+        }
+
         val m = motion
         val motionRef = playingMotion
         if (m != null && motionRef != null && motionRef == item?.ref) {
@@ -213,7 +235,7 @@ private fun ViewerContent(nav: ViewerNav, viewModel: ViewerViewModel) {
         }
 
         val current = item
-        AnimatedVisibility(chromeVisible, enter = fadeIn(), exit = fadeOut(), modifier = Modifier.align(Alignment.TopCenter)) {
+        AnimatedVisibility(chromeVisible || showInfo, enter = fadeIn(), exit = fadeOut(), modifier = Modifier.align(Alignment.TopCenter)) {
             PotoqTopBar(
                 title = current?.let { PotoqFormat.date(it.takenAt) } ?: "",
                 subtitle = current?.let { PotoqFormat.time(it.takenAt) },
@@ -247,7 +269,7 @@ private fun ViewerContent(nav: ViewerNav, viewModel: ViewerViewModel) {
             )
         }
 
-        AnimatedVisibility(chromeVisible && current != null, enter = fadeIn(), exit = fadeOut(), modifier = Modifier.align(Alignment.BottomCenter)) {
+        AnimatedVisibility(chromeVisible && !showInfo && current != null, enter = fadeIn(), exit = fadeOut(), modifier = Modifier.align(Alignment.BottomCenter)) {
             val shown = current ?: return@AnimatedVisibility
             val ref = shown.ref
             val similarState = features?.similar
@@ -273,12 +295,27 @@ private fun ViewerContent(nav: ViewerNav, viewModel: ViewerViewModel) {
                 },
             )
         }
+
+        if (current != null && (showInfo || reveal.value > 0f)) {
+            InfoPanel(
+                item = current,
+                reveal = reveal.value,
+                heightPx = panelHeightPx,
+                onDrag = { dy -> scope.launch { reveal.snapTo((reveal.value - dy / panelHeightPx).coerceIn(0f, 1f)) } },
+                onDragStopped = { v ->
+                    val open = if (kotlin.math.abs(v) > 800f) v < 0 else reveal.value > 0.5f
+                    if (open == showInfo) scope.launch { reveal.animateTo(if (open) 1f else 0f) } else showInfo = open
+                },
+                viewModel = viewModel,
+                nav = nav,
+                onDismiss = { showInfo = false },
+                modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(maxHeight * 0.62f),
+            )
+        }
     }
 
+    BackHandler(showInfo) { showInfo = false }
     val current = item
-    if (showInfo && current != null) {
-        InfoSheet(current, viewModel, nav, onDismiss = { showInfo = false })
-    }
     val blocks = textBlocks
     if (showText && blocks != null) {
         TextSheet(blocks, onSearch = { showText = false; nav.searchText(it) }, onDismiss = { showText = false })
@@ -410,76 +447,114 @@ private fun PlayButton(playing: Boolean, onClick: () -> Unit) {
 }
 
 /** 정보 패널: 날짜·시각, 해상도·용량, 폴더, 위치 유무, 메모, 비슷한 사진, 보낸 기록. */
-@OptIn(ExperimentalMaterial3Api::class)
+/**
+ * 정보 패널(DESIGN_SYSTEM InfoPanel): 모달이 아닌 끌어 올리는 패널. 열리면 사진이 위로 밀리고 위 막대는 그대로.
+ * 손잡이·제목 줄을 끌어 내리거나 사진을 아래로 쓸면 닫힌다.
+ */
 @Composable
-private fun InfoSheet(item: MediaItem, viewModel: ViewerViewModel, nav: ViewerNav, onDismiss: () -> Unit) {
+private fun InfoPanel(
+    item: MediaItem,
+    reveal: Float,
+    heightPx: Float,
+    onDrag: (Float) -> Unit,
+    onDragStopped: (velocity: Float) -> Unit,
+    viewModel: ViewerViewModel,
+    nav: ViewerNav,
+    onDismiss: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
     val info by viewModel.info.collectAsStateWithLifecycle()
     val memo by viewModel.memo.collectAsStateWithLifecycle()
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState()) {
-        Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 24.dp)) {
-            Text(PotoqFormat.dateTimeLong(item.takenAt), style = MaterialTheme.typography.titleLarge)
-            Spacer(Modifier.height(4.dp))
-            Text(
-                "${PotoqFormat.resolution(item.width, item.height)} · ${PotoqFormat.bytes(item.sizeBytes)}" +
-                    (item.durationMs?.let { " · ${PotoqFormat.duration(it)}" } ?: ""),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Spacer(Modifier.height(12.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                info.details?.let { d ->
-                    FactChip(stringResource(R.string.v_folder, d.folderName), PotoqIcons.Folder)
-                    if (d.hasLocation) {
-                        FactChip(stringResource(R.string.v_has_location), PotoqIcons.Place)
-                    } else {
-                        FactChip(stringResource(R.string.v_no_location), PotoqIcons.LocationOff)
-                    }
+    val dragState = rememberDraggableState { onDrag(it) }
+    Surface(
+        shape = MaterialTheme.shapes.extraLarge.copy(bottomStart = CornerSize(0.dp), bottomEnd = CornerSize(0.dp)),
+        color = MaterialTheme.colorScheme.surface,
+        modifier = modifier.graphicsLayer { translationY = (1f - reveal) * heightPx },
+    ) {
+        Column(Modifier.fillMaxSize().navigationBarsPadding()) {
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .draggable(dragState, Orientation.Vertical, onDragStopped = { onDragStopped(it) })
+                    .padding(horizontal = 16.dp),
+            ) {
+                Box(Modifier.fillMaxWidth().padding(vertical = 12.dp), contentAlignment = Alignment.Center) {
+                    Box(Modifier.size(width = 32.dp, height = 4.dp).clip(CircleShape).background(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f)))
                 }
+                Text(PotoqFormat.dateTimeLong(item.takenAt), style = MaterialTheme.typography.titleLarge)
+                Spacer(Modifier.height(12.dp))
             }
-            Spacer(Modifier.height(16.dp))
-            var text by remember(item.ref, memo) { mutableStateOf(memo.orEmpty()) }
-            OutlinedTextField(
-                value = text,
-                onValueChange = { text = it },
-                placeholder = { Text(stringResource(R.string.v_memo_hint)) },
-                leadingIcon = { Icon(PotoqIcons.Memo, null) },
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-                keyboardActions = KeyboardActions(onDone = { viewModel.saveMemo(item.ref, text) }),
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth(),
-            )
-
-            if (info.similar.isNotEmpty()) {
-                Spacer(Modifier.height(8.dp))
-                SectionHeader(
-                    title = stringResource(R.string.v_similar),
-                    actionLabel = stringResource(R.string.v_see_all),
-                    onAction = { onDismiss(); nav.openSimilar(item.ref) },
-                    inset = false,
+            Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 24.dp)) {
+                var text by remember(item.ref, memo) { mutableStateOf(memo.orEmpty()) }
+                OutlinedTextField(
+                    value = text,
+                    onValueChange = { text = it },
+                    placeholder = { Text(stringResource(R.string.v_memo_hint)) },
+                    leadingIcon = { Icon(PotoqIcons.Memo, null) },
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                    keyboardActions = KeyboardActions(onDone = { viewModel.saveMemo(item.ref, text) }),
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
                 )
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    items(info.similar, key = { "${it.ref.kind}:${it.ref.id}" }) { s ->
-                        Box(Modifier.size(80.dp).clip(MaterialTheme.shapes.small).background(PotoqTheme.colors.photoPlaceholder)) {
-                            MediaThumbnail(s.ref, sizePx = MediaImages.SMALL)
+                if (info.similar.isNotEmpty()) {
+                    Spacer(Modifier.height(8.dp))
+                    SectionHeader(
+                        title = stringResource(R.string.v_similar),
+                        actionLabel = stringResource(R.string.v_see_all),
+                        onAction = { onDismiss(); nav.openSimilar(item.ref) },
+                        inset = false,
+                    )
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        items(info.similar, key = { "${it.ref.kind}:${it.ref.id}" }) { s ->
+                            Box(Modifier.size(80.dp).clip(MaterialTheme.shapes.medium).background(PotoqTheme.colors.photoPlaceholder)) {
+                                MediaThumbnail(s.ref, sizePx = MediaImages.SMALL)
+                            }
                         }
                     }
                 }
-            }
-            if (info.sent.isNotEmpty()) {
                 Spacer(Modifier.height(8.dp))
-                SectionHeader(title = stringResource(R.string.v_sent_history), inset = false)
+                val size = "${PotoqFormat.resolution(item.width, item.height)} · ${PotoqFormat.bytes(item.sizeBytes)}" +
+                    (item.durationMs?.let { " · ${PotoqFormat.duration(it)}" } ?: "")
+                val d = info.details
+                InfoRow(PotoqIcons.Image, d?.displayName ?: size, if (d != null) size else null)
+                d?.let {
+                    InfoRow(PotoqIcons.Folder, stringResource(R.string.v_folder, it.folderName))
+                    if (it.hasLocation) {
+                        InfoRow(PotoqIcons.Place, stringResource(R.string.v_has_location))
+                    } else {
+                        InfoRow(PotoqIcons.LocationOff, stringResource(R.string.v_no_location))
+                    }
+                }
                 info.sent.forEach { r ->
-                    Row(Modifier.fillMaxWidth().height(48.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Row(Modifier.fillMaxWidth().heightIn(min = 64.dp), verticalAlignment = Alignment.CenterVertically) {
                         Icon(PotoqIcons.Sent, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Spacer(Modifier.size(12.dp))
-                        Text(r.targetLabel, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
-                        Text(PotoqFormat.date(r.sentAt), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Spacer(Modifier.size(16.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(stringResource(R.string.v_sent_history), style = MaterialTheme.typography.bodyLarge)
+                            Text(
+                                "${r.targetLabel} · ${PotoqFormat.date(r.sentAt)}",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
                         IconButton(onClick = { viewModel.deleteSentRecord(r.id) }) {
                             Icon(PotoqIcons.Close, stringResource(R.string.v_delete_record))
                         }
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun InfoRow(icon: androidx.compose.ui.graphics.vector.ImageVector, title: String, subtitle: String? = null) {
+    Row(Modifier.fillMaxWidth().heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically) {
+        Icon(icon, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        Spacer(Modifier.size(16.dp))
+        Column(Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.bodyLarge)
+            subtitle?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
         }
     }
 }

@@ -66,4 +66,11 @@
     <string name="sg_free">남은 공간</string>
     <string name="sg_used_by_potoq">Potoq 사용</string>
     <string name="sg_clear_previews">미리보기 지우기</string>
+    <string name="pv_model_sources">분석 파일 출처와 라이선스</string>
+    <string name="pv_model_sources_value">Google SigLIP 2 · Apache-2.0</string>
+    <string name="pv_src_siglip">Google SigLIP 2</string>
+    <string name="pv_src_siglip_detail">Qualcomm AI Hub 변환 · Apache-2.0</string>
+    <string name="pv_src_ocr">PaddleOCR PP-OCRv5</string>
+    <string name="pv_src_ocr_detail">한국어 글자 인식 · Apache-2.0</string>
+    <string name="pv_close">닫기</string>
 </resources>

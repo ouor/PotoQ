@@ -1,5 +1,14 @@
 package app.potoq.feature.albums
 
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.FlowPreview
+import app.potoq.core.model.MediaSource
+import app.potoq.core.model.SentFilter
+import app.potoq.core.model.SearchResult
+import app.potoq.core.model.SearchQuery
+import app.potoq.core.domain.SearchRepository
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.paging.PagingData
@@ -53,15 +62,45 @@ class AlbumDetailViewModel @Inject constructor(
     private val share: ShareUseCase,
     private val trashUseCase: TrashWithWarningsUseCase,
     private val library: LibraryRepository,
+    private val search: SearchRepository,
 ) : ViewModel() {
     private val id = MutableStateFlow<AlbumId?>(null)
-    private val filter = MediaFilter()
+
+    /** 조건 칩(기간·보냄·출처). 앨범 자체는 [id] 로 따로 준다. */
+    private val _filter = MutableStateFlow(MediaFilter())
+    val filter: StateFlow<MediaFilter> = _filter
+    private val _period = MutableStateFlow<AlbumPeriod?>(null)
+    val period: StateFlow<AlbumPeriod?> = _period
+
+    /** 앨범 안 검색어. 비어 있지 않으면 그리드 대신 검색 결과(SC-04 형식). */
+    private val _query = MutableStateFlow("")
+    val query: StateFlow<String> = _query
 
     val album: StateFlow<AlbumSummary?> = id.filterNotNull().flatMapLatest { albums.album(it) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
-    val layout: StateFlow<TimelineLayout?> = id.filterNotNull().flatMapLatest { albums.layout(it, filter) }
+    val layout: StateFlow<TimelineLayout?> = combine(id.filterNotNull(), _filter) { a, f -> a to f }
+        .flatMapLatest { (a, f) -> albums.layout(a, f) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
-    val rows: Flow<PagingData<TimelineRow>> = id.filterNotNull().flatMapLatest { albums.items(it, filter) }.cachedIn(viewModelScope)
+    val rows: Flow<PagingData<TimelineRow>> = combine(id.filterNotNull(), _filter) { a, f -> a to f }
+        .flatMapLatest { (a, f) -> albums.items(a, f) }.cachedIn(viewModelScope)
+
+    @OptIn(FlowPreview::class)
+    val results: StateFlow<SearchResult?> = combine(id.filterNotNull(), _query.debounce(250), _filter) { a, q, f -> Triple(a, q.trim(), f) }
+        .flatMapLatest { (a, q, f) ->
+            if (q.isEmpty()) flowOf(null) else search.search(SearchQuery(text = q, filter = f.copy(album = a, includeArchived = true)))
+        }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    fun setQuery(text: String) { _query.value = text }
+
+    fun setPeriod(p: AlbumPeriod?) {
+        _period.value = p
+        _filter.value = _filter.value.copy(period = p?.range())
+    }
+
+    fun setSent(sent: SentFilter) { _filter.value = _filter.value.copy(sent = sent) }
+
+    fun setSource(source: MediaSource?) { _filter.value = _filter.value.copy(sources = setOfNotNull(source)) }
 
     private val _selection = MutableStateFlow(MediaSelection.EMPTY)
     val selection: StateFlow<MediaSelection> = _selection
@@ -96,12 +135,19 @@ class AlbumDetailViewModel @Inject constructor(
     /** 날짜 머리글 원: 그날 앨범 사진이 다 골라져 있으면 풀고, 아니면 전부 고른다(L-04). */
     fun toggleDay(dayKey: Int) = viewModelScope.launch {
         val albumId = id.value ?: return@launch
-        val refs = library.refsInDay(filter.copy(album = albumId, includeArchived = true), dayKey)
+        val refs = library.refsInDay(_filter.value.copy(album = albumId, includeArchived = true), dayKey)
         val current = _selection.value
         setSelection(if (refs.isNotEmpty() && refs.all { it in current }) current.minus(refs) else current.plusRefs(dayKey, refs))
     }
 
-    fun addAllToBasket() = viewModelScope.launch { basket.add(albums.refs(id.value ?: return@launch, filter)) }
+    fun addAllToBasket() = viewModelScope.launch {
+        val r = results.value
+        if (r != null) {
+            basket.add((r.groups.flatMap { g -> g.hits } + r.others).map { it.item.ref })
+        } else {
+            basket.add(albums.refs(id.value ?: return@launch, _filter.value))
+        }
+    }
 
     fun addSelectionToBasket() = viewModelScope.launch {
         basket.add(_selection.value.refs.toList())
@@ -171,5 +217,20 @@ class AlbumDetailViewModel @Inject constructor(
                 if (result.reason != FailReason.USER_CANCELLED) events.send(AlbumEvent.Message(result.reason.message()))
             }
         }
+    }
+}
+
+/** 앨범 안 기간 칩. 고를 때 지금 시각 기준으로 범위를 푼다. */
+enum class AlbumPeriod {
+    THIS_MONTH, LAST_MONTH, THIS_YEAR, LAST_YEAR;
+
+    fun range(today: java.time.LocalDate = java.time.LocalDate.now(), zone: java.time.ZoneId = java.time.ZoneId.systemDefault()): app.potoq.core.model.DateRange {
+        val (start, end) = when (this) {
+            THIS_MONTH -> today.withDayOfMonth(1).let { it to it.plusMonths(1) }
+            LAST_MONTH -> today.withDayOfMonth(1).minusMonths(1).let { it to it.plusMonths(1) }
+            THIS_YEAR -> today.withDayOfYear(1).let { it to it.plusYears(1) }
+            LAST_YEAR -> today.withDayOfYear(1).minusYears(1).let { it to it.plusYears(1) }
+        }
+        return app.potoq.core.model.DateRange(start.atStartOfDay(zone).toInstant().toEpochMilli(), end.atStartOfDay(zone).toInstant().toEpochMilli())
     }
 }
