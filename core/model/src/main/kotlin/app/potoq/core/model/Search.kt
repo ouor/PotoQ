@@ -110,9 +110,15 @@ enum class SearchPhase {
 
 /**
  * 검색 결과(SC-04).
+ *
+ * **장수 규칙(CYCLE2 S2-01)**: 결과 장수 = [count] = 접히지 않고 보이는 사진 수. "그 밖의 결과"는 [otherCount] 로 따로 센다.
+ * 결과 헤더·저장 시트·저장한 검색 앨범(타일·안)은 모두 [count] 를 쓴다(앨범 구성원 = [groups] 의 사진, 같은 순위 계산).
+ * 두 수를 더해 보이지 않는다. 한 사진은 한 번만 나온다.
+ *
  * @property groups 첫 화면 결과(날짜 묶음).
- * @property others "그 밖의 결과 N장"(관련도 낮음, 접힘). 날짜순 정렬이면 비어 있다.
+ * @property others "그 밖의 결과"(관련도 낮음, 접힘). 날짜순 정렬이면 비어 있다. 목록이 잘려 있을 수 있다 — 장수는 [otherCount].
  * @property semanticAvailable false 면 말로 찾기를 못 쓰는 상태(모델 없음·준비 중). 조건·글자·파일명 결과만 있다.
+ * @property otherCount 접힌 결과 전체 장수.
  */
 data class SearchResult(
     val query: SearchQuery,
@@ -121,7 +127,9 @@ data class SearchResult(
     val others: List<SearchHit>,
     val coverage: AnalysisCoverage,
     val semanticAvailable: Boolean,
+    val otherCount: Int = others.size,
 ) {
+    /** 결과 장수(첫 화면). */
     val count: Int get() = groups.sumOf { it.hits.size }
     val isEmpty: Boolean get() = groups.isEmpty() && others.isEmpty()
 }

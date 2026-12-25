@@ -159,6 +159,26 @@ class SearchCore @Inject constructor(
     /** 모델 묶음이 설치돼 있어 의미 검색을 쓸 수 있는가(세션은 아직 안 열렸을 수 있다). */
     fun runtimeReady(): Boolean = model.bundleKey != null
 
+    /**
+     * 찾기 마지막 결과(COMPLETE)와 저장한 검색 앨범이 함께 쓰는 계산(CYCLE2 S2-01: 장수 규칙 하나).
+     * 글자 근거 [text] 를 이미 구했으면 넘긴다(점진 방출이 다시 읽지 않게).
+     */
+    suspend fun complete(q: SearchQuery, allow: Map<Long, KeyRow>, text: List<Candidate>? = null): Complete {
+        if (q.text.isBlank()) {
+            val all = allow.values.map { Candidate(it.mediaId, it.dayKey, it.sortKey) }
+            return Complete(rank(q, all, conditionOnly = true), semantic = emptyList())
+        }
+        val t = text ?: textCandidates(q.text, q, allow)
+        val sem = semanticCandidates(q.text, allow)
+        return Complete(rank(q, t + sem.orEmpty(), conditionOnly = false), sem)
+    }
+
+    /** @property semantic 의미 후보. null 이면 의미 검색을 못 썼다(semanticAvailable = false). */
+    class Complete(val ranked: Ranked, val semantic: List<Candidate>?) {
+        /** 첫 화면 사진 = 결과 장수 = 저장한 검색 앨범 구성원. */
+        val shownIds: List<Long> get() = ranked.groups.flatMap { g -> g.hits.map { it.c.mediaId } }
+    }
+
     fun rank(q: SearchQuery, candidates: List<Candidate>, conditionOnly: Boolean): Ranked {
         val merged = candidates.groupBy { it.mediaId }.values.map { it.reduce(ranker::merge) }
         return ranker.rank(merged, byDate = q.sort == SearchSort.DATE, conditionOnly = conditionOnly)

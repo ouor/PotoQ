@@ -82,8 +82,7 @@ class RealSearchRepository @Inject constructor(
         val allow = core.allowed(q).associateBy { it.mediaId }
         if (blank) {
             PotoqLog.d(TAG) { "conditions only: ${allow.size} in ${ms(t0, System.nanoTime())}ms" }
-            val all = allow.values.map { app.potoq.core.index.rank.Candidate(it.mediaId, it.dayKey, it.sortKey) }
-            return listOf(result(q, SearchPhase.COMPLETE, core.rank(q, all, conditionOnly = true), cov, semantic = true))
+            return listOf(result(q, SearchPhase.COMPLETE, core.complete(q, allow).ranked, cov, semantic = true))
         }
         val t1 = System.nanoTime()
         val text = core.textCandidates(q.text, q, allow)
@@ -91,15 +90,15 @@ class RealSearchRepository @Inject constructor(
         val out = ArrayList<SearchResult>(2)
         if (emitPartial) out += result(q, SearchPhase.PARTIAL, core.rank(q, text, false), cov, semantic = core.runtimeReady())
         val t3 = System.nanoTime()
-        val sem = core.semanticCandidates(q.text, allow)
+        val done = core.complete(q, allow, text)
+        val sem = done.semantic
+        val ranked = done.ranked
         val t4 = System.nanoTime()
-        val ranked = core.rank(q, text + sem.orEmpty(), false)
-        val t5 = System.nanoTime()
         out += result(q, SearchPhase.COMPLETE, ranked, cov, semantic = sem != null)
         PotoqLog.i(TAG) {
             val scores = (ranked.groups.flatMap { it.hits } + ranked.others).map { it.score }.sortedDescending()
             "\"${q.text.trim()}\" allow=${allow.size} ${ms(t0, t1)}ms text=${text.size} ${ms(t1, t2)}ms " +
-                "semantic=${sem?.size ?: "off"} ${ms(t3, t4)}ms rank ${ms(t4, t5)}ms items ${ms(t5, System.nanoTime())}ms " +
+                "semantic+rank=${sem?.size ?: "off"} ${ms(t3, t4)}ms items ${ms(t4, System.nanoTime())}ms " +
                 "shown=${ranked.groups.sumOf { it.hits.size }} folded=${ranked.others.size} " +
                 "top=${scores.firstOrNull()?.let { "%.3f".format(it) } ?: "-"} 10th=${scores.getOrNull(9)?.let { "%.3f".format(it) } ?: "-"} " +
                 "coverage=${cov.analyzed}/${cov.total}${if (emitPartial) " first" else ""}"
@@ -121,6 +120,7 @@ class RealSearchRepository @Inject constructor(
             others = r.others.mapNotNull(::hit),
             coverage = cov,
             semanticAvailable = semantic,
+            otherCount = r.others.count { it.c.mediaId in items },
         )
     }
 
@@ -152,12 +152,7 @@ class RealSearchRepository @Inject constructor(
     }
 }
 
-/** 자동 앨범에 넣을 사진: 첫 화면 결과(접힌 "그 밖의 결과" 제외). 상대 기간은 지금 시각으로 푼다. */
-suspend fun SearchCore.matchingIds(q: SearchQuery): List<Long> {
-    val allow = allowed(q).associateBy { it.mediaId }
-    if (q.text.isBlank()) return allow.keys.toList()
-    val cands = textCandidates(q.text, q, allow) + semanticCandidates(q.text, allow).orEmpty()
-    return rank(q, cands, conditionOnly = false).groups.flatMap { g -> g.hits.map { it.c.mediaId } }
-}
+/** 자동 앨범에 넣을 사진 = 결과 장수의 사진([SearchCore.complete] 첫 화면, 접힌 "그 밖의 결과" 제외). 상대 기간은 지금 시각으로 푼다. */
+suspend fun SearchCore.matchingIds(q: SearchQuery): List<Long> = complete(q, allowed(q).associateBy { it.mediaId }).shownIds
 
 

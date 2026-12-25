@@ -59,7 +59,8 @@ def run(policy):
     k = agg["ko-twin"] + agg["ko-only"]; res["ko"] = dict(n=int(k[0]), hit10=k[1] / k[0], p10=k[2] / k[0], wrong3=k[3] / k[0], screen=k[4] / k[0], flood=k[5] / k[0])
     return res
 
-POLICIES = {k: json.loads(v) for k, v in (a.split("=", 1) for a in sys.argv[3:])} or {"base": {}}
-for name, pol in POLICIES.items():
+if __name__ == "__main__":
+  POLICIES = {k: json.loads(v) for k, v in (a.split("=", 1) for a in sys.argv[3:])} or {"base": {}}
+  for name, pol in POLICIES.items():
     r = run(pol)
     print(f"{name:14s} " + "  ".join(f"{b}: hit10 {r[b]['hit10']:.3f} p10 {r[b]['p10']:.3f} w3 {r[b]['wrong3']:.3f} scr {r[b]['screen']:.1f} flood {r[b]['flood']:.1f}" for b in ("ko", "en")))
