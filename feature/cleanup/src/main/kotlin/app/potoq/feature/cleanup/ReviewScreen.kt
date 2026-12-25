@@ -90,7 +90,7 @@ internal val CellShape = RoundedCornerShape(6.dp)
 internal val CellGap = 3.dp
 
 /**
- * SC-12R 정리 검토(S2-10, S2-11, DESIGN_SYSTEM 10.5 CleanupReview·KeepMark/TrashMark).
+ * SC-12R 정리 검토(S2-10, S2-11, DESIGN_SYSTEM 10.5 CleanupReview·DeleteCheck, L-marks-delete: 체크 = 지울 사진).
  * 모든 묶음을 세로로, 묶음마다 머리글 + 격자(최대 2줄, 넘치면 "+N"). 하단 버튼 하나가 지금 표지 그대로를 말한다.
  */
 @Composable
@@ -216,7 +216,8 @@ private fun BundleBlock(
 ) {
     val g = bundle.group
     val whenText = "${PotoqFormat.date(g.startMs)} ${PotoqFormat.time(g.startMs)}"
-    val meta = stringResource(R.string.review_bundle_meta, PotoqFormat.photos(bundle.discard.size), PotoqFormat.bytes(bundle.discardBytes))
+    // L-marks-delete(10.5 CleanupReview): "17장 중 15장 지움". 용량은 하단 버튼에만.
+    val meta = stringResource(R.string.review_bundle_meta, PotoqFormat.photos(g.members.size), PotoqFormat.photos(bundle.discard.size))
     Column(Modifier.padding(horizontal = 16.dp).padding(top = 16.dp)) {
         BundleHeader(whenText, meta, big, onOpen)
         val max = columns * 2
@@ -251,8 +252,7 @@ private fun BundleBlock(
 private fun BundleHeader(whenText: String, meta: String, big: Boolean, onOpen: () -> Unit) {
     val numbers: @Composable () -> Unit = {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Icon(PotoqIcons.Delete, null, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
-            Text(meta, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, softWrap = false, modifier = Modifier.padding(start = 4.dp))
+            Text(meta, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, softWrap = false)
             Icon(PotoqIcons.Chevron, stringResource(R.string.review_open_bundle), Modifier.padding(start = 8.dp).size(24.dp))
         }
     }
@@ -273,7 +273,7 @@ private fun BundleHeader(whenText: String, meta: String, big: Boolean, onOpen: (
     }
 }
 
-/** KeepMark / TrashMark(10.5): 남길 사진 = 파란 체크 + 안쪽 테두리, 지울 사진 = 흐리게 + 휴지통. 두 상태뿐. */
+/** DeleteCheck(10.5, L-marks-delete): 지울 사진 = 왼쪽 위 체크 + 70% 흐림, 남길 사진 = 빈 원. 두 상태뿐(그림은 PhotoCellFrame). */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun ReviewCell(

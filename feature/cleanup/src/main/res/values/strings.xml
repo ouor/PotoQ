@@ -47,13 +47,12 @@
     <string name="pick_done_freed">%1$s 확보</string>
     <string name="pick_back_to_cleanup">정리로 돌아가기</string>
     <string name="pick_trashed">%1$s 휴지통으로 · 30일 보관</string>
-    <string name="pick_keep_a11y">남기기 표시</string>
     <!-- SC-12R 정리 검토 -->
     <string name="review_title_burst">비슷한 컷</string>
     <string name="review_title_duplicate">중복</string>
     <string name="review_subtitle">%1$s묶음</string>
     <string name="review_seen">%1$s묶음 중 %2$s묶음 봄</string>
-    <string name="review_bundle_meta">%1$s · %2$s</string>
+    <string name="review_bundle_meta">%1$s 중 %2$s 지움</string>
     <string name="review_more_tile">+%1$d</string>
     <string name="review_keep_all">모두 남기기</string>
     <string name="review_reset">추천대로 되돌리기</string>

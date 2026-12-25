@@ -40,6 +40,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -184,7 +185,10 @@ private fun compareRefs(g: CleanupGroup, keep: Set<MediaRef>): List<MediaRef> {
 @Composable
 private fun Grid(g: CleanupGroup, keep: Set<MediaRef>, discard: Set<MediaRef>, onToggle: (MediaRef) -> Unit, onOpen: (MediaRef) -> Unit) {
     val haptic = LocalHapticFeedback.current
-    val keepLabel = stringResource(R.string.pick_keep_a11y)
+    val toKeep = stringResource(R.string.review_to_keep)
+    val toDiscard = stringResource(R.string.review_to_discard)
+    val keptText = stringResource(R.string.review_state_keep)
+    val discardText = stringResource(R.string.review_state_discard)
     LazyVerticalGrid(
         columns = GridCells.Fixed(3),
         horizontalArrangement = Arrangement.spacedBy(4.dp),
@@ -202,13 +206,18 @@ private fun Grid(g: CleanupGroup, keep: Set<MediaRef>, discard: Set<MediaRef>, o
                     inAlbum = m.inUserAlbum,
                 ),
                 Modifier
+                    // L-marks-delete: 체크 = 지울 사진. TalkBack 은 "지울 사진" / "남길 사진".
                     .semantics {
                         role = Role.Checkbox
-                        selected = kept
+                        selected = !kept
+                        stateDescription = if (kept) keptText else discardText
                     }
                     .combinedClickable(
-                        onClickLabel = keepLabel,
-                        onClick = { onToggle(ref) },
+                        onClickLabel = if (kept) toDiscard else toKeep,
+                        onClick = {
+                            haptic.performHapticFeedback(HapticFeedbackType.SegmentTick)
+                            onToggle(ref)
+                        },
                         onLongClick = {
                             haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                             onOpen(ref)
