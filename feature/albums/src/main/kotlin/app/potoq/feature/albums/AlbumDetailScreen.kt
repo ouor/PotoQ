@@ -197,6 +197,7 @@ fun AlbumDetailScreen(albumArg: String, nav: AlbumDetailNav, viewModel: AlbumDet
                 else -> MediaGrid(
                     rows = rows,
                     layout = l,
+                    monthHeaders = true, // S2-22: 앨범·보관함은 달 머리글로 칸을 이어 채운다
                     step = step,
                     selection = selection,
                     selectionMode = selectionMode,

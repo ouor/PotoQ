@@ -98,6 +98,8 @@ fun MediaGrid(
     onToggleDay: (dayKey: Int) -> Unit = {},
     badges: CellBadges = CellBadges(),
     showDayCount: Boolean = false,
+    /** 달 머리글만(S2-22): 앨범·보관함처럼 하루 한두 장인 목록에서 날짜 머리글이 줄을 통째로 쓰지 않게. */
+    monthHeaders: Boolean = false,
     contentPadding: PaddingValues = PaddingValues(bottom = 96.dp),
     topContent: (@Composable () -> Unit)? = null,
     bottomContent: (@Composable () -> Unit)? = null,
@@ -110,11 +112,13 @@ fun MediaGrid(
     val rowTotal = minOf(rows.itemCount, layout.totalItems)
     val today by rememberToday()
     val monthFirstDays = remember(layout) { layout.months.map { layout.days[layout.dayPositionAt(it.firstIndex)] }.toSet() }
-    // 월별 단계: 달 안의 날짜 머리글은 그리드에서 뺀다(줄 전체를 차지해 줄이 날마다 끊기지 않게, B-m21).
+    // 달 머리글 단계(월별·6열, 또는 [monthHeaders]): 달 안의 날짜 머리글은 그리드에서 뺀다
+    // (줄 전체를 차지해 줄이 날마다 끊기지 않게, B-m21·S2-22). 사진 탭 3·4열은 날짜 머리글 그대로.
+    fun foldsMonths(s: GridStep) = monthHeaders || s.monthly || s.columns >= 6
     val folded = remember(layout) { MonthFold(layout) }
-    val currentFolded by rememberUpdatedState(step.monthly)
+    val currentFolded by rememberUpdatedState(foldsMonths(step))
     fun rowOf(g: Int) = if (currentFolded) folded.rowOf(g) else g
-    val total = if (step.monthly) folded.gridCount(rowTotal) else rowTotal
+    val total = if (foldsMonths(step)) folded.gridCount(rowTotal) else rowTotal
     val scope = rememberCoroutineScope()
     val haptics = LocalHapticFeedback.current
     val density = LocalDensity.current
@@ -185,7 +189,7 @@ fun MediaGrid(
                                         if (next != null && next != currentStep) {
                                             // 기준 칸을 행 번호로 바꿔 두고, 새 단계의 그리드 번호로 다시 바꾼다(월별 ↔ 일별은 번호가 다르다).
                                             val anchorRow = (indexAt(centroid) ?: (state.firstVisibleItemIndex - currentLead).coerceAtLeast(0)).let(::rowOf)
-                                            val anchor = (if (next.monthly) folded.gridOf(anchorRow) else anchorRow) + currentLead
+                                            val anchor = (if (foldsMonths(next)) folded.gridOf(anchorRow) else anchorRow) + currentLead
                                             currentOnStepChange?.invoke(next)
                                             scope.launch { state.scrollToItem(anchor) }
                                             haptics.performHapticFeedback(HapticFeedbackType.SegmentTick)
@@ -235,7 +239,7 @@ fun MediaGrid(
             ) { g ->
                 val index = rowOf(g)
                 when (val row = if (index < rows.itemCount) rows[index] else null) {
-                    is TimelineRow.DayHeader -> Header(row, step, selection, selectionMode, showDayCount, today, monthFirstDays, onToggleDay)
+                    is TimelineRow.DayHeader -> Header(row, foldsMonths(step), selection, selectionMode, showDayCount, today, monthFirstDays, onToggleDay)
                     is TimelineRow.Cell -> {
                         val item = row.item
                         val selected = item.ref in selection
@@ -287,7 +291,7 @@ fun MediaGrid(
 @Composable
 private fun Header(
     row: TimelineRow.DayHeader,
-    step: GridStep,
+    monthOnly: Boolean,
     selection: MediaSelection,
     selectionMode: Boolean,
     showDayCount: Boolean,
@@ -295,8 +299,8 @@ private fun Header(
     monthFirstDays: Set<Int>,
     onToggleDay: (Int) -> Unit,
 ) {
-    if (step.monthly) {
-        // 월별 단계: 그 달 첫 날짜 머리글만 "2023년 9월", 나머지는 구분 없이.
+    if (monthOnly) {
+        // 달 머리글 단계: 그 달 첫 날짜 머리글만 "2023년 9월"(달 안 머리글은 그리드에 없다).
         if (row.dayKey in monthFirstDays) MonthHeader(PotoqFormat.month(row.dayKey / 100)) else Spacer(Modifier.height(0.dp))
         return
     }

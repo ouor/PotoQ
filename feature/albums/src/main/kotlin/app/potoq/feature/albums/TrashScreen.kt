@@ -105,16 +105,17 @@ fun TrashScreen(back: () -> Unit, openViewer: (MediaRef) -> Unit, viewModel: Tra
                     modifier = Modifier.fillMaxSize(),
                 ) {
                     for (i in 0 until items.itemCount) {
-                        val prev = if (i > 0) items.peek(i - 1)?.daysLeft else null
+                        // 남은 날짜를 구간으로 묶는다(S2-22): 하루 한 장씩 지운 경우에도 줄이 날마다 끊기지 않게.
+                        val prev = if (i > 0) items.peek(i - 1)?.daysLeft?.let(::trashBucket) else null
                         val days = items.peek(i)?.daysLeft
-                        if (days != null && days != prev) {
+                        if (days != null && trashBucket(days) != prev) {
                             // 같은 남은 날짜 묶음의 장수(아직 안 읽힌 칸이 끼어 있으면 생략).
                             var n = 0
                             var known = true
                             for (j in i until items.itemCount) {
                                 val d = items.peek(j)
                                 if (d == null) { known = false; break }
-                                if (d.daysLeft != days) break
+                                if (trashBucket(d.daysLeft) != trashBucket(days)) break
                                 n++
                             }
                             item(key = "h_${days}_$i", span = { GridItemSpan(maxLineSpan) }, contentType = "header") {
@@ -171,4 +172,12 @@ fun TrashScreen(back: () -> Unit, openViewer: (MediaRef) -> Unit, viewModel: Tra
             onDismiss = { confirm = null },
         )
     }
+}
+
+/** 휴지통 묶음: 오늘 / 7일 안 / 14일 안 / 그 뒤. 머리글은 묶음 첫 사진의 남은 날짜("3일 남음"). */
+internal fun trashBucket(daysLeft: Int): Int = when {
+    daysLeft <= 0 -> 0
+    daysLeft <= 7 -> 1
+    daysLeft <= 14 -> 2
+    else -> 3
 }
