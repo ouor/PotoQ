@@ -45,4 +45,15 @@ class PreparedCachePolicyTest {
     @Test fun missingRootsAreFine() {
         assertThat(PreparedCachePolicy.prune(listOf(File(base, "none")), now, 1, 1).deleted).isEqualTo(0)
     }
+
+    @Test fun overCapNeverEvictsEntriesInsideGrace() {
+        val old = session("1", 400, 2 * 3_600_000L)
+        val reading = session("2", 400, 60_000L)
+        val current = session("3", 400, 1_000L)
+        val r = PreparedCachePolicy.prune(listOf(share, pdf), now, 24 * 3_600_000L, 500, keep = current, graceMs = 3_600_000L)
+        assertThat(old.exists()).isFalse()
+        assertThat(reading.exists()).isTrue()
+        assertThat(current.exists()).isTrue()
+        assertThat(r.leftBytes).isEqualTo(800)
+    }
 }
