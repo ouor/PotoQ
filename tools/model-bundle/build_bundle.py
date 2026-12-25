@@ -6,6 +6,7 @@
     models/potoq-models-v1/            설치 구조 그대로(adb 주입: scripts/dev/push-models.ps1)
     models/potoq-models-v1.manifest.json   파일별 크기·SHA-256(+ --gzip 이면 압축본 크기·해시)
     models/potoq-models-v1.dist/*.gz   (--gzip) GitHub Releases 에 올릴 파일
+    models/potoq-models-v1.dist/SHA256SUMS  (--gzip) 같이 올릴 해시 목록(write_sha256sums.py)
     models/work/                        검증용 중간물(묶음에 안 들어감)
 같은 입력이면 같은 해시가 나온다(재현성은 --check-reproducible 로 두 번 만들어 비교).
 """
@@ -233,6 +234,9 @@ def main() -> None:
     mpath = REPO / "models" / f"{BUNDLE_ID}.manifest.json"
     write_json(mpath, manifest)
     log(f"bundle {out} total {manifest['totalSize'] / 1e6:.1f} MB, manifest {mpath}")
+    if a.gzip:
+        from write_sha256sums import write as write_sums
+        log(f"release sums {write_sums(mpath, dist)}")
     print(json.dumps({f['path']: f['sha256'][:12] for f in files}, indent=1))
 
 
