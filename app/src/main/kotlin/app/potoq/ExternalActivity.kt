@@ -88,9 +88,6 @@ class ExternalActivity : ComponentActivity() {
                             request = req,
                             // 문맥 찾기 실패(권한·읽기 오류)도 그 한 장 보기로: 열기 실패는 뷰어의 깨진 사진 상태가 맡는다.
                             resolve = { r -> runCatching { viewer.resolveExternal(r.uri, r.mime) }.getOrElse { app.potoq.core.model.ViewerContext.Foreign(r.uri, r.mime) } },
-                            promptDefaultGallery = req is ExternalRequest.View && !settings.defaultGalleryPromptShown && !isDefaultGallery(),
-                            onPromptShown = appViewModel::markDefaultGalleryPromptShown,
-                            openDefaultAppSettings = ::openDefaultAppSettings,
                             openMainApp = ::openMainApp,
                             finish = ::finish,
                         )
@@ -99,32 +96,6 @@ class ExternalActivity : ComponentActivity() {
             }
         }
         window.decorView.post { window.setBackgroundDrawable(null) }
-    }
-
-    /** 사진 보기 요청을 지금 받는 앱(고르기 창이 아니라 정해진 앱)이 우리인가. */
-    private fun isDefaultGallery(): Boolean = defaultViewerPackage() == packageName
-
-    private fun defaultViewerPackage(): String? {
-        val probe = Intent(Intent.ACTION_VIEW).setDataAndType(Uri.parse("content://media/external/images/media/1"), "image/jpeg")
-        val info = packageManager.resolveActivity(probe, android.content.pm.PackageManager.MATCH_DEFAULT_ONLY) ?: return null
-        val pkg = info.activityInfo?.packageName ?: return null
-        // 정해진 앱이 없으면 시스템 고르기 창(android·resolver)이 돌아온다.
-        return pkg.takeUnless { it == "android" || it.contains("resolver", ignoreCase = true) }
-    }
-
-    /**
-     * 기본 갤러리 바꾸기: 안드로이드에는 "갤러리" 기본 앱 항목이 없다. 다른 앱이 정해져 있으면 그 앱의 정보 화면
-     * (기본으로 열기 → 기본값 지우기)을, 아니면 기본 앱 설정을 연다. 다음 열기 때 고르기 창에서 Potoq "항상".
-     */
-    private fun openDefaultAppSettings() {
-        val other = defaultViewerPackage()?.takeIf { it != packageName }
-        val intent = if (other != null) {
-            Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", other, null))
-        } else {
-            Intent(android.provider.Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS)
-        }
-        usage.action("external_default_settings")
-        runCatching { startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
     }
 
     /** 탭 화면(사진·찾기 …)으로 가려는 이동: 앱 본 작업을 열고 이 화면은 닫는다. */

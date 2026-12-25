@@ -12,22 +12,14 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.res.stringResource
 import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.runtime.entryProvider
 import androidx.navigation3.runtime.rememberNavBackStack
 import androidx.navigation3.ui.NavDisplay
-import app.potoq.R
-import app.potoq.core.designsystem.component.ConfirmSheet
 import app.potoq.core.designsystem.component.PotoqSnackbarHost
-import app.potoq.core.designsystem.component.SheetPrimaryButton
 import app.potoq.core.model.ViewerContext
 import app.potoq.core.navigation.EntryProviderInstaller
 import app.potoq.core.navigation.Navigator
@@ -131,16 +123,13 @@ object ExternalRules {
 /**
  * 외부 요청 전용 화면 묶음: 탭·바구니 막대 없이 뷰어(또는 받은 사진의 비슷한 사진)에서 시작한다.
  * 맨 앞 화면에서 뒤로 가면 [finish] → 호출한 앱으로 돌아간다. 탭 화면으로 가려는 이동은 [openMainApp].
- * 처음 다른 앱에서 열 때 한 번(L-13): 제목과 버튼만 있는 "기본 갤러리로 설정" 시트.
+ * 시트 없이 사진부터 보인다(L-13 변경, 2B-10). 기본 갤러리 바꾸기는 설정 › 기본 갤러리 앱에만 있다.
  */
 @Composable
 fun ExternalHost(
     installers: Set<EntryProviderInstaller>,
     request: ExternalRequest,
     resolve: suspend (ExternalRequest) -> ViewerContext,
-    promptDefaultGallery: Boolean,
-    onPromptShown: () -> Unit,
-    openDefaultAppSettings: () -> Unit,
     openMainApp: () -> Unit,
     finish: () -> Unit,
 ) {
@@ -169,7 +158,6 @@ fun ExternalHost(
         entryProvider<NavKey> { installers.forEach { with(it) { install(navigator) } } }
     }
     val chrome = remember { AppChrome() }
-    var showPrompt by rememberSaveable { mutableStateOf(promptDefaultGallery) }
 
     CompositionLocalProvider(LocalAppChrome provides chrome) {
         Scaffold(
@@ -183,15 +171,6 @@ fun ExternalHost(
                 Box(Modifier.fillMaxSize().padding(padding).background(Color.Black))
             } else {
                 NavDisplay(backStack = backStack, onBack = { navigator.goBack() }, entryProvider = provider, modifier = Modifier.fillMaxSize().padding(padding))
-            }
-        }
-        if (showPrompt && backStack.isNotEmpty()) {
-            LaunchedEffect(Unit) { onPromptShown() }
-            ConfirmSheet(title = stringResource(R.string.ext_default_title), onDismissRequest = { showPrompt = false }) {
-                SheetPrimaryButton(stringResource(R.string.ext_default_open), onClick = {
-                    showPrompt = false
-                    openDefaultAppSettings()
-                })
             }
         }
     }
