@@ -222,7 +222,12 @@ private fun ViewerContent(nav: ViewerNav, viewModel: ViewerViewModel, tapped: Me
         // 정보 패널이 열리는 만큼 사진을 위로 민다.
         Box(Modifier.fillMaxSize().graphicsLayer { translationY = -reveal.value * panelHeightPx * 0.5f }) {
         if (foreign != null) {
-            ZoomablePhoto(Uri.parse(foreign.uri), placeholderKey = null, onTap = { chromeVisible = !chromeVisible })
+            // 다른 앱이 연 파일(L-13): 그 한 장만. 동영상이면 플레이어.
+            if (foreign.mime?.startsWith("video/") == true) {
+                VideoPlayerPage(foreign.uri, Uri.parse(foreign.uri), current = true, onTap = { chromeVisible = !chromeVisible }) {}
+            } else {
+                ZoomablePhoto(Uri.parse(foreign.uri), placeholderKey = null, onTap = { chromeVisible = !chromeVisible })
+            }
         } else if (start != null && pages.itemCount > 0) {
             LaunchedEffect(Unit) { ViewerOpenTrace.endPhase(ViewerOpenTrace.DATA) }
             val pager = rememberPagerState(initialPage = start.coerceIn(0, pages.itemCount - 1)) { pages.itemCount }
@@ -449,14 +454,23 @@ private fun ZoomablePhoto(uri: Uri, placeholderKey: String?, onTap: () -> Unit, 
 @Composable
 @androidx.annotation.OptIn(UnstableApi::class) // PlayerSurface(media3-ui-compose)
 private fun VideoPage(item: MediaItem, current: Boolean, onTap: () -> Unit) {
+    VideoPlayerPage(item.ref, MediaImages.contentUri(item.ref), current, onTap) {
+        MediaThumbnail(item.ref, sizePx = MediaImages.LARGE, modifier = Modifier.fillMaxSize())
+    }
+}
+
+/** 동영상 한 페이지. [poster] = 재생 전·재생 실패 때 그림(다른 앱이 연 동영상은 없음). */
+@Composable
+@androidx.annotation.OptIn(UnstableApi::class)
+private fun VideoPlayerPage(key: Any, uri: Uri, current: Boolean, onTap: () -> Unit, poster: @Composable () -> Unit) {
     val context = LocalContext.current
     if (current) LaunchedEffect(Unit) { withFrameNanos { }; ViewerOpenTrace.end() } // 동영상은 첫 화면(썸네일)까지
-    var started by remember(item.ref) { mutableStateOf(false) }
+    var started by remember(key) { mutableStateOf(false) }
     if (!current) started = false
     Box(Modifier.fillMaxSize().clickable(onClick = onTap), contentAlignment = Alignment.Center) {
         if (started) {
-            val player = remember(item.ref) {
-                localPlayer(context, MediaImages.contentUri(item.ref)).apply {
+            val player = remember(key) {
+                localPlayer(context, uri).apply {
                     repeatMode = Player.REPEAT_MODE_OFF
                     prepare()
                     playWhenReady = true
@@ -484,14 +498,14 @@ private fun VideoPage(item: MediaItem, current: Boolean, onTap: () -> Unit) {
             LifecycleEventEffect(Lifecycle.Event.ON_STOP) { player.pause() }
             if (failed) {
                 // 재생할 수 없는 파일: 검은 화면 대신 썸네일 + 깨진 표시.
-                MediaThumbnail(item.ref, sizePx = MediaImages.LARGE, modifier = Modifier.fillMaxSize())
+                poster()
                 Icon(PotoqIcons.BrokenImage, null, tint = Color.White, modifier = Modifier.size(56.dp))
             } else {
                 PlayerSurface(player = player, modifier = Modifier.fillMaxSize())
                 PlayButton(playing) { if (player.isPlaying) player.pause() else player.play() }
             }
         } else {
-            MediaThumbnail(item.ref, sizePx = MediaImages.LARGE, modifier = Modifier.fillMaxSize())
+            poster()
             PlayButton(false) { started = true }
         }
     }

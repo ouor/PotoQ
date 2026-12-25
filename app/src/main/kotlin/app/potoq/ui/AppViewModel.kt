@@ -39,6 +39,11 @@ class AppViewModel @Inject constructor(
         }
     }
 
+    /** "기본 갤러리로 설정" 시트(L-13)는 한 번만. */
+    fun markDefaultGalleryPromptShown() {
+        viewModelScope.launch { settingsRepository.update { it.copy(defaultGalleryPromptShown = true) } }
+    }
+
     fun finishOnboarding() {
         _start.value = AppStart.Main
         viewModelScope.launch { settingsRepository.update { it.copy(onboardingDone = true) } }

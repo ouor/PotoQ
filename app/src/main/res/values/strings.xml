@@ -2,6 +2,8 @@
 <resources>
     <string name="app_name">Potoq</string>
     <string name="tab_photos">사진</string>
+    <string name="ext_default_title">기본 갤러리로 설정</string>
+    <string name="ext_default_open">설정 열기</string>
     <string name="tab_search">찾기</string>
     <string name="tab_albums">앨범</string>
     <string name="tab_cleanup">정리</string>

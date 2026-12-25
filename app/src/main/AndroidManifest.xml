@@ -30,5 +30,30 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <!-- 다른 앱이 연 사진·동영상(L-13)과 받은 사진(R-04): 탭 없는 뷰어 단독 화면(ARCHITECTURE "기본 갤러리·외부 인텐트").
+             자기 작업: 호출한 앱이 새 작업으로 열어도 앱 본 작업 위에 쌓이지 않고, 닫으면 호출한 앱으로 돌아간다. -->
+        <activity
+            android:name=".ExternalActivity"
+            android:exported="true"
+            android:taskAffinity=""
+            android:autoRemoveFromRecents="true"
+            android:label="@string/app_name">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <action android:name="com.android.camera.action.REVIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:scheme="content" />
+                <data android:scheme="file" />
+                <data android:mimeType="image/*" />
+                <data android:mimeType="video/*" />
+            </intent-filter>
+            <!-- R-04: 한 장만(SEND_MULTIPLE 은 1차 미지원, ARCHITECTURE). -->
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="image/*" />
+            </intent-filter>
+        </activity>
     </application>
 </manifest>
