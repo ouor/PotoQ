@@ -11,20 +11,22 @@ import android.graphics.ImageDecoder
 import android.net.Uri
 import androidx.core.content.FileProvider
 import androidx.exifinterface.media.ExifInterface
+import app.potoq.core.common.log.PotoqLog
 import app.potoq.core.database.media.MediaTypes
+import app.potoq.core.media.log.MediaLog
 import app.potoq.core.media.motion.MotionProbe
 import app.potoq.core.media.store.MediaStoreScanner
 import app.potoq.core.model.MediaKind
 import app.potoq.core.model.MediaRef
 import dagger.hilt.android.qualifiers.ApplicationContext
-import kotlinx.coroutines.flow.MutableSharedFlow
-import kotlinx.coroutines.flow.SharedFlow
-import kotlinx.coroutines.flow.asSharedFlow
 import java.io.File
 import java.io.IOException
 import java.io.RandomAccessFile
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.asSharedFlow
 
 /** 공유 선택기에서 고른 앱. */
 data class ChosenTarget(val sessionId: Long, val packageName: String, val label: String)
@@ -44,12 +46,19 @@ class ShareFiles @Inject constructor(@ApplicationContext private val context: Co
     /** [targetPackage] 가 있으면 선택기 없이 그 앱으로(최근 보낸 앱 바로가기). */
     fun prepare(sessionId: Long, refs: List<MediaRef>, stripLocation: Boolean, targetPackage: String? = null): Prepared {
         var videos = 0
+        val started = System.nanoTime()
         val uris = refs.map { ref ->
             val original = uriOf(ref)
             when {
                 !stripLocation -> original
                 ref.kind == MediaKind.VIDEO -> original.also { videos++ }
-                else -> strippedCopy(sessionId, ref, original)
+                else -> try {
+                    strippedCopy(sessionId, ref, original)
+                } catch (e: Exception) {
+                    // 예외 메시지에 경로가 들어갈 수 있어 종류만 남긴다.
+                    PotoqLog.e(MediaLog.MEDIA) { "strip location failed id=${ref.id} cause=${e.javaClass.simpleName}" }
+                    throw e
+                }
             }
         }
         val mimes = refs.map { if (it.kind == MediaKind.VIDEO) "video/*" else "image/*" }.distinct()
@@ -58,6 +67,10 @@ class ShareFiles @Inject constructor(@ApplicationContext private val context: Co
             if (uris.size == 1) putExtra(Intent.EXTRA_STREAM, uris[0]) else putParcelableArrayListExtra(Intent.EXTRA_STREAM, ArrayList(uris))
             clipData = ClipData.newRawUri(null, uris[0]).apply { uris.drop(1).forEach { addItem(ClipData.Item(it)) } }
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        PotoqLog.i(MediaLog.MEDIA) {
+            "share session=$sessionId n=${refs.size} stripLocation=$stripLocation unstrippedVideos=$videos" +
+                " direct=${targetPackage != null} ${(System.nanoTime() - started) / 1_000_000}ms"
         }
         return Prepared(if (targetPackage != null) send.setPackage(targetPackage) else chooser(sessionId, send), videos)
     }

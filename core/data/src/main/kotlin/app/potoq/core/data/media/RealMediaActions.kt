@@ -1,5 +1,7 @@
 package app.potoq.core.data.media
 
+import android.app.PendingIntent
+import app.potoq.core.common.log.PotoqLog
 import app.potoq.core.database.PotoqDatabase
 import app.potoq.core.database.media.MediaDao
 import app.potoq.core.database.media.MediaFilterSql
@@ -7,6 +9,7 @@ import app.potoq.core.database.media.rawQuery
 import app.potoq.core.database.user.AlbumTypes
 import app.potoq.core.database.user.MediaFlagDao
 import app.potoq.core.database.user.MediaFlagEntity
+import app.potoq.core.database.write
 import app.potoq.core.domain.MediaActions
 import app.potoq.core.media.action.MediaWriteRequests
 import app.potoq.core.media.sync.MediaSyncer
@@ -16,14 +19,12 @@ import app.potoq.core.model.DeletionWarnings
 import app.potoq.core.model.FailReason
 import app.potoq.core.model.MediaRef
 import app.potoq.core.model.PlatformRequest
-import app.potoq.core.database.write
-import android.app.PendingIntent
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicLong
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /**
  * 사진을 바꾸는 동작(ADR-0006). 휴지통·복구·영구 삭제·즐겨찾기는 MediaStore 요청 → UI 가 띄움 → [complete].
@@ -40,12 +41,18 @@ class RealMediaActions @Inject constructor(
 ) : MediaActions {
 
     private val tokens = AtomicLong(1)
-    private val pending = ConcurrentHashMap<Long, suspend () -> Unit>()
+    private class Pending(val op: String, val count: Int, val askedAtMs: Long, val apply: suspend () -> Unit)
 
-    private fun ask(intent: PendingIntent?, onGranted: suspend () -> Unit): ActionResult {
-        intent ?: return ActionResult.Failed(FailReason.UNSUPPORTED)
+    private val pending = ConcurrentHashMap<Long, Pending>()
+
+    private fun ask(op: String, refs: Collection<MediaRef>, intent: PendingIntent?, onGranted: suspend () -> Unit): ActionResult {
+        if (intent == null) {
+            PotoqLog.e(TAG) { "$op n=${refs.size}: MediaStore request unavailable" }
+            return ActionResult.Failed(FailReason.UNSUPPORTED)
+        }
         val token = tokens.getAndIncrement()
-        pending[token] = onGranted
+        pending[token] = Pending(op, refs.size, System.currentTimeMillis(), onGranted)
+        PotoqLog.i(TAG) { "$op n=${refs.size} token=$token: asking system confirmation ids=${refs.take(MAX_IDS).joinToString(",") { it.id.toString() }}${if (refs.size > MAX_IDS) ",…" else ""}" }
         return ActionResult.NeedsUserConfirmation(PlatformRequest(intent.intentSender), token)
     }
 
@@ -53,22 +60,22 @@ class RealMediaActions @Inject constructor(
 
     override suspend fun trash(refs: Collection<MediaRef>): ActionResult {
         if (refs.isEmpty()) return ActionResult.Done
-        return ask(requests.trash(refs, true)) { dao.setTrashed(ids(refs), true) }
+        return ask("trash", refs, requests.trash(refs, true)) { dao.setTrashed(ids(refs), true) }
     }
 
     override suspend fun restore(refs: Collection<MediaRef>): ActionResult {
         if (refs.isEmpty()) return ActionResult.Done
-        return ask(requests.trash(refs, false)) { dao.setTrashed(ids(refs), false) }
+        return ask("restore", refs, requests.trash(refs, false)) { dao.setTrashed(ids(refs), false) }
     }
 
     override suspend fun deleteForever(refs: Collection<MediaRef>): ActionResult {
         if (refs.isEmpty()) return ActionResult.Done
-        return ask(requests.delete(refs)) { ids(refs).chunked(900).forEach { dao.deleteIds(it) } }
+        return ask("deleteForever", refs, requests.delete(refs)) { ids(refs).chunked(900).forEach { dao.deleteIds(it) } }
     }
 
     override suspend fun setFavorite(refs: Collection<MediaRef>, favorite: Boolean): ActionResult {
         if (refs.isEmpty()) return ActionResult.Done
-        return ask(requests.favorite(refs, favorite)) { dao.setFavorite(ids(refs), favorite) }
+        return ask(if (favorite) "favorite" else "unfavorite", refs, requests.favorite(refs, favorite)) { dao.setFavorite(ids(refs), favorite) }
     }
 
     override suspend fun setArchived(refs: Collection<MediaRef>, archived: Boolean): ActionResult = withContext(Dispatchers.IO) {
@@ -78,14 +85,25 @@ class RealMediaActions @Inject constructor(
             flags.put(rows.map { m -> (existing[m.id] ?: MediaFlagEntity(m.id, m.mediaSig)).copy(isArchived = archived, mediaSig = m.mediaSig) })
             flags.deleteEmpty()
         }
+        PotoqLog.i(TAG) { "${if (archived) "archive" else "unarchive"} n=${rows.size} done" }
         ActionResult.Done
     }
 
     override suspend fun complete(token: Long, granted: Boolean): ActionResult {
-        val apply = pending.remove(token) ?: return ActionResult.Failed(FailReason.INVALID_INPUT)
-        if (!granted) return ActionResult.Failed(FailReason.USER_CANCELLED)
-        withContext(Dispatchers.IO) { apply() }
+        val p = pending.remove(token)
+        if (p == null) {
+            PotoqLog.w(TAG) { "complete token=$token: unknown or already used" }
+            return ActionResult.Failed(FailReason.INVALID_INPUT)
+        }
+        val waited = System.currentTimeMillis() - p.askedAtMs
+        if (!granted) {
+            PotoqLog.i(TAG) { "${p.op} n=${p.count} token=$token: cancelled by user after ${waited}ms" }
+            return ActionResult.Failed(FailReason.USER_CANCELLED)
+        }
+        val started = System.currentTimeMillis()
+        withContext(Dispatchers.IO) { p.apply() }
         syncer.sync(whileVisible = true)
+        PotoqLog.i(TAG) { "${p.op} n=${p.count} token=$token: done (approved after ${waited}ms, applied+synced ${System.currentTimeMillis() - started}ms)" }
         return ActionResult.Done
     }
 
@@ -143,4 +161,9 @@ class RealMediaActions @Inject constructor(
 
     private suspend fun idsWhere(where: String): List<Long> =
         dao.ids(rawQuery("SELECT m.id AS id, m.media_type AS media_type FROM media m WHERE $where", emptyList())).map { it.id }
+
+    private companion object {
+        const val TAG = "Potoq/Media"
+        const val MAX_IDS = 20
+    }
 }

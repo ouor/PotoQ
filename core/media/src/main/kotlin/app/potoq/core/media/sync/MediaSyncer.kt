@@ -8,14 +8,18 @@ import app.potoq.core.database.media.MediaDao
 import app.potoq.core.database.media.MediaEntity
 import app.potoq.core.database.media.SyncStateEntity
 import app.potoq.core.database.user.RelinkDao
+import app.potoq.core.database.write
 import app.potoq.core.media.boundary.MediaChange
 import app.potoq.core.media.boundary.MediaChangeEvents
 import app.potoq.core.media.boundary.SyncPhase
+import app.potoq.core.media.log.MediaLog
 import app.potoq.core.media.store.MediaAccess
 import app.potoq.core.media.store.MediaStoreScanner
 import app.potoq.core.media.thumb.MediaThumbnails
-import app.potoq.core.database.write
 import app.potoq.core.model.AccessLevel
+import java.time.ZoneId
+import javax.inject.Inject
+import javax.inject.Singleton
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -29,9 +33,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
-import java.time.ZoneId
-import javax.inject.Inject
-import javax.inject.Singleton
 
 /**
  * MediaStore → `media` 미러 동기화(ARCHITECTURE 2.6 r2, ADR-0006). 한 번에 하나만 돈다(Mutex).
@@ -78,7 +79,7 @@ class MediaSyncer @Inject constructor(
                 mutex.withLock { runSync(whileVisible) { ready.complete(Unit) } }
             } catch (e: Exception) {
                 if (e is kotlinx.coroutines.CancellationException) throw e
-                PotoqLog.e(TAG, e) { "sync failed" }
+                PotoqLog.e(MediaLog.SYNC, e) { "sync failed" }
             } finally {
                 ready.complete(Unit)
             }
@@ -89,6 +90,7 @@ class MediaSyncer @Inject constructor(
     private suspend fun runSync(whileVisible: Boolean, onDisplayable: () -> Unit) = withContext(Dispatchers.IO) {
         val level = access.level()
         if (level == AccessLevel.NONE) {
+            PotoqLog.i(MediaLog.SYNC) { "sync skipped: no photo access" }
             onDisplayable()
             return@withContext
         }
@@ -108,15 +110,29 @@ class MediaSyncer @Inject constructor(
             if (stillShown.isNotEmpty()) {
                 dao.setVolumePresent(gone, false)
                 removed += stillShown
+                PotoqLog.i(MediaLog.SYNC) { "volume $gone gone: hid ${stillShown.size}" }
             }
         }
 
         for (volume in volumes.sorted()) {
-            dao.setVolumePresent(volume, true)
+            val volStart = clock.nowMs()
+            val a0 = added.size
+            val m0 = modified.size
+            val r0 = removed.size
+            val read0 = rowsRead
+            val back = dao.setVolumePresent(volume, true)
+            if (back > 0) PotoqLog.i(MediaLog.SYNC) { "volume $volume back: shown $back" }
             val version = scanner.version(volume)
             val generation = scanner.generation(volume)
             val state = states[volume]
             val full = state == null || state.version != version || state.zoneId != zone.id || level == AccessLevel.PARTIAL
+            val why = when {
+                state == null -> "first"
+                state.version != version -> "version"
+                state.zoneId != zone.id -> "zone ${state.zoneId}->${zone.id}"
+                level == AccessLevel.PARTIAL -> "partial-access"
+                else -> "incremental"
+            }
             val before = dao.idsIn(volume).toHashSet()
             if (full) {
                 if (state == null && _phase.value == SyncPhase.NEVER) _phase.value = SyncPhase.INITIAL
@@ -138,13 +154,21 @@ class MediaSyncer @Inject constructor(
             deleteIds(gone)
             removed += gone
             dao.putSyncState(SyncStateEntity(volume, version, generation, clock.nowMs(), zone.id))
+            PotoqLog.i(MediaLog.SYNC) {
+                "volume $volume ${if (full) "full" else "incremental"} ($why) gen ${state?.generation ?: "-"}->$generation" +
+                    " read=${rowsRead - read0} added=${added.size - a0} changed=${modified.size - m0} removed=${removed.size - r0}" +
+                    " ${clock.nowMs() - volStart}ms"
+            }
         }
 
         val relinked = relinkUserData()
         val change = MediaChange(added, modified, removed, fullResync, whileVisible)
         val stats = SyncStats(clock.nowMs() - started, rowsRead, added.size, modified.size, removed.size, relinked, dao.count())
         _lastStats.value = stats
-        PotoqLog.i(TAG) { "sync $stats" }
+        PotoqLog.i(MediaLog.SYNC) {
+            "sync done ${stats.durationMs}ms level=$level visible=$whileVisible full=$fullResync read=${stats.rowsRead}" +
+                " added=${stats.added} changed=${stats.modified} removed=${stats.removed} relinked=${stats.relinked} total=${stats.total}"
+        }
         _phase.value = SyncPhase.READY
         onDisplayable()
         MediaThumbnails.invalidate(modified + removed)
@@ -239,7 +263,6 @@ class MediaSyncer @Inject constructor(
     )
 
     private companion object {
-        const val TAG = "MediaSync"
         const val PAGE = 2_000
         const val CHUNK = 900
     }

@@ -9,14 +9,16 @@ import android.os.Handler
 import android.os.Looper
 import android.provider.MediaStore
 import app.potoq.core.common.di.ApplicationScope
+import app.potoq.core.common.log.PotoqLog
+import app.potoq.core.media.log.MediaLog
 import app.potoq.core.media.store.MediaAccess
+import java.util.concurrent.atomic.AtomicBoolean
+import javax.inject.Inject
+import javax.inject.Singleton
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import java.util.concurrent.atomic.AtomicBoolean
-import javax.inject.Inject
-import javax.inject.Singleton
 
 /**
  * 앱이 보이는 동안만 MediaStore 를 관찰한다(L-14, 2초 반영). 주기 폴링 없음.
@@ -67,6 +69,7 @@ class MediaSyncController @Inject constructor(
 
     private fun onForeground(app: Application) {
         access.refresh()
+        PotoqLog.d(MediaLog.SYNC) { "foreground: access=${access.levelFlow.value} manageMedia=${access.manageMediaFlow.value} location=${access.locationFlow.value}" }
         app.contentResolver.registerContentObserver(MediaStore.Files.getContentUri(MediaStore.VOLUME_EXTERNAL), true, observer)
         scope.launch {
             syncer.sync(whileVisible = true)
@@ -75,11 +78,13 @@ class MediaSyncController @Inject constructor(
     }
 
     private fun onBackground(app: Application) {
+        PotoqLog.d(MediaLog.SYNC) { "background: observer off" }
         app.contentResolver.unregisterContentObserver(observer)
         pending?.cancel()
     }
 
     private fun schedule() {
+        PotoqLog.d(MediaLog.SYNC) { "MediaStore changed: sync in ${DEBOUNCE_MS}ms" }
         pending?.cancel()
         pending = scope.launch {
             delay(DEBOUNCE_MS)

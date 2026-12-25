@@ -7,20 +7,22 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.ImageDecoder
 import android.provider.MediaStore
+import app.potoq.core.common.log.PotoqLog
 import app.potoq.core.database.media.MediaTypes
+import app.potoq.core.media.log.MediaLog
 import app.potoq.core.media.store.MediaStoreScanner
 import app.potoq.core.model.MediaKind
 import app.potoq.core.model.MediaRef
 import dagger.hilt.android.qualifiers.ApplicationContext
+import java.io.ByteArrayOutputStream
+import java.io.File
+import javax.inject.Inject
+import javax.inject.Singleton
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.ensureActive
-import java.io.ByteArrayOutputStream
-import java.io.File
-import javax.inject.Inject
-import javax.inject.Singleton
 
 /**
  * 바구니 PDF(B-05): A4(595×842 pt), 여백 24 pt, 장당 한 페이지, 이미지 긴 변 최대 2,000 px(비율 유지, 가운데).
@@ -37,6 +39,7 @@ class PdfBuilder @Inject constructor(@ApplicationContext private val context: Co
 
     suspend fun build(id: String, refs: List<MediaRef>, onPage: (Int) -> Unit): File {
         val out = fileOf(id)
+        val started = System.nanoTime()
         try {
             JpegPdfWriter(out.outputStream(), A4_W, A4_H, MARGIN).use { pdf ->
                 coroutineScope {
@@ -53,8 +56,11 @@ class PdfBuilder @Inject constructor(@ApplicationContext private val context: Co
             }
         } catch (e: Throwable) {
             out.delete()
+            if (e is kotlinx.coroutines.CancellationException) PotoqLog.i(MediaLog.MEDIA) { "pdf cancelled pages=${refs.size}" }
+            else PotoqLog.e(MediaLog.MEDIA) { "pdf failed pages=${refs.size} cause=${e.javaClass.simpleName}" }
             throw e
         }
+        PotoqLog.i(MediaLog.MEDIA) { "pdf pages=${refs.size} ${(System.nanoTime() - started) / 1_000_000}ms ${out.length() / 1024}KB" }
         return out
     }
 

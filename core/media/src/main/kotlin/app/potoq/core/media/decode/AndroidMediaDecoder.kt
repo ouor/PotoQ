@@ -10,6 +10,7 @@ import android.net.Uri
 import android.provider.MediaStore
 import android.util.Size
 import androidx.exifinterface.media.ExifInterface
+import app.potoq.core.common.log.PotoqLog
 import app.potoq.core.database.media.MediaTypes
 import app.potoq.core.media.boundary.DecodeFailure
 import app.potoq.core.media.boundary.DecodeRequest
@@ -18,16 +19,12 @@ import app.potoq.core.media.boundary.DecodedImage
 import app.potoq.core.media.boundary.GeoPoint
 import app.potoq.core.media.boundary.MediaDecoder
 import app.potoq.core.media.boundary.VideoFrame
+import app.potoq.core.media.log.MediaLog
 import app.potoq.core.media.store.MediaStoreScanner
 import app.potoq.core.media.sync.MediaSyncController
 import app.potoq.core.model.MediaKind
 import app.potoq.core.model.MediaRef
 import dagger.hilt.android.qualifiers.ApplicationContext
-import kotlinx.coroutines.asCoroutineDispatcher
-import kotlinx.coroutines.ensureActive
-import kotlinx.coroutines.sync.Semaphore
-import kotlinx.coroutines.sync.withPermit
-import kotlinx.coroutines.withContext
 import java.io.FileNotFoundException
 import java.io.IOException
 import java.util.concurrent.Executors
@@ -36,6 +33,11 @@ import javax.inject.Inject
 import javax.inject.Singleton
 import kotlin.coroutines.coroutineContext
 import kotlin.math.roundToInt
+import kotlinx.coroutines.asCoroutineDispatcher
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
+import kotlinx.coroutines.withContext
 
 /**
  * 분석 입력 디코더(경계 MediaDecoder, 코어 B → A). ARCHITECTURE 2.6·2.7·spikes 3장.
@@ -65,13 +67,24 @@ class AndroidMediaDecoder @Inject constructor(
                 is DecodeResult.Failed -> frames
             }
         }
+        val t = System.nanoTime()
         return onPool { guarded { decodeImage(ImageDecoder.createSource(resolver, uriOf(ref)), request) } }
+            .logged("image", ref.id, t) { "${it.sourceWidth}x${it.sourceHeight} embed=${it.embed != null} detail=${it.detail?.let { d -> "${d.width}x${d.height}" }}" }
     }
 
-    override suspend fun decodeExternal(uri: String, request: DecodeRequest): DecodeResult<DecodedImage> =
-        onPool { guarded { decodeImage(ImageDecoder.createSource(resolver, Uri.parse(uri)), request) } }
+    override suspend fun decodeExternal(uri: String, request: DecodeRequest): DecodeResult<DecodedImage> {
+        val t = System.nanoTime()
+        // 외부 uri 는 경로가 들어 있을 수 있어 로그에 쓰지 않는다.
+        return onPool { guarded { decodeImage(ImageDecoder.createSource(resolver, Uri.parse(uri)), request) } }
+            .logged("external", null, t) { "${it.sourceWidth}x${it.sourceHeight}" }
+    }
 
-    override suspend fun decodeVideoFrames(ref: MediaRef, request: DecodeRequest, positions: List<Float>): DecodeResult<List<VideoFrame>> =
+    override suspend fun decodeVideoFrames(ref: MediaRef, request: DecodeRequest, positions: List<Float>): DecodeResult<List<VideoFrame>> {
+        val t = System.nanoTime()
+        return decodeVideoFramesInner(ref, request, positions).logged("video", ref.id, t) { "frames=${it.size}/${positions.size}" }
+    }
+
+    private suspend fun decodeVideoFramesInner(ref: MediaRef, request: DecodeRequest, positions: List<Float>): DecodeResult<List<VideoFrame>> =
         onPool {
             guarded {
                 val uri = uriOf(ref)
@@ -153,6 +166,18 @@ class AndroidMediaDecoder @Inject constructor(
         val out = Bitmap.createScaledBitmap(cur, EMBED_SIDE, EMBED_SIDE, true)
         if (cur !== decoded && cur !== out) cur.recycle()
         return out
+    }
+
+    /** 성공은 d(항목별 세부), 실패는 원인(예외 종류)과 함께 e — 같은 원인은 1분에 한 번. id 만 쓰고 경로는 쓰지 않는다. */
+    private inline fun <T> DecodeResult<T>.logged(kind: String, id: Long?, startNs: Long, crossinline detail: (T) -> String): DecodeResult<T> {
+        val ms = (System.nanoTime() - startNs) / 1_000_000
+        when (this) {
+            is DecodeResult.Ok -> PotoqLog.d(MediaLog.MEDIA) { "decode $kind id=${id ?: "-"} ${ms}ms ${detail(value)}" }
+            is DecodeResult.Failed -> MediaLog.eThrottled(MediaLog.MEDIA, "decode:$kind:$reason:${this.detail}") {
+                "decode $kind failed id=${id ?: "-"} reason=$reason cause=${this.detail ?: "-"} retryable=$retryable ${ms}ms"
+            }
+        }
+        return this
     }
 
     private inline fun <T> guarded(block: () -> T): DecodeResult<T> = try {

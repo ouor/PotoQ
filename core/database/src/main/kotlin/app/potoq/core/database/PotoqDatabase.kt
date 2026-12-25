@@ -6,13 +6,13 @@ import app.potoq.core.database.analysis.AnalysisDao
 import app.potoq.core.database.analysis.AnalysisEntity
 import app.potoq.core.database.index.IndexDao
 import app.potoq.core.database.index.IndexQueryDao
+import app.potoq.core.database.index.MediaFeaturesEntity
+import app.potoq.core.database.index.OcrTextEntity
 import app.potoq.core.database.index.PickProgressDao
 import app.potoq.core.database.index.PlaceClusterEntity
 import app.potoq.core.database.index.PlaceDao
-import app.potoq.core.database.index.SearchHistoryDao
-import app.potoq.core.database.index.MediaFeaturesEntity
-import app.potoq.core.database.index.OcrTextEntity
 import app.potoq.core.database.index.SearchFtsEntity
+import app.potoq.core.database.index.SearchHistoryDao
 import app.potoq.core.database.index.SimilarGroupEntity
 import app.potoq.core.database.index.SimilarMemberEntity
 import app.potoq.core.database.index.VectorSlotEntity
@@ -40,7 +40,7 @@ import app.potoq.core.database.user.SentRecordEntity
  * 스키마 변경은 코어 B 가 모아 반영한다. 사용자 데이터 테이블은 파괴적 마이그레이션 금지.
  */
 @Database(
-    version = 1,
+    version = PotoqDatabase.VERSION,
     exportSchema = true,
     entities = [
         // 파생: 미러 (B)
@@ -85,6 +85,9 @@ abstract class PotoqDatabase : RoomDatabase() {
 
     companion object {
         const val NAME = "potoq.db"
+
+        /** 스키마 버전. 첫 공개 전까지 1(DATABASE.md). */
+        const val VERSION = 1
 
         /** 라이브러리 보기에 영향을 주는 테이블(무효화 관찰 대상). */
         val LIBRARY_TABLES = arrayOf(

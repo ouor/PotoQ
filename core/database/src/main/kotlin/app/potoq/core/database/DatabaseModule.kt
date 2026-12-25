@@ -8,6 +8,7 @@ import androidx.sqlite.driver.bundled.BundledSQLiteDriver
 import androidx.sqlite.execSQL
 import app.potoq.core.common.di.Dispatcher
 import app.potoq.core.common.di.PotoqDispatcher
+import app.potoq.core.common.log.PotoqLog
 import app.potoq.core.database.user.AlbumTypes
 import app.potoq.core.model.Category
 import dagger.Module
@@ -15,8 +16,8 @@ import dagger.Provides
 import dagger.hilt.InstallIn
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
-import kotlinx.coroutines.CoroutineDispatcher
 import javax.inject.Singleton
+import kotlinx.coroutines.CoroutineDispatcher
 
 object PotoqDatabases {
     /**
@@ -30,14 +31,39 @@ object PotoqDatabases {
         } else {
             Room.databaseBuilder(context, PotoqDatabase::class.java, name)
         }
+        val log = LogCallback(name ?: ":memory:", System.nanoTime())
         return builder
             .setDriver(BundledSQLiteDriver())
             .setQueryCoroutineContext(io)
             .setJournalMode(RoomDatabase.JournalMode.WRITE_AHEAD_LOGGING)
             .addCallback(SeedCallback)
+            .addCallback(log)
             .apply { if (isDebuggable(context)) fallbackToDestructiveMigration(dropAllTables = true) }
             .build()
     }
+
+    /**
+     * `Potoq/Db` 로그(ARCHITECTURE 13.4): 만들기·열기(빌드부터 첫 열림까지 시간, 스키마 버전), 디버그 파괴적 대체(w).
+     * 마이그레이션이 생기면 각 Migration 이 전후 버전과 시간을 같은 태그로 남긴다(첫 공개 전에는 v1 하나).
+     */
+    private class LogCallback(private val name: String, private val builtAtNs: Long) : RoomDatabase.Callback() {
+        override fun onCreate(connection: SQLiteConnection) {
+            PotoqLog.i(TAG) { "create $name v${PotoqDatabase.VERSION}" }
+        }
+
+        override fun onDestructiveMigration(connection: SQLiteConnection) {
+            PotoqLog.w(TAG) { "destructive migration $name -> v${PotoqDatabase.VERSION} (debug only: schema changed before first release; all tables dropped)" }
+        }
+
+        override fun onOpen(connection: SQLiteConnection) {
+            PotoqLog.i(TAG) { "open $name v${userVersion(connection)} ${(System.nanoTime() - builtAtNs) / 1_000_000}ms after build" }
+        }
+
+        private fun userVersion(connection: SQLiteConnection): Int =
+            connection.prepare("PRAGMA user_version").use { if (it.step()) it.getLong(0).toInt() else -1 }
+    }
+
+    private const val TAG = "Potoq/Db"
 
     /** 앱 빌드 종류로 판단(라이브러리 BuildConfig 는 앱의 빌드 종류와 다를 수 있다). */
     private fun isDebuggable(context: Context): Boolean =

@@ -5,14 +5,12 @@ import android.net.Uri
 import app.potoq.core.common.log.PotoqLog
 import app.potoq.core.database.PotoqDatabase
 import app.potoq.core.database.media.MediaDao
-import app.potoq.core.database.write
 import app.potoq.core.database.media.MediaTypes
 import app.potoq.core.database.media.MotionCodes
+import app.potoq.core.database.write
+import app.potoq.core.media.log.MediaLog
 import app.potoq.core.media.store.MediaStoreScanner
 import dagger.hilt.android.qualifiers.ApplicationContext
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.ensureActive
-import kotlinx.coroutines.withContext
 import java.io.FileInputStream
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
@@ -20,6 +18,9 @@ import java.nio.channels.FileChannel
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlin.coroutines.coroutineContext
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.withContext
 
 /** 움직이는 사진 안 동영상 구간(파일 안 바이트 위치). */
 data class MotionRange(val kind: Int, val offset: Long, val length: Long)
@@ -44,13 +45,13 @@ class MotionPhotos @Inject constructor(
         val results = pending.map { p ->
             coroutineContext.ensureActive()
             p.id to runCatching { probe(MediaStoreScanner.contentUri(p.id, MediaTypes.IMAGE)) }
-                .onFailure { e -> PotoqLog.w(TAG) { "probe ${p.id}: ${e.javaClass.simpleName}" } }
+                .onFailure { e -> PotoqLog.w(MediaLog.MEDIA) { "probe ${p.id}: ${e.javaClass.simpleName}" } }
                 .getOrNull()
         }
         // 행마다 따로 쓰면 커밋 비용이 판별보다 크다 → 한 트랜잭션.
         db.write { results.forEach { (id, r) -> media.setMotion(id, r?.kind ?: MotionCodes.NONE, r?.offset, r?.length) } }
         val found = results.count { it.second != null }
-        if (pending.isNotEmpty()) PotoqLog.i(TAG) { "motion scanned=${pending.size} found=$found" }
+        if (pending.isNotEmpty()) PotoqLog.i(MediaLog.MEDIA) { "motion scanned=${pending.size} found=$found" }
         pending.size
     }
 
@@ -60,7 +61,6 @@ class MotionPhotos @Inject constructor(
         }
 
     private companion object {
-        const val TAG = "Motion"
     }
 }
 
