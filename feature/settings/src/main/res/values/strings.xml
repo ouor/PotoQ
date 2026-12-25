@@ -25,6 +25,9 @@
     <string name="st_model_missing">받지 않음</string>
     <string name="st_model_download">받기</string>
     <string name="st_model_redownload">다시 받기</string>
+    <string name="st_model_version">버전</string>
+    <string name="st_model_check">확인</string>
+    <string name="st_model_verified">검증됨 · %1$s</string>
     <string name="st_storage">저장 공간</string>
     <string name="st_access">사진 접근</string>
     <string name="st_access_full">모든 사진</string>

@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -204,6 +205,14 @@ fun SettingsScreen(nav: SettingsNav, viewModel: SettingsViewModel = hiltViewMode
             title = stringResource(R.string.st_model),
             subtitle = stringResource(R.string.st_model_ready, PotoqFormat.bytes(modelSize ?: usage?.modelBytes ?: 0), PotoqFormat.date(ready.installedAt)),
             onDismissRequest = { modelSheet = false },
+            body = {
+                // S2-42: 설치 때 확인한 manifest 의 SHA-256 앞 8자리 + 검증됨. 버전 = bundleId.
+                ModelFactRow(stringResource(R.string.st_model_version), ready.bundleId)
+                ModelFactRow(
+                    stringResource(R.string.st_model_check),
+                    stringResource(R.string.st_model_verified, ready.manifestSha256.take(8)),
+                )
+            },
         ) {
             SheetSecondaryButton(stringResource(R.string.st_model_redownload), { modelSheet = false; viewModel.redownloadModel() })
         }
@@ -443,5 +452,25 @@ private fun ModelSourceRow(name: String, detail: String) {
     Column {
         Text(name, style = MaterialTheme.typography.bodyLarge)
         Text(detail, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+/** 찾기 기능 상세의 한 줄: 이름(왼쪽) / 값(오른쪽, 가운데 말줄임). */
+@Composable
+private fun ModelFactRow(label: String, value: String) {
+    androidx.compose.foundation.layout.Row(
+        Modifier.fillMaxWidth().padding(vertical = 6.dp),
+        verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+    ) {
+        Text(label, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, softWrap = false)
+        androidx.compose.foundation.layout.Spacer(Modifier.width(16.dp))
+        Text(
+            value,
+            style = MaterialTheme.typography.bodyLarge,
+            maxLines = 1,
+            overflow = androidx.compose.ui.text.style.TextOverflow.MiddleEllipsis,
+            textAlign = androidx.compose.ui.text.style.TextAlign.End,
+            modifier = Modifier.weight(1f),
+        )
     }
 }
