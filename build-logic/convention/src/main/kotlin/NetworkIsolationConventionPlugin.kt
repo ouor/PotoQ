@@ -37,6 +37,8 @@ class NetworkIsolationConventionPlugin : Plugin<Project> {
                     group = "verification"
                     allowlist.set(rootDir.file("build-logic/network-allowlist.txt"))
                     checkNetwork.set(variant.buildType != "debug")
+                    // M4: 축소 변형은 R8 뒤 남은 것만 판정한다(허용 목록 밖이라도 R8 이 통째로 지운 라이브러리 클래스는 통과).
+                    if (variant.isMinifyEnabled) mapping.set(variant.artifacts.get(SingleArtifact.OBFUSCATION_MAPPING_FILE))
                     report.set(layout.buildDirectory.file("reports/network-isolation/${variant.name}-bytecode.txt"))
                 }
                 variant.artifacts.forScope(ScopedArtifacts.Scope.ALL)

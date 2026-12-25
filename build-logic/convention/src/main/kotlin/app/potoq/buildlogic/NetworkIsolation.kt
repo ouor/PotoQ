@@ -12,6 +12,7 @@ import org.gradle.api.tasks.Classpath
 import org.gradle.api.tasks.Input
 import org.gradle.api.tasks.InputFile
 import org.gradle.api.tasks.InputFiles
+import org.gradle.api.tasks.Optional
 import org.gradle.api.tasks.OutputFile
 import org.gradle.api.tasks.PathSensitive
 import org.gradle.api.tasks.PathSensitivity
@@ -83,6 +84,15 @@ abstract class VerifyNetworkIsolationTask : DefaultTask() {
     @get:Input
     abstract val checkNetwork: Property<Boolean>
 
+    /**
+     * R8 mapping.txt(축소 변형, M4). 있으면 허용 목록 밖의 네트워크 참조 클래스라도 **R8 뒤 남은 것이 하나도 없으면**
+     * (클래스로도, 다른 클래스에 인라인·병합된 코드의 출처로도 mapping 에 없으면) 통과. 조금이라도 남으면 위반.
+     */
+    @get:InputFile
+    @get:Optional
+    @get:PathSensitive(PathSensitivity.NONE)
+    abstract val mapping: RegularFileProperty
+
     @TaskAction
     fun verify() {
         val allowed = readList(allowlist.get().asFile).map { it.replace('.', '/') }
@@ -107,7 +117,9 @@ abstract class VerifyNetworkIsolationTask : DefaultTask() {
             dir.asFile.walkTopDown().filter { it.isFile && it.name.endsWith(".class") }.forEach { scan(it.readBytes()) }
         }
 
-        val violations = if (checkNetwork.get()) networkViolations(hits, allowed) else emptyMap()
+        val survivors = mapping.orNull?.asFile?.let { f -> f.bufferedReader().useLines { survivingClasses(it) } }
+        val outsideAllowlist = if (checkNetwork.get()) networkViolations(hits, allowed) else emptyMap()
+        val violations = if (survivors == null) outsideAllowlist else outsideAllowlist.filterKeys { it in survivors }
         report.get().asFile.apply { parentFile.mkdirs() }.writeText(buildString {
             appendLine("# 금지 패키지(${NetworkApis.forbiddenPackages.joinToString()}) 클래스·참조")
             forbidden.forEach { (cls, refs) -> appendLine("VIOLATION ${cls.replace('/', '.')} -> ${refs.joinToString()}") }
@@ -115,9 +127,18 @@ abstract class VerifyNetworkIsolationTask : DefaultTask() {
                 appendLine("# 진단 코드(ADR-0012, 디버그 전용)")
                 debugOnly.forEach { (cls, why) -> appendLine("VIOLATION ${cls.replace('/', '.')} -> ${why.joinToString()}") }
                 appendLine("# 네트워크 API를 참조하는 클래스 (허용 목록: build-logic/network-allowlist.txt)")
+                if (survivors != null) appendLine("# removed-by-r8 = 허용 목록 밖이지만 R8 뒤 코드가 하나도 남지 않음(mapping.txt)")
                 hits.forEach { (cls, apis) ->
-                    val mark = if (cls in violations) "VIOLATION" else "allowed"
+                    val mark = when {
+                        cls in violations -> "VIOLATION"
+                        cls in outsideAllowlist -> "removed-by-r8"
+                        else -> "allowed"
+                    }
                     appendLine("$mark ${cls.replace('/', '.')} -> ${apis.joinToString()}")
+                }
+                survivors?.let { s ->
+                    allowed.filter { p -> s.none { it.startsWith(p) } }
+                        .forEach { appendLine("# 허용 목록 중 R8 뒤 남은 클래스가 없는 항목(정리 후보): ${it.replace('/', '.')}") }
                 }
             }
         })
@@ -188,6 +209,29 @@ internal fun scanClass(bytes: ByteArray): ClassScan {
         }
     }
     return ClassScan(cls, collector.found, forbidden, debugOnly)
+}
+
+/**
+ * R8 mapping.txt 에 이름이 나오는 원래 클래스(내부 이름 `/`): 남은 클래스 줄(`원래 -> 바뀐:`)과,
+ * 멤버 줄에 한정 이름으로 적힌 출처(다른 클래스에 인라인·병합된 메서드 `a.B.m(`, 옮겨진 필드 `T a.B.f ->`).
+ * 여기 없는 클래스는 R8 뒤 코드가 하나도 남지 않은 것이다.
+ */
+internal fun survivingClasses(lines: Sequence<String>): Set<String> {
+    val out = HashSet<String>()
+    val qualifiedMethod = Regex("""([\w$]+(?:\.[\w$]+)+)\.[\w$<>-]+\(""")
+    val qualifiedField = Regex("""^\s+\S+ ([\w$]+(?:\.[\w$]+)+)\.[\w$]+ -> """)
+    lines.forEach { line ->
+        if (line.isEmpty() || line.trimStart().startsWith("#")) return@forEach
+        if (!line[0].isWhitespace()) {
+            val arrow = line.indexOf(" -> ")
+            if (arrow > 0) out += line.substring(0, arrow).trim().replace('.', '/')
+            return@forEach
+        }
+        val sig = line.substringBefore(" -> ")
+        qualifiedMethod.find(sig)?.let { out += it.groupValues[1].replace('.', '/') }
+        qualifiedField.find(line)?.let { out += it.groupValues[1].replace('.', '/') }
+    }
+    return out
 }
 
 /** 허용 목록(내부 이름 접두어) 밖에서 네트워크 API 를 참조하는 클래스. */
