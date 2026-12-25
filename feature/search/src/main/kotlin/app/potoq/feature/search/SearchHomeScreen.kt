@@ -23,6 +23,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.onFocusChanged
@@ -76,6 +77,7 @@ fun SearchHomeScreen(nav: SearchNav, viewModel: SearchHomeViewModel = hiltViewMo
     val text by viewModel.text.collectAsStateWithLifecycle()
     val parsed by viewModel.parsed.collectAsStateWithLifecycle()
     val focusManager = LocalFocusManager.current
+    val keyboard = LocalSoftwareKeyboardController.current
     val focus = remember { FocusRequester() }
     androidx.compose.runtime.LaunchedEffect(nav.focusSignals) { nav.focusSignals.collect { runCatching { focus.requestFocus() } } }
     var focused by remember { mutableStateOf(false) }
@@ -85,6 +87,7 @@ fun SearchHomeScreen(nav: SearchNav, viewModel: SearchHomeViewModel = hiltViewMo
     fun run(query: SearchQuery?) {
         query ?: return
         viewModel.record(query)
+        keyboard?.hide()
         focusManager.clearFocus()
         nav.openResults(query)
     }

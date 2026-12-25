@@ -31,6 +31,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -138,6 +140,8 @@ fun SearchResultsScreen(initial: SearchQuery, nav: SearchResultsNav, viewModel: 
     val q = query ?: return
     val f = q.filter
     val r = result
+    val focusManager = LocalFocusManager.current
+    val keyboard = LocalSoftwareKeyboardController.current
     val hitOf = remember(r) { r?.let { res -> (res.groups.flatMap { it.hits } + res.others).associateBy { it.item.ref } } ?: emptyMap() }
 
     Column(Modifier.fillMaxSize()) {
@@ -157,7 +161,12 @@ fun SearchResultsScreen(initial: SearchQuery, nav: SearchResultsNav, viewModel: 
                     query = text,
                     onQueryChange = viewModel::setText,
                     placeholder = stringResource(R.string.search_placeholder),
-                    onSearch = viewModel::submit,
+                    onSearch = {
+                        // 검색을 누르면 결과를 보도록 키보드를 내린다(B-m25).
+                        keyboard?.hide()
+                        focusManager.clearFocus()
+                        viewModel.submit(it)
+                    },
                     modifier = Modifier.weight(1f),
                 )
             }
