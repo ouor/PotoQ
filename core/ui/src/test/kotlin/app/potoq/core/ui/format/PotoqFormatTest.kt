@@ -56,4 +56,16 @@ class PotoqFormatTest {
         assertThat(PotoqFormat.dayHeader(20251225, today)).isEqualTo("2025년 12월 25일" to null)
         assertThat(PotoqFormat.month(202309)).isEqualTo("2023년 9월")
     }
+
+    @Test fun cameraAndExposure() {
+        assertThat(PotoqFormat.camera("samsung", "SM-S918N")).isEqualTo("samsung SM-S918N")
+        assertThat(PotoqFormat.camera("Google", "Google Pixel 8")).isEqualTo("Google Pixel 8")
+        assertThat(PotoqFormat.camera(null, " ")).isNull()
+        assertThat(PotoqFormat.exposure(1.7f, 0.004, 6.3f, 24, 50)).isEqualTo("ƒ/1.7 · 1/250 · 24mm · ISO 50")
+        assertThat(PotoqFormat.exposure(2.0f, null, 6.3f, null, null)).isEqualTo("ƒ/2 · 6.3mm")
+        assertThat(PotoqFormat.exposure(null, null, null, null, null)).isNull()
+        assertThat(PotoqFormat.shutter(2.0)).isEqualTo("2초")
+        assertThat(PotoqFormat.shutter(1.0 / 60)).isEqualTo("1/60")
+        assertThat(PotoqFormat.coordinates(37.5665, 126.978)).isEqualTo("37.56650, 126.97800")
+    }
 }

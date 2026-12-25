@@ -22,6 +22,7 @@
     <string name="v_folder">%1$s 폴더</string>
     <string name="v_has_location">위치 정보 있음</string>
     <string name="v_no_location">위치 정보 없음</string>
+    <string name="v_open_map">지도 앱에서 보기</string>
     <string name="v_sent_history">보낸 기록</string>
     <string name="v_text_lines">글자 %1$d줄</string>
     <string name="v_copy_all">모두 복사</string>

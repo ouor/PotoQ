@@ -169,4 +169,41 @@ object PotoqFormat {
 
     /** "1280×960". */
     fun resolution(width: Int, height: Int): String = "$width×$height"
+
+    /** 카메라 이름: 모델에 제조사가 이미 들어 있으면 모델만("Pixel 8" / "samsung SM-S918N" → 그대로). 둘 다 없으면 null. */
+    fun camera(make: String?, model: String?): String? {
+        val mk = make?.trim().orEmpty()
+        val md = model?.trim().orEmpty()
+        return when {
+            md.isEmpty() -> mk.ifEmpty { null }
+            mk.isEmpty() || md.startsWith(mk, ignoreCase = true) -> md
+            else -> "$mk $md"
+        }
+    }
+
+    /**
+     * 촬영 값 한 줄: "ƒ/1.7 · 1/250 · 24mm · ISO 50". 없는 값은 빠진다. 다 없으면 null.
+     * 초점 거리는 35mm 환산이 있으면 그것(사람이 아는 숫자), 없으면 실제 값.
+     */
+    fun exposure(fNumber: Float?, exposureTimeS: Double?, focalLengthMm: Float?, focalLength35mm: Int?, iso: Int?): String? =
+        listOfNotNull(
+            fNumber?.takeIf { it > 0f }?.let { "ƒ/${trimDecimal(it.toDouble())}" },
+            exposureTimeS?.takeIf { it > 0.0 }?.let { shutter(it) },
+            focalLength35mm?.takeIf { it > 0 }?.let { "${it}mm" } ?: focalLengthMm?.takeIf { it > 0f }?.let { "${trimDecimal(it.toDouble())}mm" },
+            iso?.takeIf { it > 0 }?.let { "ISO $it" },
+        ).joinToString(" · ").ifEmpty { null }
+
+    /** 셔터: 1초 미만 "1/250", 1초 이상 "2초", "1.5초". */
+    fun shutter(seconds: Double): String =
+        if (seconds >= 1.0) "${trimDecimal(seconds)}초" else "1/${(1.0 / seconds).roundToLong()}"
+
+    /** 좌표: "37.56650, 126.97800"(소수 다섯 자리, 약 1m). */
+    fun coordinates(latitude: Double, longitude: Double): String =
+        String.format(Locale.ROOT, "%.5f, %.5f", latitude, longitude)
+
+    /** 1.8 → "1.8", 2.0 → "2", 6.3 → "6.3"(소수 한 자리까지). */
+    private fun trimDecimal(v: Double): String {
+        val r = (v * 10).roundToLong()
+        return if (r % 10 == 0L) "${r / 10}" else String.format(Locale.ROOT, "%.1f", r / 10.0)
+    }
 }

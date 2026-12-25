@@ -657,10 +657,18 @@ private fun InfoPanel(
                 InfoRow(PotoqIcons.Image, d?.displayName ?: size, if (d != null) size else null, fileName = d != null)
                 d?.let {
                     InfoRow(PotoqIcons.Folder, stringResource(R.string.v_folder, it.folderName))
-                    if (it.hasLocation) {
-                        InfoRow(PotoqIcons.Place, stringResource(R.string.v_has_location))
-                    } else {
-                        InfoRow(PotoqIcons.LocationOff, stringResource(R.string.v_no_location))
+                    // 촬영 정보(S2-50): 값이 없으면 줄도 없다.
+                    val camera = PotoqFormat.camera(it.cameraMake, it.cameraModel)
+                    val lens = it.lensModel?.trim()?.ifEmpty { null }
+                    (camera ?: lens)?.let { title -> InfoRow(PotoqIcons.Camera, title, if (camera != null) lens else null) }
+                    PotoqFormat.exposure(it.fNumber, it.exposureTimeS, it.focalLengthMm, it.focalLength35mm, it.iso)
+                        ?.let { line -> InfoRow(PotoqIcons.Exposure, line) }
+                    val lat = it.latitude
+                    val lon = it.longitude
+                    when {
+                        lat != null && lon != null -> LocationRow(lat, lon)
+                        it.hasLocation -> InfoRow(PotoqIcons.Place, stringResource(R.string.v_has_location))
+                        else -> InfoRow(PotoqIcons.LocationOff, stringResource(R.string.v_no_location))
                     }
                 }
                 info.sent.forEach { r ->
@@ -680,6 +688,36 @@ private fun InfoPanel(
                         }
                     }
                 }
+            }
+        }
+    }
+}
+
+/**
+ * 좌표 줄(S2-53). 지도 앱이 있을 때만 버튼. 누를 때만 geo: 를 다른 앱에 넘긴다(포토크는 네트워크를 쓰지 않는다).
+ * 좌표는 로그·사용 기록에 남기지 않는다.
+ */
+@Composable
+private fun LocationRow(latitude: Double, longitude: Double) {
+    val context = LocalContext.current
+    val geo = remember(latitude, longitude) { PotoqFormat.coordinates(latitude, longitude).replace(" ", "") }
+    val intent = remember(geo) { Intent(Intent.ACTION_VIEW, Uri.parse("geo:$geo?q=$geo")) }
+    val hasMapApp = remember(intent) {
+        runCatching { context.packageManager.queryIntentActivities(intent, 0).isNotEmpty() }.getOrDefault(false)
+    }
+    Row(Modifier.fillMaxWidth().heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically) {
+        Icon(PotoqIcons.Place, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        Spacer(Modifier.size(16.dp))
+        Text(
+            PotoqFormat.coordinates(latitude, longitude),
+            style = MaterialTheme.typography.bodyLarge,
+            maxLines = 1,
+            overflow = TextOverflow.MiddleEllipsis,
+            modifier = Modifier.weight(1f),
+        )
+        if (hasMapApp) {
+            TextButton(onClick = { runCatching { context.startActivity(intent) } }) {
+                Text(stringResource(R.string.v_open_map))
             }
         }
     }

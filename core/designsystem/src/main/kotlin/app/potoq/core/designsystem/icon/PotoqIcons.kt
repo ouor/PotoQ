@@ -62,6 +62,8 @@ import androidx.compose.material.icons.rounded.PauseCircle
 import androidx.compose.material.icons.rounded.PersonOff
 import androidx.compose.material.icons.rounded.PictureAsPdf
 import androidx.compose.material.icons.rounded.Place
+import androidx.compose.material.icons.rounded.Camera
+import androidx.compose.material.icons.rounded.PhotoCamera
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Restore
 import androidx.compose.material.icons.rounded.Schedule
@@ -131,6 +133,8 @@ object PotoqIcons {
     val Unarchive: ImageVector = Icons.Rounded.Unarchive
     val Protect: ImageVector = Icons.Rounded.Shield
     val Place: ImageVector = Icons.Rounded.Place
+    val Camera: ImageVector = Icons.Rounded.PhotoCamera
+    val Exposure: ImageVector = Icons.Rounded.Camera
     val SavedSearch: ImageVector = Icons.Rounded.Bookmark
     val SavedSearchFilled: ImageVector = Icons.Filled.Bookmark
     val SaveSearch: ImageVector = Icons.Rounded.BookmarkAdd
