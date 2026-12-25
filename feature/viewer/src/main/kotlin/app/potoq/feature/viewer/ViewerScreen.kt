@@ -124,6 +124,11 @@ import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 import me.saket.telephoto.zoomable.ZoomSpec
+import androidx.compose.foundation.layout.statusBarsPadding
+import kotlin.math.roundToInt
+import androidx.compose.ui.geometry.Offset
+import me.saket.telephoto.zoomable.ZoomableState
+import me.saket.telephoto.zoomable.DoubleClickToZoomListener
 import me.saket.telephoto.zoomable.coil3.ZoomableAsyncImage
 import me.saket.telephoto.zoomable.rememberZoomableImageState
 import me.saket.telephoto.zoomable.rememberZoomableState
@@ -469,11 +474,60 @@ private fun ZoomablePhoto(uri: Uri, placeholderKey: String?, onTap: () -> Unit, 
         modifier = Modifier.fillMaxSize(),
         state = imageState,
         onClick = { onTap() },
+        onDoubleClick = FitOrActualSize,
     )
+    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) { ZoomPercent(zoomState) }
     if (failed) {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             Icon(PotoqIcons.BrokenImage, null, tint = Color.White, modifier = Modifier.size(56.dp))
         }
+    }
+}
+
+/**
+ * 두 번 탭(S2-52): 맞춤 ↔ 원본 크기(100%, 사진 1픽셀 = 화면 1픽셀). 이미 맞춤이 100% 이상인 작은 사진은 2배.
+ * 확대 중이면 맞춤으로 돌아간다. 최대 확대(8배)를 넘는 아주 큰 사진은 8배까지.
+ */
+private object FitOrActualSize : DoubleClickToZoomListener {
+    override suspend fun onDoubleClick(state: ZoomableState, centroid: Offset) {
+        if ((state.zoomFraction ?: 0f) > 0.01f) {
+            state.resetZoom()
+            return
+        }
+        val fit = state.contentTransformation.scaleMetadata.initialScale.scaleX
+        val actual = if (fit > 0f) 1f / fit else 2f
+        val target = (if (actual <= 1.05f) 2f else actual).coerceAtMost(state.zoomSpec.maxZoomFactor)
+        state.zoomTo(zoomFactor = target, centroid = centroid)
+    }
+}
+
+/** 확대 비율 표지: 확대가 바뀌는 동안과 그 뒤 1초만. 숫자는 원본 픽셀 대비(100% = 원본 크기). */
+@Composable
+private fun ZoomPercent(state: ZoomableState, modifier: Modifier = Modifier) {
+    val zoomed = (state.zoomFraction ?: 0f) > 0.01f
+    val percent = (state.contentTransformation.scale.scaleX * 100f).roundToInt()
+    var visible by remember { mutableStateOf(false) }
+    LaunchedEffect(percent, zoomed) {
+        if (!zoomed || !state.contentTransformation.isSpecified) { visible = false; return@LaunchedEffect }
+        visible = true
+        kotlinx.coroutines.delay(1_000)
+        visible = false
+    }
+    androidx.compose.animation.AnimatedVisibility(
+        visible = visible,
+        enter = androidx.compose.animation.fadeIn(),
+        exit = androidx.compose.animation.fadeOut(),
+        modifier = modifier.statusBarsPadding().padding(top = 72.dp),
+    ) {
+        Text(
+            "$percent%",
+            color = Color.White,
+            style = MaterialTheme.typography.labelLarge,
+            modifier = Modifier
+                .clip(CircleShape)
+                .background(Color.Black.copy(alpha = 0.6f))
+                .padding(horizontal = 12.dp, vertical = 6.dp),
+        )
     }
 }
 
