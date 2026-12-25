@@ -16,6 +16,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
@@ -96,6 +97,8 @@ private fun MainHost(installers: Set<EntryProviderInstaller>, viewModel: AppView
     CompositionLocalProvider(LocalAppChrome provides chrome) {
         Scaffold(
             contentWindowInsets = WindowInsets(0),
+            // 바탕은 MainActivity 의 루트 Surface 가 칠한다(같은 색을 화면 전체에 두 번 칠하지 않는다).
+            containerColor = Color.Transparent,
             snackbarHost = { PotoqSnackbarHost(chrome.snackbar) },
             bottomBar = {
                 if (showTabs) {

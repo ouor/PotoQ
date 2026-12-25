@@ -64,6 +64,8 @@ data class PhotoCellState(
 fun PhotoCellFrame(
     state: PhotoCellState,
     modifier: Modifier = Modifier,
+    /** false 면 바탕(photoPlaceholder)을 칸이 칠하지 않는다: 이미지가 불러오는 동안만 스스로 칠할 때(그리드). */
+    placeholder: Boolean = true,
     image: @Composable BoxScope.() -> Unit,
 ) {
     // 그리드에서 한 화면 50칸 넘게 그려진다. 선택 모드가 아니면 애니메이션·자르기 층·투명 배경을 만들지 않는다
@@ -81,11 +83,8 @@ fun PhotoCellFrame(
     val outer = modifier.aspectRatio(1f)
     Box(if (state.selected) outer.background(MaterialTheme.colorScheme.secondaryContainer) else outer) {
         val inner = Modifier.fillMaxSize()
-        Box(
-            (if (inset > 0.dp) inner.padding(inset).clip(RoundedCornerShape(12.dp)) else inner)
-                .background(PotoqTheme.colors.photoPlaceholder),
-            content = image,
-        )
+        val shaped = if (inset > 0.dp) inner.padding(inset).clip(RoundedCornerShape(12.dp)) else inner
+        Box(if (placeholder) shaped.background(PotoqTheme.colors.photoPlaceholder) else shaped, content = image)
         if (kept) {
             Box(Modifier.fillMaxSize().border(4.dp, MaterialTheme.colorScheme.tertiary))
         }

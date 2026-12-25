@@ -1,5 +1,6 @@
 package app.potoq.core.ui.grid
 
+import app.potoq.core.designsystem.PotoqTheme
 import androidx.compose.runtime.mutableLongStateOf
 import android.os.SystemClock
 import androidx.compose.foundation.clickable
@@ -239,6 +240,7 @@ fun MediaGrid(
                                 favorite = badges.favorite && item.isFavorite,
                                 sent = badges.sent && item.isSent,
                             ),
+                            placeholder = false,
                             modifier = Modifier
                                 // 설명 문자열은 접근성 서비스가 물을 때만 만든다(칸마다 날짜 서식을 돌리지 않게).
                                 .semantics(mergeDescendants = true) {
@@ -250,7 +252,7 @@ fun MediaGrid(
                                     if (selectionMode) onSelectionChange(selection.toggle(item)) else { ViewerOpenTrace.begin(); onOpen(item, index) }
                                 },
                         ) {
-                            MediaThumbnail(item.ref, sizePx = bucket)
+                            MediaThumbnail(item.ref, sizePx = bucket, placeholder = PotoqTheme.colors.photoPlaceholder)
                         }
                     }
                     null -> if (index < layout.totalItems && layout.isHeader(index)) Spacer(Modifier.fillMaxWidth().height(48.dp)) else Box(Modifier.aspectRatio(1f))

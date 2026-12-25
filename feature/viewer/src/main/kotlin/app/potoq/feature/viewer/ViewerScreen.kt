@@ -140,11 +140,18 @@ data class ViewerNav(
 @Composable
 fun ViewerScreen(contextArg: String, nav: ViewerNav, viewModel: ViewerViewModel = hiltViewModel()) {
     LaunchedEffect(contextArg) { viewModel.init(contextArg) }
-    PotoqViewerTheme { ViewerContent(nav, viewModel) }
+    // 누른 사진은 문맥에 이미 있다: 목록·시작 위치를 DB 에서 찾는 동안에도 그 사진부터 그린다.
+    val tapped = remember(contextArg) { runCatching { ViewerContext.decode(contextArg).start }.getOrNull() }
+    PotoqViewerTheme { ViewerContent(nav, viewModel, tapped) }
 }
 
 @Composable
-private fun ViewerContent(nav: ViewerNav, viewModel: ViewerViewModel) {
+private fun ViewerContent(nav: ViewerNav, viewModel: ViewerViewModel, tapped: MediaRef?) {
+    remember {
+        // 추적 전용(벤치마크). 첫 컴포지션 = 전환 시작.
+        ViewerOpenTrace.endPhase(ViewerOpenTrace.NAV)
+        ViewerOpenTrace.beginPhase(ViewerOpenTrace.DATA)
+    }
     val pages = viewModel.pages.collectAsLazyPagingItems()
     val startIndex by viewModel.startIndex.collectAsStateWithLifecycle()
     val item by viewModel.item.collectAsStateWithLifecycle()
@@ -215,6 +222,7 @@ private fun ViewerContent(nav: ViewerNav, viewModel: ViewerViewModel) {
         if (foreign != null) {
             ZoomablePhoto(Uri.parse(foreign.uri), placeholderKey = null, onTap = { chromeVisible = !chromeVisible })
         } else if (start != null && pages.itemCount > 0) {
+            LaunchedEffect(Unit) { ViewerOpenTrace.endPhase(ViewerOpenTrace.DATA) }
             val pager = rememberPagerState(initialPage = start.coerceIn(0, pages.itemCount - 1)) { pages.itemCount }
             LaunchedEffect(pager, pages) {
                 // 자리 번호뿐 아니라 그 자리의 항목까지 본다: 지우면 같은 번호에 다음 사진이 들어오는데
@@ -260,6 +268,18 @@ private fun ViewerContent(nav: ViewerNav, viewModel: ViewerViewModel) {
                         current = pager.currentPage == index,
                     )
                 }
+            }
+        } else if (tapped != null) {
+            // 목록 준비 전: 누른 사진 한 장. 같은 요청(메모리 캐시 키)이라 페이저로 바뀌어도 다시 불러오지 않는다.
+            if (tapped.kind == MediaKind.VIDEO) {
+                MediaThumbnail(tapped, sizePx = MediaImages.LARGE, modifier = Modifier.fillMaxSize())
+                LaunchedEffect(Unit) { withFrameNanos { }; ViewerOpenTrace.end() }
+            } else {
+                ZoomablePhoto(
+                    MediaImages.contentUri(tapped),
+                    placeholderKey = MediaImages.thumbnailKey(tapped),
+                    onTap = { chromeVisible = !chromeVisible },
+                )
             }
         }
 
@@ -407,6 +427,7 @@ private fun ZoomablePhoto(uri: Uri, placeholderKey: String?, onTap: () -> Unit, 
             .build()
     }
     val imageState = rememberZoomableImageState(zoomState)
+    if (current) remember { ViewerOpenTrace.beginPhase(ViewerOpenTrace.IMAGE) }
     if (current) LaunchedEffect(imageState) {
         // viewer.open 끝: 현재 페이지 원본이 화면에 올라간 다음 프레임(옆 페이지 미리 불러오기는 끝내지 않는다).
         snapshotFlow { imageState.isImageDisplayedInFullQuality }.first { it }

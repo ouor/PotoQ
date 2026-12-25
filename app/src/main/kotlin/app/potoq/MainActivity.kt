@@ -39,5 +39,8 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
+        // 창 바탕(테마 windowBackground)은 시작 창에만 필요하다. 그 뒤로는 루트 Surface 가 전부 칠하므로
+        // 매 프레임 화면 전체를 한 번 더 칠하지 않게 뗀다(WQHD 120 Hz 그리드 플링에서 GPU 부담).
+        window.decorView.post { window.setBackgroundDrawable(null) }
     }
 }

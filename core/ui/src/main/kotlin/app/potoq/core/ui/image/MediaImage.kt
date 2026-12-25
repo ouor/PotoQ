@@ -1,5 +1,7 @@
 package app.potoq.core.ui.image
 
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.Color
 import android.content.ContentUris
 import android.net.Uri
 import android.provider.MediaStore
@@ -52,6 +54,8 @@ fun MediaThumbnail(
     modifier: Modifier = Modifier,
     sizePx: Int = MediaImages.SMALL,
     contentDescription: String? = null,
+    /** 불러오는 동안만 칠할 바탕. 다 불러오면 칠하지 않는다(사진 밑에 한 겹 더 칠하지 않게). */
+    placeholder: Color? = null,
 ) {
     val context = LocalContext.current
     val request = remember(ref, sizePx) {
@@ -62,6 +66,7 @@ fun MediaThumbnail(
             .build()
     }
     var failed by remember(ref) { mutableStateOf(false) }
+    var loaded by remember(ref, sizePx) { mutableStateOf(false) }
     if (failed) {
         BrokenPhoto(modifier)
     } else {
@@ -69,8 +74,12 @@ fun MediaThumbnail(
             model = request,
             contentDescription = contentDescription,
             contentScale = ContentScale.Crop,
-            modifier = modifier.fillMaxSize(),
-            onState = { if (it is AsyncImagePainter.State.Error) failed = true },
+            // loaded 는 그리기 단계에서만 읽는다(불러오기가 끝나도 다시 컴포즈하지 않는다).
+            modifier = (if (placeholder != null) modifier.drawBehind { if (!loaded) drawRect(placeholder) } else modifier).fillMaxSize(),
+            onState = {
+                if (it is AsyncImagePainter.State.Error) failed = true
+                loaded = it is AsyncImagePainter.State.Success
+            },
         )
     }
 }
