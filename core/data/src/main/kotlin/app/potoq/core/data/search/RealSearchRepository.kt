@@ -3,6 +3,7 @@ package app.potoq.core.data.search
 import app.potoq.core.common.log.PotoqLog
 import app.potoq.core.common.time.Clock
 import app.potoq.core.data.album.AutoAlbumWriter
+import app.potoq.core.database.write
 import app.potoq.core.database.PotoqDatabase
 import app.potoq.core.database.index.IndexQueryDao
 import app.potoq.core.database.index.SearchHistoryDao
@@ -139,8 +140,9 @@ class RealSearchRepository @Inject constructor(
 
     override suspend fun recordHistory(query: SearchQuery) = withContext(Dispatchers.IO) {
         if (query.isEmpty && query.relativePeriod == null) return@withContext
-        if (!settings.settings.first().saveSearchHistory) return@withContext
-        history.record(query.text.trim(), query.encode(), clock.nowMs())
+        // 설정 확인과 저장을 한 쓰기 트랜잭션에서: 끄기(설정 저장 → deleteAll)와 겹쳐도 기록이 남지 않는다(리뷰 c2 #11).
+        db.write { if (settings.settings.first().saveSearchHistory) history.record(query.text.trim(), query.encode(), clock.nowMs()) }
+        Unit
     }
 
     override suspend fun deleteHistory(id: Long?) = withContext(Dispatchers.IO) {
