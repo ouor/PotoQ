@@ -277,66 +277,71 @@ fun SearchResultsScreen(initial: SearchQuery, nav: SearchResultsNav, viewModel: 
                         }
                     }
                 }
-                else -> LazyVerticalGrid(
-                    columns = GridCells.Fixed(step.columns),
-                    state = gridState,
-                    horizontalArrangement = Arrangement.spacedBy(step.gap.dp),
-                    verticalArrangement = Arrangement.spacedBy(step.gap.dp),
-                    contentPadding = PaddingValues(bottom = 96.dp),
-                    modifier = Modifier.fillMaxSize().pinchColumns({ step }) { next ->
-                        columns = next.columns
-                        viewModel.onGridStep(next.columns)
-                    },
-                ) {
-                    banner?.let { b -> fullSpan("banner") { ResultBanner(b, viewModel, nav) } }
-                    // 6열은 칸이 좁아 글자 미리보기를 빼고 사진만.
-                    val below: (@androidx.compose.runtime.Composable (MediaItem) -> Unit)? = if (hasSnippets && step.columns < 6) {
-                        { item -> Snippet(hitOf[item.ref]) }
-                    } else {
-                        null
+                else -> {
+                    // 결과가 바뀔 때만 정렬한다(선택 토글마다 다시 그리는 격자 람다 밖, 리뷰 Minor 11).
+                    val flat = remember(r) { flatByScore(r) }
+                    val shown: List<MediaRef> = remember(r, flat, othersOpen) {
+                        (flat?.map { it.item.ref } ?: r.groups.flatMap { g -> g.hits.map { it.item.ref } }) +
+                            if (othersOpen) r.others.map { it.item.ref } else emptyList()
                     }
-                    val sizePx = if (step.columns >= 6) MediaImages.SMALL else MediaImages.LARGE
-                    val flat = flatByScore(r)
-                    val shown: List<MediaRef> = (flat?.map { it.item.ref } ?: r.groups.flatMap { g -> g.hits.map { it.item.ref } }) +
-                        if (othersOpen) r.others.map { it.item.ref } else emptyList()
-                    if (flat != null) {
-                        mediaCells(
-                            flat.map { it.item }, "c", selection, selectionMode,
-                            onOpen = { nav.openViewer(shown, it.ref) },
-                            onSelectionChange = viewModel::setSelection,
-                            sizePx = sizePx,
-                            below = below,
-                        )
-                    } else r.groups.forEach { g ->
-                        val items = g.hits.map { it.item }
-                        val (lead, rest) = PotoqFormat.dayHeaderWithCount(g.dayKey, items.size)
-                        mediaHeader("g${g.dayKey}", lead, rest, selection.stateOf(items.map { it.ref })) {
-                            viewModel.setSelection(selection.toggleAll(items))
+                    LazyVerticalGrid(
+                        columns = GridCells.Fixed(step.columns),
+                        state = gridState,
+                        horizontalArrangement = Arrangement.spacedBy(step.gap.dp),
+                        verticalArrangement = Arrangement.spacedBy(step.gap.dp),
+                        contentPadding = PaddingValues(bottom = 96.dp),
+                        modifier = Modifier.fillMaxSize().pinchColumns({ step }) { next ->
+                            columns = next.columns
+                            viewModel.onGridStep(next.columns)
+                        },
+                    ) {
+                        banner?.let { b -> fullSpan("banner") { ResultBanner(b, viewModel, nav) } }
+                        // 6열은 칸이 좁아 글자 미리보기를 빼고 사진만.
+                        val below: (@androidx.compose.runtime.Composable (MediaItem) -> Unit)? = if (hasSnippets && step.columns < 6) {
+                            { item -> Snippet(hitOf[item.ref]) }
+                        } else {
+                            null
                         }
-                        mediaCells(
-                            items, "c", selection, selectionMode,
-                            onOpen = { nav.openViewer(shown, it.ref) },
-                            onSelectionChange = viewModel::setSelection,
-                            sizePx = sizePx,
-                            below = below,
-                        )
-                    }
-                    if (r.others.isNotEmpty()) {
-                        fullSpan("more") {
-                            MoreResultsRow(
-                                stringResource(R.string.more_results, PotoqFormat.photos(r.otherCount)),
-                                viewModel::toggleOthers,
-                                Modifier.padding(16.dp),
-                            )
-                        }
-                        if (othersOpen) {
+                        val sizePx = if (step.columns >= 6) MediaImages.SMALL else MediaImages.LARGE
+                        if (flat != null) {
                             mediaCells(
-                                r.others.map { it.item }, "o", selection, selectionMode,
+                                flat.map { it.item }, "c", selection, selectionMode,
                                 onOpen = { nav.openViewer(shown, it.ref) },
                                 onSelectionChange = viewModel::setSelection,
                                 sizePx = sizePx,
                                 below = below,
                             )
+                        } else r.groups.forEach { g ->
+                            val items = g.hits.map { it.item }
+                            val (lead, rest) = PotoqFormat.dayHeaderWithCount(g.dayKey, items.size)
+                            mediaHeader("g${g.dayKey}", lead, rest, selection.stateOf(items.map { it.ref })) {
+                                viewModel.setSelection(selection.toggleAll(items))
+                            }
+                            mediaCells(
+                                items, "c", selection, selectionMode,
+                                onOpen = { nav.openViewer(shown, it.ref) },
+                                onSelectionChange = viewModel::setSelection,
+                                sizePx = sizePx,
+                                below = below,
+                            )
+                        }
+                        if (r.others.isNotEmpty()) {
+                            fullSpan("more") {
+                                MoreResultsRow(
+                                    stringResource(R.string.more_results, PotoqFormat.photos(r.otherCount)),
+                                    viewModel::toggleOthers,
+                                    Modifier.padding(16.dp),
+                                )
+                            }
+                            if (othersOpen) {
+                                mediaCells(
+                                    r.others.map { it.item }, "o", selection, selectionMode,
+                                    onOpen = { nav.openViewer(shown, it.ref) },
+                                    onSelectionChange = viewModel::setSelection,
+                                    sizePx = sizePx,
+                                    below = below,
+                                )
+                            }
                         }
                     }
                 }
