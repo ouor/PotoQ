@@ -32,12 +32,14 @@ import org.junit.runner.RunWith
 class ResultCountLineTest {
     @get:Rule val rule = createComposeRule()
 
-    private fun show(fontScale: Float, count: Int, unanalyzed: Int) {
+    /** [boxPx] 가 있으면 그 폭(px)의 칸, 없으면 360dp 폰 폭. */
+    private fun show(fontScale: Float, count: Int, unanalyzed: Int, boxPx: Int? = null) {
         rule.setContent {
             val d = LocalDensity.current
             CompositionLocalProvider(LocalDensity provides Density(d.density, fontScale)) {
                 PotoqTheme {
-                    Box(Modifier.width(360.dp)) {
+                    val width = boxPx?.let { with(LocalDensity.current) { it.toDp() } } ?: 360.dp
+                    Box(Modifier.width(width)) {
                         ResultCountLine(count, unanalyzed, Modifier.fillMaxWidth().padding(horizontal = 16.dp))
                     }
                 }
@@ -45,16 +47,23 @@ class ResultCountLineTest {
         }
     }
 
-    private fun SemanticsNodeInteraction.assertNotClipped() {
-        assertIsDisplayed()
+    private fun SemanticsNodeInteraction.layout(): TextLayoutResult {
         val results = mutableListOf<TextLayoutResult>()
         val action = fetchSemanticsNode().config.getOrNull(SemanticsActions.GetTextLayoutResult)
         assertTrue("no text layout", action?.action?.invoke(results) == true)
-        val layout = results.single()
-        // 폭만 본다: hasVisualOverflow 는 테마 줄 높이 때문에 잘림이 없어도 켜진다(QA 451cba0, "81장" 1.0 에서도 실패).
-        // 543daa1 회귀처럼 칸이 글자보다 좁으면 softWrap=false 글자는 폭이 넘친다.
-        assertFalse("text wider than its box: ${layout.layoutInput.text}", layout.didOverflowWidth)
-        assertTrue("one line only", layout.lineCount == 1)
+        return results.single()
+    }
+
+    /**
+     * 실제 글자 끝(getLineRight)이 칸 폭 안에 있는가. hasVisualOverflow(줄 높이)와 didOverflowWidth(softWrap=false 면
+     * 문단을 무한 폭으로 놓아 늘 켜짐)는 잘림이 없어도 켜져서 쓸 수 없다(QA, 451cba0·baac6fe).
+     */
+    private fun TextLayoutResult.fitsWidth(): Boolean = lineCount == 1 && getLineRight(0) <= size.width + 0.5f
+
+    private fun SemanticsNodeInteraction.assertNotClipped() {
+        assertIsDisplayed()
+        val layout = layout()
+        assertTrue("text cut: ${layout.layoutInput.text} right=${layout.getLineRight(0)} box=${layout.size.width}", layout.fitsWidth())
     }
 
     @Test fun bothPiecesFitAtFontScale2() {
@@ -67,6 +76,13 @@ class ResultCountLineTest {
         show(2f, 12_345, 26_000)
         rule.onNodeWithTag(COUNT_TAG).assertNotClipped()
         rule.onNodeWithTag(UNANALYZED_TAG).assertNotClipped()
+    }
+
+    /** 검사가 회귀를 잡는지: 543daa1 처럼 113px 칸에 놓으면 둘째 조각이 잘린 것으로 나와야 한다. */
+    @Test fun checkCatchesNarrowCellLike543daa1() {
+        show(2f, 2, 756, boxPx = 113)
+        val layout = rule.onNodeWithTag(UNANALYZED_TAG).layout()
+        assertFalse("narrow cell should clip: right=${layout.getLineRight(0)} box=${layout.size.width}", layout.fitsWidth())
     }
 
     @Test fun secondPieceHiddenWhenAllAnalysed() {
