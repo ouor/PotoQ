@@ -74,7 +74,8 @@ fun CleanupScreen(nav: CleanupNav, viewModel: CleanupViewModel = hiltViewModel()
             return@Column
         }
         val s = summary ?: return@Column
-        val cards = s.cards.filter { it.ready && it.count > 0 }
+        // 확보 용량 큰 순(S2-13): GB 단위 큰 동영상 카드가 맨 위로 온다. 합계에서 빼는 것(A5)은 그대로.
+        val cards = s.cards.filter { it.ready && it.count > 0 }.sortedByDescending { it.bytes }
         LazyColumn(
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 112.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
