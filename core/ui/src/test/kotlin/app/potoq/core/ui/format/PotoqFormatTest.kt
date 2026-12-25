@@ -25,6 +25,12 @@ class PotoqFormatTest {
         assertThat(PotoqFormat.bytesProgress(140_000_000, 370_000_000)).isEqualTo("140 / 370MB")
     }
 
+    @Test fun dateShort() {
+        val zone = java.time.ZoneId.of("Asia/Seoul")
+        val t = java.time.ZonedDateTime.of(2023, 4, 16, 23, 59, 0, 0, zone).toInstant().toEpochMilli()
+        assertThat(PotoqFormat.dateShort(t, zone)).isEqualTo("2023. 4. 16.")
+    }
+
     @Test fun eta() {
         assertThat(PotoqFormat.eta(25 * 60_000L)).isEqualTo("약 25분")
         // 한 시간이 넘으면 끝나는 시각: 12월 26일 21:40 기준.

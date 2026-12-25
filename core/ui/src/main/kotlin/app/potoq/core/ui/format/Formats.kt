@@ -146,6 +146,12 @@ object PotoqFormat {
         return if (d.year == today.year) "${d.monthValue}월 ${d.dayOfMonth}일" else "${d.year}년 ${d.monthValue}월 ${d.dayOfMonth}일"
     }
 
+    /** 뷰어 제목 "2023. 4. 16."(S2-23): 200% 글자에서도 한 줄. 시각은 정보 패널에. */
+    fun dateShort(epochMs: Long, zone: ZoneId = ZoneId.systemDefault()): String {
+        val d = zoned(epochMs, zone).toLocalDate()
+        return "${d.year}. ${d.monthValue}. ${d.dayOfMonth}."
+    }
+
     /** 정보 패널 "12월 24일 목요일 오후 3:12". */
     fun dateTimeLong(epochMs: Long, zone: ZoneId = ZoneId.systemDefault(), today: LocalDate = LocalDate.now(zone)): String {
         val d = zoned(epochMs, zone).toLocalDate()

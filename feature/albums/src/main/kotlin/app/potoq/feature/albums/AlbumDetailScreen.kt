@@ -415,7 +415,8 @@ private fun AlbumSearchResults(
         contentPadding = PaddingValues(bottom = 96.dp),
         modifier = Modifier.fillMaxSize(),
     ) {
-        if (!selectionMode) fullSpan("meta") { CountRow(result.count + result.others.size, onAddAll) }
+        // 검색 머리글과 같은 숫자(S2-01 규칙): 첫 화면 결과만. 접힌 결과는 따로 세지 않는다(otherCount 는 접힌 줄이 숫자를 보일 때만).
+        if (!selectionMode) fullSpan("meta") { CountRow(result.count, onAddAll) }
         result.groups.forEach { g ->
             val items = g.hits.map { it.item }
             val (lead, rest) = PotoqFormat.dayHeaderWithCount(g.dayKey, items.size)

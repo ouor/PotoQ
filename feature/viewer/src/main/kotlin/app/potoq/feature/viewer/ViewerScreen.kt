@@ -301,8 +301,8 @@ private fun ViewerContent(nav: ViewerNav, viewModel: ViewerViewModel, tapped: Me
         val current = item
         AnimatedVisibility(chromeVisible || showInfo, enter = fadeIn(), exit = fadeOut(), modifier = Modifier.align(Alignment.TopCenter)) {
             PotoqTopBar(
-                title = current?.let { PotoqFormat.date(it.takenAt) } ?: "",
-                subtitle = current?.let { PotoqFormat.time(it.takenAt) },
+                // 한 줄 짧은 날짜만(S2-23): 시각은 정보 패널 첫 줄에 있다.
+                title = current?.let { PotoqFormat.dateShort(it.takenAt) } ?: "",
                 onBack = nav.back,
                 containerColor = PotoqTheme.colors.photoScrimTop,
                 actions = {
