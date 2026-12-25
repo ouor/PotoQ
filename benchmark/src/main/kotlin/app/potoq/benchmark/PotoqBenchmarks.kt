@@ -68,13 +68,15 @@ class PotoqBenchmarks {
     /**
      * 목표 200 ms: 앱의 비동기 구간 `viewer.open`(그리드 칸 누름 → 현재 페이지 원본 화질 첫 프레임, UI-1 1c0fbb5).
      * 그리드 칸을 눌러야 구간이 시작된다(검색·담기에서 연 뷰어는 아님).
+     * 안쪽 구간(UI-1 c1379aa): nav = 탭→뷰어 첫 컴포지션, data = →페이저 목록·시작 위치, image = 현재 사진→원본 화질.
      */
     @OptIn(ExperimentalMetricApi::class)
     @Test
     fun viewerOpen() = rule.measureRepeated(
         packageName = PACKAGE,
         compilationMode = BenchUi.compilation,
-        metrics = listOf(TraceSectionMetric("viewer.open", TraceSectionMetric.Mode.First), FrameTimingMetric()),
+        metrics = listOf("viewer.open", "viewer.open.nav", "viewer.open.data", "viewer.open.image")
+            .map { TraceSectionMetric(it, TraceSectionMetric.Mode.First) } + FrameTimingMetric(),
         iterations = 10,
         startupMode = StartupMode.WARM,
         setupBlock = {
