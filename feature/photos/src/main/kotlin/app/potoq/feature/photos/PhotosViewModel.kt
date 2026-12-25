@@ -131,7 +131,8 @@ class PhotosViewModel @Inject constructor(
     val todayPick: StateFlow<Pair<Long, Int>?> = layout.mapLatest { l ->
         val today = LocalDate.now().let { it.year * 10000 + it.monthValue * 100 + it.dayOfMonth }
         val count = if (l != null && l.days.isNotEmpty() && l.days[0] == today) l.counts[0] else 0
-        if (count < 2) null else cleanup.dayPickGroup(today)?.let { it to count }
+        // 칩 숫자 = 열었을 때 보게 될 고르기 묶음 장수(보호·즐겨찾기 사진은 빠진다).
+        if (count < 2) null else cleanup.dayPickGroup(today)?.let { id -> cleanup.group(id).first()?.members?.size?.takeIf { it >= 2 }?.let { id to it } }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     init {
