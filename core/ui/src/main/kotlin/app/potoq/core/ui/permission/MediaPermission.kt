@@ -5,7 +5,6 @@ import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
 import android.content.Intent
-import android.content.pm.PackageManager
 import android.net.Uri
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -68,18 +67,17 @@ fun rememberMediaPermissionRequester(onResult: () -> Unit): MediaPermissionReque
 }
 
 /**
- * 사진 권한은 있는데 사진 위치 권한이 없을 때(이 권한을 요청하기 전 버전에서 사진 권한만 받은 설치본) 한 번 조용히 요청한다.
+ * 사진 권한은 있는데 사진 위치 권한이 없을 때(`PermissionState.mediaLocationGranted()` false) 한 번 조용히 다시 요청한다.
  * 사진 권한이 있으면 시스템이 대화상자 없이 부여한다. 화면에 문구를 더하지 않는다.
+ * [needed] = 사진 권한 있음 && 위치 권한 없음.
  */
 @Composable
-fun MediaLocationAccessEffect(hasPhotoAccess: Boolean, onResult: () -> Unit) {
-    val context = LocalContext.current
+fun MediaLocationAccessEffect(needed: Boolean, onResult: () -> Unit) {
     val callback by rememberUpdatedState(onResult)
     var asked by rememberSaveable { mutableStateOf(false) }
     val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { callback() }
-    LaunchedEffect(hasPhotoAccess) {
-        if (!hasPhotoAccess || asked) return@LaunchedEffect
-        if (context.checkSelfPermission(Manifest.permission.ACCESS_MEDIA_LOCATION) == PackageManager.PERMISSION_GRANTED) return@LaunchedEffect
+    LaunchedEffect(needed) {
+        if (!needed || asked) return@LaunchedEffect
         asked = true
         launcher.launch(Manifest.permission.ACCESS_MEDIA_LOCATION)
     }

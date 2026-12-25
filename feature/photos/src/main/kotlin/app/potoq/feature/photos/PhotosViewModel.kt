@@ -68,6 +68,10 @@ class PhotosViewModel @Inject constructor(
     val access: StateFlow<AccessLevel?> = library.accessLevel()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
+    /** 사진 위치 권한. 처음엔 true 로 두어 확인 전 요청하지 않는다. */
+    val mediaLocationGranted: StateFlow<Boolean> = permissions.mediaLocationGranted()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), true)
+
     private val dismissedBanner = MutableStateFlow<Class<*>?>(null)
     private val downloadBytes = MutableStateFlow<Long?>(null)
 

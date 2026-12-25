@@ -104,6 +104,7 @@ import app.potoq.core.model.OcrBlocks
 import app.potoq.core.model.ViewerContext
 import app.potoq.core.ui.album.AlbumPickerSheet
 import app.potoq.core.ui.common.LocalAppChrome
+import app.potoq.core.ui.permission.rememberManageMediaPrompt
 import app.potoq.core.ui.selection.SelectionEffects
 import app.potoq.core.ui.format.PotoqFormat
 import app.potoq.core.ui.image.MediaImages
@@ -161,7 +162,8 @@ private fun ViewerContent(nav: ViewerNav, viewModel: ViewerViewModel) {
 
     val launcher = rememberPlatformRequestLauncher { }
     // 시스템 확인·휴지통 되돌리기 스낵바·실패 문구.
-    SelectionEffects(viewModel.actionsFlow, onDone = {})
+    val manageMedia = rememberManageMediaPrompt()
+    SelectionEffects(viewModel.actionsFlow, onDone = {}, onTrashed = { manageMedia.onTrashed() })
 
     val restoredMsg = stringResource(R.string.v_restored)
     val basketMsg = stringResource(R.string.v_added_basket)

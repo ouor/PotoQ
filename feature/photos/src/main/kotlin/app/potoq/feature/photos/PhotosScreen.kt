@@ -34,6 +34,7 @@ import app.potoq.core.model.MediaFilter
 import app.potoq.core.model.MediaItem
 import app.potoq.core.model.MediaRef
 import app.potoq.core.ui.R as UiR
+import app.potoq.core.ui.permission.rememberManageMediaPrompt
 import app.potoq.core.ui.selection.SelectionEffects
 import app.potoq.core.ui.common.HideAppBottomBar
 import app.potoq.core.ui.common.rememberToday
@@ -84,9 +85,11 @@ fun PhotosScreen(nav: PhotosNav, viewModel: PhotosViewModel = hiltViewModel()) {
     val context = LocalContext.current
 
     val permission = rememberMediaPermissionRequester { viewModel.refreshPermission() }
-    MediaLocationAccessEffect(hasPhotoAccess = access != null && access != AccessLevel.NONE) { viewModel.refreshPermission() }
+    val locationGranted by viewModel.mediaLocationGranted.collectAsStateWithLifecycle()
+    MediaLocationAccessEffect(needed = access != null && access != AccessLevel.NONE && !locationGranted) { viewModel.refreshPermission() }
     // 지우기 전 경고·시스템 확인·되돌리기·앨범 고르기·공유. 끝나면 선택을 푼다.
-    SelectionEffects(viewModel.actionsFlow, onDone = viewModel::clearSelection)
+    val manageMedia = rememberManageMediaPrompt()
+    SelectionEffects(viewModel.actionsFlow, onDone = viewModel::clearSelection, onTrashed = { manageMedia.onTrashed() })
     HideAppBottomBar(selectionMode)
     BackHandler(enabled = selectionMode) { viewModel.clearSelection() }
 

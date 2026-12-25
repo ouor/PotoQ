@@ -36,6 +36,7 @@ import app.potoq.core.model.SentRecord
 import app.potoq.core.model.ViewerContext
 import app.potoq.core.ui.common.message
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.Channel
@@ -99,7 +100,9 @@ class ViewerViewModel @Inject constructor(
 
     private val current = MutableStateFlow<MediaRef?>(null)
 
-    val item: StateFlow<MediaItem?> = current.flatMapLatest { ref -> ref?.let { library.item(it) } ?: flowOf(null) }
+    // 문맥까지 넘긴다: 휴지통 문맥이면 휴지통 사진도 돌려줘서 복구·영구 삭제 막대가 뜬다.
+    val item: StateFlow<MediaItem?> = combine(context, current) { c, r -> c to r }
+        .flatMapLatest { (c, r) -> if (c != null && r != null) viewer.item(c, r) else flowOf(null) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     val memo: StateFlow<String?> = current.flatMapLatest { ref -> ref?.let { viewer.memo(it) } ?: flowOf(null) }

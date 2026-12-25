@@ -30,4 +30,6 @@
     <string name="ui_allow_access">사진 접근 허용</string>
     <string name="ui_open_settings">설정 열기</string>
     <string name="ui_no_photos">사진 없음</string>
+    <string name="ui_manage_media_title">다음부터 묻지 않고 휴지통으로</string>
+    <string name="ui_manage_media_open">설정에서 허용</string>
 </resources>

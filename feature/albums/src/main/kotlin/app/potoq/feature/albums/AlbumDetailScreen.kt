@@ -65,6 +65,7 @@ import app.potoq.core.ui.format.AlbumNames
 import app.potoq.core.ui.format.PotoqFormat
 import app.potoq.core.ui.grid.GridStep
 import app.potoq.core.ui.grid.MediaGrid
+import app.potoq.core.ui.permission.rememberManageMediaPrompt
 import app.potoq.core.ui.selection.SelectionEffects
 import kotlinx.coroutines.launch
 
@@ -92,7 +93,8 @@ fun AlbumDetailScreen(albumArg: String, nav: AlbumDetailNav, viewModel: AlbumDet
     var renaming by rememberSaveable { mutableStateOf(false) }
     var deleting by rememberSaveable { mutableStateOf(false) }
     // 지우기 전 경고·시스템 확인·휴지통 되돌리기·공유. 끝나면 선택을 푼다.
-    SelectionEffects(viewModel.actionsFlow, onDone = viewModel::clearSelection)
+    val manageMedia = rememberManageMediaPrompt()
+    SelectionEffects(viewModel.actionsFlow, onDone = viewModel::clearSelection, onTrashed = { manageMedia.onTrashed() })
     BackHandler(selectionMode) { viewModel.clearSelection() }
 
     val removedFmt = stringResource(R.string.al_removed, "%s")
