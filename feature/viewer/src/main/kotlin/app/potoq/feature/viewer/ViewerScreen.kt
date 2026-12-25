@@ -151,6 +151,8 @@ private fun ViewerContent(nav: ViewerNav, viewModel: ViewerViewModel) {
 
     var chromeVisible by rememberSaveable { mutableStateOf(true) }
     var showInfo by rememberSaveable { mutableStateOf(false) }
+    // 정보 패널이 열릴 때의 막대 상태. 닫히면 그대로 되돌린다(패널 위 제스처가 사진 탭으로 새도 영향 없음).
+    var chromeBeforeInfo by rememberSaveable { mutableStateOf(true) }
     var showText by rememberSaveable { mutableStateOf(false) }
     var pickAlbum by rememberSaveable { mutableStateOf(false) }
     var confirmForever by rememberSaveable { mutableStateOf(false) }
@@ -179,7 +181,12 @@ private fun ViewerContent(nav: ViewerNav, viewModel: ViewerViewModel) {
 
     val reveal = remember { Animatable(0f) }
     val scope = rememberCoroutineScope()
-    LaunchedEffect(showInfo) { reveal.animateTo(if (showInfo) 1f else 0f) }
+    val infoFirstRun = remember { booleanArrayOf(true) }
+    LaunchedEffect(showInfo) {
+        val first = infoFirstRun[0].also { infoFirstRun[0] = false }
+        if (showInfo) { if (!first) chromeBeforeInfo = chromeVisible } else if (!first) chromeVisible = chromeBeforeInfo
+        reveal.animateTo(if (showInfo) 1f else 0f)
+    }
 
     BoxWithConstraints(
         Modifier
