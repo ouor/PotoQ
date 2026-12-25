@@ -25,6 +25,8 @@ dependencies {
     compileOnly(libs.ksp.gradlePlugin)
     // 릴리스 클래스 바이트코드 검사(verifyNetworkIsolation)에 쓴다.
     implementation(libs.asm)
+    // 보안 빌드 검사(모듈 규칙·네트워크 격리·매니페스트) 판정 테스트(아키텍처 리뷰 m4).
+    testImplementation(libs.junit)
 }
 
 tasks {
@@ -71,6 +73,10 @@ gradlePlugin {
         register("moduleRules") {
             id = libs.plugins.potoq.module.rules.get().pluginId
             implementationClass = "ModuleRulesConventionPlugin"
+        }
+        register("qnnPackaging") {
+            id = libs.plugins.potoq.qnn.packaging.get().pluginId
+            implementationClass = "QnnPackagingConventionPlugin"
         }
         register("networkIsolation") {
             id = libs.plugins.potoq.network.isolation.get().pluginId

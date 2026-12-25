@@ -1,5 +1,4 @@
 import app.potoq.buildlogic.PotoqSdk
-import app.potoq.buildlogic.QnnPackaging
 import app.potoq.buildlogic.configureAndroidCompose
 import app.potoq.buildlogic.configureKotlinAndroid
 import app.potoq.buildlogic.configureTestDependencies
@@ -19,6 +18,7 @@ class AndroidApplicationConventionPlugin : Plugin<Project> {
             apply(plugin = "potoq.module.rules")
             apply(plugin = "potoq.network.isolation")
             apply(plugin = "com.dropbox.dependency-guard")
+            apply(plugin = "potoq.qnn.packaging")
 
             extensions.configure<ApplicationExtension> {
                 configureKotlinAndroid(this)
@@ -27,7 +27,6 @@ class AndroidApplicationConventionPlugin : Plugin<Project> {
                 defaultConfig.ndk.abiFilters += PotoqSdk.ABI
                 defaultConfig.testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
                 lint.checkDependencies = true
-                QnnPackaging.configure(this)
             }
             configureTestDependencies()
         }

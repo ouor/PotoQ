@@ -1,6 +1,7 @@
 plugins {
     alias(libs.plugins.potoq.android.library)
     alias(libs.plugins.potoq.hilt)
+    alias(libs.plugins.potoq.qnn.packaging) // QNN so 포장 규칙(기기 테스트 APK), 목록은 build-logic QnnPackaging 한 곳
 }
 
 // ORT: AAR 에서 libonnxruntime.so 와 헤더만 꺼내 쓴다(ADR-0001 r4, ADR-0007 r4).
@@ -33,13 +34,6 @@ android {
     ndkVersion = "28.2.13676358"
     sourceSets["main"].jniLibs.directories.add(layout.buildDirectory.dir("rust/jniLibs").get().asFile.path)
     sourceSets["main"].jniLibs.directories.add(layout.buildDirectory.dir("ort-aar/jni").get().asFile.path)
-    packaging {
-        jniLibs {
-            // ARCHITECTURE 2.1: Skel 은 nativeLibraryDir 에 파일로 풀려야 DSP(FastRPC)가 읽는다(기기 테스트 APK).
-            useLegacyPackaging = true
-            excludes += QnnPackaging.excludes
-        }
-    }
 }
 
 dependencies {
@@ -53,14 +47,6 @@ dependencies {
     androidTestImplementation(libs.androidx.test.runner)
     androidTestImplementation(libs.truth)
     androidTestImplementation(libs.kotlinx.coroutines.test)
-}
-
-/** APK 에 넣지 않는 QNN so(ARCHITECTURE 2.1). 앱 모듈에도 같은 목록이 필요하다. */
-object QnnPackaging {
-    val excludes = listOf(
-        "**/libQnnDsp*.so", "**/libQnnGpu*.so", "**/libQnnCpu.so", "**/libQnnSaver.so",
-        "**/libQnnHtpV68*.so", "**/libQnnHtpV69*.so", "**/libQnnHtpV85*.so",
-    )
 }
 
 // ---- Rust 토크나이저(libpotoq_tok.so): cargo-ndk 로 arm64-v8a 빌드 ----

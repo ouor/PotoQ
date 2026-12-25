@@ -90,11 +90,9 @@ abstract class VerifyNetworkIsolationTask : DefaultTask() {
         val forbidden = sortedMapOf<String, MutableSet<String>>() // class -> forbidden refs (or itself)
 
         fun scan(bytes: ByteArray) {
-            val collector = ReferenceCollector()
-            ClassReader(bytes).accept(collector, ClassReader.SKIP_DEBUG or ClassReader.SKIP_FRAMES)
-            if (collector.found.isNotEmpty()) hits.getOrPut(collector.className) { sortedSetOf() } += collector.found
-            if (NetworkApis.isForbidden(collector.className)) forbidden.getOrPut(collector.className) { sortedSetOf() } += "(class itself)"
-            if (collector.forbiddenRefs.isNotEmpty()) forbidden.getOrPut(collector.className) { sortedSetOf() } += collector.forbiddenRefs
+            val c = scanClass(bytes)
+            if (c.networkRefs.isNotEmpty()) hits.getOrPut(c.className) { sortedSetOf() } += c.networkRefs
+            if (c.forbiddenRefs.isNotEmpty()) forbidden.getOrPut(c.className) { sortedSetOf() } += c.forbiddenRefs
         }
         allJars.get().forEach { jar ->
             JarFile(jar.asFile).use { zip ->
@@ -107,7 +105,7 @@ abstract class VerifyNetworkIsolationTask : DefaultTask() {
             dir.asFile.walkTopDown().filter { it.isFile && it.name.endsWith(".class") }.forEach { scan(it.readBytes()) }
         }
 
-        val violations = if (checkNetwork.get()) hits.filterKeys { cls -> allowed.none { cls.startsWith(it) } } else emptyMap()
+        val violations = if (checkNetwork.get()) networkViolations(hits, allowed) else emptyMap()
         report.get().asFile.apply { parentFile.mkdirs() }.writeText(buildString {
             appendLine("# 금지 패키지(${NetworkApis.forbiddenPackages.joinToString()}) 클래스·참조")
             forbidden.forEach { (cls, refs) -> appendLine("VIOLATION ${cls.replace('/', '.')} -> ${refs.joinToString()}") }
@@ -136,52 +134,70 @@ abstract class VerifyNetworkIsolationTask : DefaultTask() {
             )
         }
     }
+}
 
-    private class ReferenceCollector : ClassVisitor(Opcodes.ASM9) {
-        var className = ""
-        val found = sortedSetOf<String>()
-        val forbiddenRefs = sortedSetOf<String>()
+/** 클래스 한 개의 검사 결과. 이름은 내부 이름(`/`), 참조는 `.` 이름. */
+internal data class ClassScan(val className: String, val networkRefs: Set<String>, val forbiddenRefs: Set<String>)
 
-        private fun type(internalName: String?) {
-            if (internalName == null) return
-            val element = if (internalName.startsWith("[")) Type.getType(internalName).elementType.internalName else internalName
-            if (NetworkApis.isNetworkType(element)) found += element.replace('/', '.')
-            if (NetworkApis.isForbidden(element)) forbiddenRefs += element.replace('/', '.')
-        }
+/** 클래스 바이트를 읽어 네트워크 API 참조와 금지 패키지 참조(또는 클래스 자체)를 모은다. */
+internal fun scanClass(bytes: ByteArray): ClassScan {
+    val collector = ReferenceCollector()
+    ClassReader(bytes).accept(collector, ClassReader.SKIP_DEBUG or ClassReader.SKIP_FRAMES)
+    val forbidden = sortedSetOf<String>().apply {
+        if (NetworkApis.isForbidden(collector.className)) add("(class itself)")
+        addAll(collector.forbiddenRefs)
+    }
+    return ClassScan(collector.className, collector.found, forbidden)
+}
 
-        private fun descriptor(desc: String?) {
-            if (desc == null) return
-            val t = Type.getType(desc)
-            val types = if (t.sort == Type.METHOD) t.argumentTypes.toList() + t.returnType else listOf(t)
-            types.filter { it.sort == Type.OBJECT || it.sort == Type.ARRAY }.forEach { type(it.internalName) }
-        }
+/** 허용 목록(내부 이름 접두어) 밖에서 네트워크 API 를 참조하는 클래스. */
+internal fun networkViolations(hits: Map<String, Set<String>>, allowedPrefixes: List<String>): Map<String, Set<String>> =
+    hits.filterKeys { cls -> allowedPrefixes.none { cls.startsWith(it) } }
 
-        override fun visit(v: Int, access: Int, name: String, sig: String?, superName: String?, interfaces: Array<out String>?) {
-            className = name
-            type(superName)
-            interfaces?.forEach(::type)
-        }
+private class ReferenceCollector : ClassVisitor(Opcodes.ASM9) {
+    var className = ""
+    val found = sortedSetOf<String>()
+    val forbiddenRefs = sortedSetOf<String>()
 
-        override fun visitField(access: Int, name: String?, desc: String?, sig: String?, value: Any?): FieldVisitor? {
-            descriptor(desc)
-            return null
-        }
+    private fun type(internalName: String?) {
+        if (internalName == null) return
+        val element = if (internalName.startsWith("[")) Type.getType(internalName).elementType.internalName else internalName
+        if (NetworkApis.isNetworkType(element)) found += element.replace('/', '.')
+        if (NetworkApis.isForbidden(element)) forbiddenRefs += element.replace('/', '.')
+    }
 
-        override fun visitMethod(access: Int, name: String?, desc: String?, sig: String?, ex: Array<out String>?): MethodVisitor {
-            descriptor(desc)
-            return object : MethodVisitor(Opcodes.ASM9) {
-                override fun visitMethodInsn(op: Int, owner: String, name: String, desc: String, itf: Boolean) {
-                    type(owner)
-                    if ("$owner.$name" in NetworkApis.methods) found += "${owner.replace('/', '.')}.$name"
-                }
-                override fun visitFieldInsn(op: Int, owner: String, name: String, desc: String) = type(owner)
-                override fun visitTypeInsn(op: Int, type: String) = type(type)
-                override fun visitLdcInsn(value: Any?) {
-                    if (value is Type && (value.sort == Type.OBJECT || value.sort == Type.ARRAY)) type(value.internalName)
-                }
-                override fun visitInvokeDynamicInsn(name: String?, desc: String?, bsm: Handle?, vararg args: Any?) {
-                    args.forEach { if (it is Handle) { type(it.owner); if ("${it.owner}.${it.name}" in NetworkApis.methods) found += "${it.owner.replace('/', '.')}.${it.name}" } }
-                }
+    private fun descriptor(desc: String?) {
+        if (desc == null) return
+        val t = Type.getType(desc)
+        val types = if (t.sort == Type.METHOD) t.argumentTypes.toList() + t.returnType else listOf(t)
+        types.filter { it.sort == Type.OBJECT || it.sort == Type.ARRAY }.forEach { type(it.internalName) }
+    }
+
+    override fun visit(v: Int, access: Int, name: String, sig: String?, superName: String?, interfaces: Array<out String>?) {
+        className = name
+        type(superName)
+        interfaces?.forEach(::type)
+    }
+
+    override fun visitField(access: Int, name: String?, desc: String?, sig: String?, value: Any?): FieldVisitor? {
+        descriptor(desc)
+        return null
+    }
+
+    override fun visitMethod(access: Int, name: String?, desc: String?, sig: String?, ex: Array<out String>?): MethodVisitor {
+        descriptor(desc)
+        return object : MethodVisitor(Opcodes.ASM9) {
+            override fun visitMethodInsn(op: Int, owner: String, name: String, desc: String, itf: Boolean) {
+                type(owner)
+                if ("$owner.$name" in NetworkApis.methods) found += "${owner.replace('/', '.')}.$name"
+            }
+            override fun visitFieldInsn(op: Int, owner: String, name: String, desc: String) = type(owner)
+            override fun visitTypeInsn(op: Int, type: String) = type(type)
+            override fun visitLdcInsn(value: Any?) {
+                if (value is Type && (value.sort == Type.OBJECT || value.sort == Type.ARRAY)) type(value.internalName)
+            }
+            override fun visitInvokeDynamicInsn(name: String?, desc: String?, bsm: Handle?, vararg args: Any?) {
+                args.forEach { if (it is Handle) { type(it.owner); if ("${it.owner}.${it.name}" in NetworkApis.methods) found += "${it.owner.replace('/', '.')}.${it.name}" } }
             }
         }
     }
@@ -219,44 +235,9 @@ abstract class VerifyManifestTask : DefaultTask() {
 
     @TaskAction
     fun verify() {
-        val androidNs = "http://schemas.android.com/apk/res/android"
-        val doc = DocumentBuilderFactory.newInstance().apply { isNamespaceAware = true }
-            .newDocumentBuilder().parse(mergedManifest.get().asFile)
-        fun names(tag: String) = doc.getElementsByTagName(tag).let { list ->
-            (0 until list.length).map { list.item(it).attributes.getNamedItemNS(androidNs, "name").nodeValue }
-        }
-        val permissions = (names("uses-permission") + names("uses-permission-sdk-23")).toSortedSet()
         val allowed = readList(allowlist.get().asFile).map { it.replace("\${applicationId}", applicationId.get()) }.toSet()
-        val problems = mutableListOf<String>()
-        permissions.filterNot { it in allowed }.forEach {
-            problems += "허용 목록에 없는 권한: $it (추가는 아키텍트 리뷰 후 build-logic/permissions-allowlist.txt)"
-        }
-        if ("libcdsprpc.so" !in names("uses-native-library")) {
-            problems += "<uses-native-library android:name=\"libcdsprpc.so\" android:required=\"false\"/> 선언이 없습니다(ARCHITECTURE 2.1)."
-        }
-        val application = doc.getElementsByTagName("application").item(0)
-        fun appAttr(name: String) = application?.attributes?.getNamedItemNS(androidNs, name)?.nodeValue
-        if (appAttr("allowBackup") != "false") problems += "android:allowBackup=\"false\" 가 아닙니다(ARCHITECTURE 6장 백업)."
-
-        // r4: 구성요소 허용 목록.
-        val componentTags = listOf("activity", "activity-alias", "service", "receiver", "provider")
-        val components = componentTags.flatMap { tag -> names(tag).map { "$tag $it" } }.toSortedSet()
         val entries = readList(componentsAllowlist.get().asFile).map { it.replace("\${applicationId}", applicationId.get()) }
-        val allowedComponents = entries.mapNotNull { e ->
-            when {
-                e.startsWith("debug:") -> if (release.get()) null else e.removePrefix("debug:").trim()
-                else -> e
-            }
-        }.toSet()
-        components.filterNot { it in allowedComponents }.forEach {
-            problems += "허용 목록에 없는 구성요소: $it (추가는 아키텍트 리뷰 후 build-logic/components-allowlist.txt)"
-        }
-
-        // r4: 릴리스 평문 금지.
-        if (release.get()) {
-            if (appAttr("usesCleartextTraffic") == "true") problems += "릴리스에 android:usesCleartextTraffic=\"true\" 가 있습니다(r4)."
-            appAttr("networkSecurityConfig")?.let { problems += "릴리스에 android:networkSecurityConfig=\"$it\" 가 있습니다(r4, 디버그 소스셋에만 둔다)." }
-        }
+        val (permissions, components, problems) = checkManifest(mergedManifest.get().asFile, allowed, entries, release.get())
 
         report.get().asFile.apply { parentFile.mkdirs() }.writeText(
             permissions.joinToString("\n", postfix = "\n") +
@@ -267,6 +248,53 @@ abstract class VerifyManifestTask : DefaultTask() {
             throw GradleException("매니페스트 검사 실패\n" + problems.joinToString("\n") { "  - $it" })
         }
     }
+}
+
+/** [checkManifest] 결과. */
+internal data class ManifestCheck(val permissions: Set<String>, val components: Set<String>, val problems: List<String>)
+
+/**
+ * 병합 매니페스트 판정(순수 함수, 테스트 대상). [allowedPermissions]·[componentEntries] 는 `${applicationId}` 를 바꾼 목록.
+ * [componentEntries] 의 `debug:` 항목은 [release] 가 아닐 때만 허용.
+ */
+internal fun checkManifest(manifest: java.io.File, allowedPermissions: Set<String>, componentEntries: List<String>, release: Boolean): ManifestCheck {
+    val androidNs = "http://schemas.android.com/apk/res/android"
+    val doc = DocumentBuilderFactory.newInstance().apply { isNamespaceAware = true }
+        .newDocumentBuilder().parse(manifest)
+    fun names(tag: String) = doc.getElementsByTagName(tag).let { list ->
+        (0 until list.length).map { list.item(it).attributes.getNamedItemNS(androidNs, "name").nodeValue }
+    }
+    val permissions = (names("uses-permission") + names("uses-permission-sdk-23")).toSortedSet()
+    val problems = mutableListOf<String>()
+    permissions.filterNot { it in allowedPermissions }.forEach {
+        problems += "허용 목록에 없는 권한: $it (추가는 아키텍트 리뷰 후 build-logic/permissions-allowlist.txt)"
+    }
+    if ("libcdsprpc.so" !in names("uses-native-library")) {
+        problems += "<uses-native-library android:name=\"libcdsprpc.so\" android:required=\"false\"/> 선언이 없습니다(ARCHITECTURE 2.1)."
+    }
+    val application = doc.getElementsByTagName("application").item(0)
+    fun appAttr(name: String) = application?.attributes?.getNamedItemNS(androidNs, name)?.nodeValue
+    if (appAttr("allowBackup") != "false") problems += "android:allowBackup=\"false\" 가 아닙니다(ARCHITECTURE 6장 백업)."
+
+    // r4: 구성요소 허용 목록.
+    val componentTags = listOf("activity", "activity-alias", "service", "receiver", "provider")
+    val components = componentTags.flatMap { tag -> names(tag).map { "$tag $it" } }.toSortedSet()
+    val allowedComponents = componentEntries.mapNotNull { e ->
+        when {
+            e.startsWith("debug:") -> if (release) null else e.removePrefix("debug:").trim()
+            else -> e
+        }
+    }.toSet()
+    components.filterNot { it in allowedComponents }.forEach {
+        problems += "허용 목록에 없는 구성요소: $it (추가는 아키텍트 리뷰 후 build-logic/components-allowlist.txt)"
+    }
+
+    // r4: 릴리스 평문 금지.
+    if (release) {
+        if (appAttr("usesCleartextTraffic") == "true") problems += "릴리스에 android:usesCleartextTraffic=\"true\" 가 있습니다(r4)."
+        appAttr("networkSecurityConfig")?.let { problems += "릴리스에 android:networkSecurityConfig=\"$it\" 가 있습니다(r4, 디버그 소스셋에만 둔다)." }
+    }
+    return ManifestCheck(permissions, components, problems)
 }
 
 /** `#` 주석과 빈 줄을 뺀 줄 목록. 줄 끝 주석(`값  # 이유`)도 허용. */

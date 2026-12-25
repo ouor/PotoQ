@@ -21,11 +21,6 @@ android {
             isMinifyEnabled = false
         }
     }
-
-    packaging {
-        // QNN Skel 을 nativeLibraryDir 에 파일로 풀어야 DSP 가 읽는다(ARCHITECTURE 2.1).
-        jniLibs.useLegacyPackaging = true
-    }
 }
 
 // 릴리스 runtimeClasspath 기준선(ARCHITECTURE 3.2). 새 라이브러리가 들어오면 리뷰에 드러난다.

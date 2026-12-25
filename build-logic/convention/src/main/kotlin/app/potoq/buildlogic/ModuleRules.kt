@@ -106,6 +106,32 @@ internal object ModuleRules {
 
     /** `:core:download` 안에서만 허용되는 금지 목록 예외. */
     val allowedInDownload: List<Regex> = listOf("com\\.squareup\\.okhttp3:okhttp(-jvm|-android)?").map(::Regex)
+
+    /** 규칙 1: [self] 의 직접 프로젝트 의존 [direct] 중 표에 없는 것(테스트 대상 순수 함수). */
+    fun projectViolations(self: String, direct: Collection<String>): List<String> = when (val allowed = allowedFor(self)) {
+        Allowed.Any -> emptyList()
+        Allowed.Unknown -> listOf(
+            "$self 는 모듈 규칙 표에 없습니다. 새 모듈은 ARCHITECTURE 3.1 표 갱신 + 아키텍트 리뷰 후 " +
+                "build-logic ModuleRules.table 에 추가하세요.",
+        )
+        is Allowed.Only -> direct.filterNot { it in allowed.paths }.map {
+            "$self → $it 의존은 금지입니다(허용: ${allowed.paths.sorted().ifEmpty { listOf("없음") }})."
+        }
+    }
+
+    /** 규칙 2: 도달한 외부 모듈(`group:name` → 경로) 중 금지 좌표(테스트 대상 순수 함수). */
+    fun libraryViolations(self: String, reached: Map<String, String>, configuration: String): List<String> {
+        val isDownload = self == DOWNLOAD
+        return reached.mapNotNull { (coordinate, trail) ->
+            val forbidden = forbiddenModules.any { it.matches(coordinate) }
+            val exempt = isDownload && allowedInDownload.any { it.matches(coordinate) }
+            if (forbidden && !exempt) {
+                "네트워크·수집 라이브러리 $coordinate 가 $configuration 에 있습니다: $trail (네트워크 코드는 :core:download 에만, ADR-0007)."
+            } else {
+                null
+            }
+        }
+    }
 }
 
 /**
@@ -138,15 +164,7 @@ abstract class CheckModuleRulesTask : DefaultTask() {
             .mapNotNull { (it.requested as? ProjectComponentSelector)?.projectPath }
             .filter { it != self }
             .toSortedSet()
-        when (val allowed = ModuleRules.allowedFor(self)) {
-            ModuleRules.Allowed.Any -> Unit
-            ModuleRules.Allowed.Unknown -> problems +=
-                "$self 는 모듈 규칙 표에 없습니다. 새 모듈은 ARCHITECTURE 3.1 표 갱신 + 아키텍트 리뷰 후 " +
-                "build-logic ModuleRules.table 에 추가하세요."
-            is ModuleRules.Allowed.Only -> directProjects.filterNot { it in allowed.paths }.forEach {
-                problems += "$self → $it 의존은 금지입니다(허용: ${allowed.paths.sorted().ifEmpty { listOf("없음") }})."
-            }
-        }
+        problems += ModuleRules.projectViolations(self, directProjects)
 
         // 2) 네트워크·수집 라이브러리. :core:download 를 거쳐 들어온 것은 그 모듈 규칙으로 검사한다.
         val isDownload = self == ModuleRules.DOWNLOAD
@@ -172,14 +190,7 @@ abstract class CheckModuleRulesTask : DefaultTask() {
             }
         }
         walk(root, self)
-        reached.forEach { (coordinate, trail) ->
-            val forbidden = ModuleRules.forbiddenModules.any { it.matches(coordinate) }
-            val exempt = isDownload && ModuleRules.allowedInDownload.any { it.matches(coordinate) }
-            if (forbidden && !exempt) {
-                problems += "네트워크·수집 라이브러리 $coordinate 가 ${configurationName.get()} 에 있습니다: $trail " +
-                    "(네트워크 코드는 :core:download 에만, ADR-0007)."
-            }
-        }
+        problems += ModuleRules.libraryViolations(self, reached, configurationName.get())
 
         val text = buildString {
             appendLine("module=$self configuration=${configurationName.get()}")
