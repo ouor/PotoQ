@@ -140,6 +140,14 @@ object PotoqFormat {
         return "$ampm $h:%02d".format(t.minute)
     }
 
+    /** "오전 7:23:29": 연속 촬영을 가르는 초 단위 시각(고르기 뷰어 머리글, 2B-16). */
+    fun timeSeconds(epochMs: Long, zone: ZoneId = ZoneId.systemDefault()): String {
+        val t = zoned(epochMs, zone)
+        val ampm = if (t.hour < 12) "오전" else "오후"
+        val h = (t.hour % 12).let { if (it == 0) 12 else it }
+        return "$ampm $h:%02d:%02d".format(t.minute, t.second)
+    }
+
     /** 뷰어 상단 날짜 "12월 24일" (지난해 이전이면 "2025년 12월 24일"). */
     fun date(epochMs: Long, zone: ZoneId = ZoneId.systemDefault(), today: LocalDate = LocalDate.now(zone)): String {
         val d = zoned(epochMs, zone).toLocalDate()
@@ -192,6 +200,16 @@ object PotoqFormat {
             focalLength35mm?.takeIf { it > 0 }?.let { "${it}mm" } ?: focalLengthMm?.takeIf { it > 0f }?.let { "${trimDecimal(it.toDouble())}mm" },
             iso?.takeIf { it > 0 }?.let { "ISO $it" },
         ).joinToString(" · ").ifEmpty { null }
+
+    /**
+     * 비교·고르기 칸의 촬영 정보(2B-15·16): 셔터, 조리개, ISO 순서의 조각. 칸이 좁으면 조각 사이에서만 줄을 바꾼다.
+     * 예: ["1/250", "ƒ/2.8", "ISO 400"]. 없는 값은 빠진다.
+     */
+    fun shot(exposureTimeS: Double?, fNumber: Float?, iso: Int?): List<String> = listOfNotNull(
+        exposureTimeS?.takeIf { it > 0.0 }?.let { shutter(it) },
+        fNumber?.takeIf { it > 0f }?.let { "ƒ/${trimDecimal(it.toDouble())}" },
+        iso?.takeIf { it > 0 }?.let { "ISO $it" },
+    )
 
     /** 셔터: 1초 미만 "1/250", 1초 이상 "2초", "1.5초". */
     fun shutter(seconds: Double): String =

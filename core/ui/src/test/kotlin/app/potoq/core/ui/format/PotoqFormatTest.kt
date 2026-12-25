@@ -68,4 +68,12 @@ class PotoqFormatTest {
         assertThat(PotoqFormat.shutter(1.0 / 60)).isEqualTo("1/60")
         assertThat(PotoqFormat.coordinates(37.5665, 126.978)).isEqualTo("37.56650, 126.97800")
     }
+
+    @Test fun timeSecondsAndShotForPickHeader() {
+        val zone = java.time.ZoneId.of("Asia/Seoul")
+        val t = java.time.ZonedDateTime.of(2026, 12, 25, 7, 23, 29, 0, zone).toInstant().toEpochMilli()
+        assertThat(PotoqFormat.timeSeconds(t, zone)).isEqualTo("오전 7:23:29")
+        assertThat(PotoqFormat.timeSeconds(t + 12 * 3_600_000L, zone)).isEqualTo("오후 7:23:29")
+        assertThat(PotoqFormat.shot(1.0 / 250, 2.8f, 400).joinToString(" ")).isEqualTo("1/250 ƒ/2.8 ISO 400")
+    }
 }

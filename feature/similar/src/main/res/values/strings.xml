@@ -18,7 +18,7 @@
 
     <string name="compare_title">%1$s 비교</string>
     <string name="compare_sync">같이 확대</string>
-    <string name="compare_done">완료</string>
+    <string name="compare_done_count">완료 · %1$s 지울 사진</string>
     <string name="source_camera">카메라</string>
     <string name="source_kakao">카카오톡</string>
     <string name="source_screenshot">스크린샷</string>
