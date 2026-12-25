@@ -31,7 +31,15 @@ import javax.inject.Inject
 enum class PickMode { GRID, SINGLE, COMPARE }
 
 /** 한 장씩 모드의 한 번의 결정(되돌리기용). */
-private data class Decision(val ref: MediaRef, val keep: Boolean)
+/** 한 장씩 모드의 결정 하나. 되돌리면 결정 전 표지([wasKept]/[wasDiscarded])로 돌린다. */
+internal data class Decision(val ref: MediaRef, val keep: Boolean, val wasKept: Boolean, val wasDiscarded: Boolean) {
+    fun undo(keep: Set<MediaRef>, discard: Set<MediaRef>): Pair<Set<MediaRef>, Set<MediaRef>> =
+        (if (wasKept) keep + ref else keep - ref) to (if (wasDiscarded) discard + ref else discard - ref)
+}
+
+/** 비교 보기에서 돌아온 남김은 비교한 사진에만 적용한다(나머지 표지는 그대로). */
+internal fun applyCompareResult(keep: Set<MediaRef>, compared: Collection<MediaRef>, result: Collection<MediaRef>): Set<MediaRef> =
+    (keep - compared.toSet()) + result.filter { it in compared }
 
 @OptIn(ExperimentalCoroutinesApi::class)
 @HiltViewModel
@@ -108,7 +116,8 @@ class PickViewModel @Inject constructor(
         history.clear()
         val p = cleanup.pickProgress(g.id)
         // 묶음 종류는 검토 화면과 같은 표지로 시작한다(바꾼 표지, 없으면 Core B 추천).
-        _keep.value = reviewKind?.let { k -> g.keepWith(reviewMarks.current(k)) } ?: p?.keep.orEmpty()
+        // 단독 고르기는 진행 기록이 없으면 추천 1장을 미리 남긴다(처음부터 회색 버튼이 되지 않게, S2-11).
+        _keep.value = reviewKind?.let { k -> g.keepWith(reviewMarks.current(k)) } ?: p?.keep ?: setOfNotNull(g.recommended)
         _discard.value = p?.discard.orEmpty()
         _cursor.value = (p?.cursor ?: 0).coerceIn(0, g.members.size)
     }
@@ -129,11 +138,27 @@ class PickViewModel @Inject constructor(
         save()
     }
 
+    /** 비교 보기로 보낸 사진(돌아온 결과를 이 사진들에만 적용한다). */
+    private var compared: List<MediaRef> = emptyList()
+
+    fun openingCompare(refs: List<MediaRef>) {
+        compared = refs
+    }
+
+    fun onCompareResult(result: Collection<MediaRef>) {
+        if (compared.isEmpty()) return
+        _keep.value = applyCompareResult(_keep.value, compared, result)
+        _discard.update { it - compared.toSet() }
+        compared = emptyList()
+        usage.action("pick_compare_result", result.size)
+        save()
+    }
+
     /** 한 장씩: 위로 = 남기기, 아래로 = 정리 후보. */
     fun decide(keep: Boolean) {
         val g = group.value ?: return
         val ref = g.members.getOrNull(_cursor.value)?.item?.ref ?: return
-        history.addLast(Decision(ref, keep))
+        history.addLast(Decision(ref, keep, wasKept = ref in _keep.value, wasDiscarded = ref in _discard.value))
         usage.action(if (keep) "pick_keep" else "pick_discard")
         if (keep) {
             _keep.update { it + ref }
@@ -150,8 +175,9 @@ class PickViewModel @Inject constructor(
     fun undoDecision() {
         val d = history.removeLastOrNull() ?: return
         usage.action("pick_undo")
-        _keep.update { it - d.ref }
-        _discard.update { it - d.ref }
+        val (k, dis) = d.undo(_keep.value, _discard.value)
+        _keep.value = k
+        _discard.value = dis
         _cursor.update { (it - 1).coerceAtLeast(0) }
         save()
     }
@@ -160,7 +186,8 @@ class PickViewModel @Inject constructor(
 
     private fun save() {
         val id = loadedFor ?: return
-        reviewKind?.let { reviewMarks.set(it, id, _keep.value) }
+        val g = group.value?.takeIf { it.id == id }
+        if (g != null) reviewKind?.let { reviewMarks.setGroup(it, g, _keep.value) }
         val p = PickProgress(_cursor.value, _keep.value, _discard.value)
         viewModelScope.launch { cleanup.savePick(id, p) }
     }

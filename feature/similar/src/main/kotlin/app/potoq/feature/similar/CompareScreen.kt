@@ -68,7 +68,6 @@ import app.potoq.core.model.MediaItem
 import app.potoq.core.model.MediaRef
 import app.potoq.core.ui.format.PotoqFormat
 import app.potoq.core.ui.image.MediaImages
-import app.potoq.core.ui.selection.SelectionEffects
 import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
 import java.time.Instant
@@ -80,7 +79,7 @@ const val COMPARE_KEEP = "compare.keep"
 /**
  * SC-06 비교 보기(검정 배경): [x] "4장 비교" + "확대 같이" 스위치 / 2~4칸(세로 2장 = 위아래, 3~4장 = 2×2, 가로 = 한 줄).
  * 칸 탭 = 남김, 두 번 탭·핀치 = 확대, 끌기 = 이동. 스위치가 켜져 있으면 모든 칸이 같이 움직인다.
- * 하단: 고르기에서 왔으면 [3장 휴지통으로 · 9.4MB], 그 외에는 [남긴 사진 선택] / [닫기]. 부제목·안내 없음.
+ * 하단: 고르기·검토에서 왔으면 [완료](남김 표지만 돌려준다), 그 외에는 [남긴 사진 선택] / [닫기]. 지우지 않는다.
  *
  * @param onClose 남긴 사진을 돌려주며 닫기(null = 그냥 닫기).
  */
@@ -90,8 +89,6 @@ fun CompareScreen(args: CompareArgs, onClose: (keep: List<MediaRef>?) -> Unit, v
     val items by viewModel.items.collectAsStateWithLifecycle()
     val keep by viewModel.keep.collectAsStateWithLifecycle()
     val sync by viewModel.sync.collectAsStateWithLifecycle()
-    val recommended by viewModel.recommended.collectAsStateWithLifecycle()
-    SelectionEffects(viewModel.selectionActions, onDone = {}, onTrashed = { onClose(keep.toList()) })
 
     val list = items ?: return
     val shared = remember { PaneZoom() }
@@ -138,15 +135,12 @@ fun CompareScreen(args: CompareArgs, onClose: (keep: List<MediaRef>?) -> Unit, v
                     )
                 }
                 Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    // 비교 보기는 지우지 않는다: 고르기·검토에서 왔으면 [완료](표지만 돌려준다), 아니면 [남긴 사진 선택].
+                    // 회색(비활성) 주 버튼 없음(S2-11).
                     if (viewModel.fromPick) {
-                        val rest = list.filterNot { it.ref in keep }
-                        PotoqBigButton(
-                            stringResource(R.string.compare_trash, PotoqFormat.photos(rest.size), PotoqFormat.bytes(rest.sumOf { it.sizeBytes })),
-                            viewModel::trashRest,
-                            enabled = keep.isNotEmpty() && rest.isNotEmpty(),
-                        )
+                        PotoqBigButton(stringResource(R.string.compare_done), { onClose(keep.toList()) })
                     } else {
-                        PotoqBigButton(stringResource(R.string.compare_select_kept), { onClose(keep.toList()) }, enabled = keep.isNotEmpty())
+                        PotoqBigButton(stringResource(R.string.compare_select_kept), { onClose(keep.toList()) })
                         TextButton(onClick = { onClose(null) }, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.compare_close)) }
                     }
                 }

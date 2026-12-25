@@ -72,7 +72,8 @@ const val COMPARE_KEEP_RESULT = "compare.keep"
 data class PickNav(
     val close: () -> Unit,
     val openViewer: (refs: List<MediaRef>, start: MediaRef) -> Unit,
-    val openCompare: (refs: List<MediaRef>, groupId: Long) -> Unit,
+    /** 비교 보기. 비교는 지우지 않고 남긴 사진만 돌려준다([keep] = 지금 표지로 시작). */
+    val openCompare: (refs: List<MediaRef>, keep: Set<MediaRef>) -> Unit,
     /** 비교 보기에서 돌아온 남김(MediaRefs.encode). */
     val compareResults: Flow<String> = emptyFlow(),
 )
@@ -93,7 +94,7 @@ fun PickScreen(
 ) {
     LaunchedEffect(kind, groupId) { viewModel.start(kind, groupId) }
     LaunchedEffect(nav.compareResults) {
-        nav.compareResults.collect { viewModel.setKeep(MediaRefs.decode(it).toSet()) }
+        nav.compareResults.collect { viewModel.onCompareResult(MediaRefs.decode(it)) }
     }
     val order by viewModel.order.collectAsStateWithLifecycle()
     val index by viewModel.index.collectAsStateWithLifecycle()
@@ -149,7 +150,11 @@ fun PickScreen(
                 when (i) {
                     0 -> viewModel.setMode(PickMode.GRID)
                     1 -> viewModel.setMode(PickMode.SINGLE)
-                    else -> g?.let { nav.openCompare(compareRefs(it, keep), it.id) }
+                    else -> g?.let {
+                        val refs = compareRefs(it, keep)
+                        viewModel.openingCompare(refs)
+                        nav.openCompare(refs, keep.filterTo(LinkedHashSet()) { r -> r in refs })
+                    }
                 }
             },
             modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),

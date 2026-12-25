@@ -95,7 +95,8 @@ object CleanupEntryModule {
                 nav = PickNav(
                     close = navigator::goBack,
                     openViewer = openViewer,
-                    openCompare = { refs, id -> navigator.navigate(CompareKey(MediaRefs.encode(refs), id)) },
+                    // 비교는 지우지 않는다(검토·고르기 하단 버튼 하나만 지운다): 묶음 id 없이, 지금 표지로 시작.
+                    openCompare = { refs, keep -> navigator.navigate(CompareKey(MediaRefs.encode(refs), keep = MediaRefs.encode(keep.toList()))) },
                     compareResults = compareKeep,
                 ),
             )

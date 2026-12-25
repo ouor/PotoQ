@@ -34,7 +34,7 @@ object SimilarEntryModule {
         entry<SimilarKey> { key -> SimilarScreen(SimilarBasis.Refs(MediaRefs.decode(key.basis)), nav) }
         entry<SimilarExternalKey> { key -> SimilarScreen(SimilarBasis.External(key.uri), nav) }
         entry<CompareKey> { key ->
-            CompareScreen(CompareArgs(MediaRefs.decode(key.refs), key.pickGroupId), onClose = { keep ->
+            CompareScreen(CompareArgs(MediaRefs.decode(key.refs), key.keep?.let { MediaRefs.decode(it).toSet() }), onClose = { keep ->
                 if (keep == null) navigator.goBack() else navigator.goBack(NavResult(COMPARE_KEEP, MediaRefs.encode(keep)))
             })
         }

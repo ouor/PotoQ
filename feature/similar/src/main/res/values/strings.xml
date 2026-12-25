@@ -18,7 +18,7 @@
 
     <string name="compare_title">%1$s 비교</string>
     <string name="compare_sync">같이 확대</string>
-    <string name="compare_trash">%1$s 휴지통으로 · %2$s</string>
+    <string name="compare_done">완료</string>
     <string name="compare_keep_a11y">%1$s, 남기기</string>
     <string name="source_camera">카메라</string>
     <string name="source_kakao">카카오톡</string>
