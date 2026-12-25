@@ -63,7 +63,7 @@ object PotoqDatabases {
             connection.prepare("PRAGMA user_version").use { if (it.step()) it.getLong(0).toInt() else -1 }
     }
 
-    private const val TAG = "Potoq/Db"
+    private const val TAG = "Db"
 
     /** 앱 빌드 종류로 판단(라이브러리 BuildConfig 는 앱의 빌드 종류와 다를 수 있다). */
     private fun isDebuggable(context: Context): Boolean =

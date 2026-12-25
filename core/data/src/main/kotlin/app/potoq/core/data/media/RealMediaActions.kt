@@ -163,7 +163,7 @@ class RealMediaActions @Inject constructor(
         dao.ids(rawQuery("SELECT m.id AS id, m.media_type AS media_type FROM media m WHERE $where", emptyList())).map { it.id }
 
     private companion object {
-        const val TAG = "Potoq/Media"
+        const val TAG = "Media"
         const val MAX_IDS = 20
     }
 }

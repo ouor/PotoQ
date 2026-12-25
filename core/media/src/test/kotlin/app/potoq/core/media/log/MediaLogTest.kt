@@ -21,9 +21,9 @@ class MediaLogTest {
         MediaLog.eThrottled(MediaLog.MEDIA, "other", nowMs = 1_500L) { "other" }
         MediaLog.eThrottled(MediaLog.MEDIA, "k", nowMs = 61_001L) { "boom" }
         assertThat(lines).containsExactly(
-            "Potoq/Media boom",
-            "Potoq/Media other",
-            "Potoq/Media boom (+4 same in last minute)",
+            "Media boom",
+            "Media other",
+            "Media boom (+4 same in last minute)",
         ).inOrder()
     }
 }

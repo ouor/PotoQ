@@ -5,12 +5,12 @@ import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicInteger
 
 /**
- * 코어 B 로그 태그(ARCHITECTURE 13.4). 사진 경로·파일명은 쓰지 않는다(media id 만).
+ * 코어 B 로그 태그(ARCHITECTURE 13.4). sink 가 `Potoq/` 를 붙인다(logcat `Potoq/Sync` 등). 사진 경로·파일명은 쓰지 않는다(media id 만).
  */
 object MediaLog {
-    const val SYNC = "Potoq/Sync"
-    const val MEDIA = "Potoq/Media"
-    const val DB = "Potoq/Db"
+    const val SYNC = "Sync"
+    const val MEDIA = "Media"
+    const val DB = "Db"
 
     private class Slot(@Volatile var lastMs: Long, val suppressed: AtomicInteger = AtomicInteger())
     private val slots = ConcurrentHashMap<String, Slot>()
