@@ -29,8 +29,10 @@ object SimilarEntryModule {
     @Provides
     @IntoSet
     fun entries(): EntryProviderInstaller = EntryProviderInstaller { navigator ->
-        entry<SimilarKey> { key -> SimilarScreen(SimilarBasis.Refs(MediaRefs.decode(key.basis)), similarNav(navigator)) }
-        entry<SimilarExternalKey> { key -> SimilarScreen(SimilarBasis.External(key.uri), similarNav(navigator)) }
+        // 컴포지션 밖에서 한 번만(재구성마다 새 Flow 면 화면의 수집이 매번 다시 시작된다).
+        val nav = similarNav(navigator)
+        entry<SimilarKey> { key -> SimilarScreen(SimilarBasis.Refs(MediaRefs.decode(key.basis)), nav) }
+        entry<SimilarExternalKey> { key -> SimilarScreen(SimilarBasis.External(key.uri), nav) }
         entry<CompareKey> { key ->
             CompareScreen(CompareArgs(MediaRefs.decode(key.refs), key.pickGroupId), onClose = { keep ->
                 if (keep == null) navigator.goBack() else navigator.goBack(NavResult(COMPARE_KEEP, MediaRefs.encode(keep)))

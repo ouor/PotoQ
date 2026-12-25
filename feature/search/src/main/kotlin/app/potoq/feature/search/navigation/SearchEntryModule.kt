@@ -33,6 +33,9 @@ object SearchEntryModule {
     @IntoSet
     fun entries(): EntryProviderInstaller = EntryProviderInstaller { navigator ->
         val openAlbum: (AlbumId) -> Unit = { navigator.navigate(AlbumDetailKey(it.encode())) }
+        // 컴포지션 밖에서 한 번만 만든다(재구성마다 새 Flow 를 만들지 않게, lint FlowOperatorInvokedInComposition).
+        val searchFocus = navigator.tabSignals.filter { it == SearchKey }.map { }
+        val compareKeep = navigator.results(COMPARE_KEEP)
         entry<SearchKey> {
             SearchHomeScreen(
                 SearchNav(
@@ -40,7 +43,7 @@ object SearchEntryModule {
                     openAlbum = openAlbum,
                     openAlbumsTab = { navigator.navigate(AlbumsKey) },
                     openAnalysisSettings = { navigator.navigate(SettingsKey) },
-                    focusSignals = navigator.tabSignals.filter { it == SearchKey }.map { },
+                    focusSignals = searchFocus,
                 ),
             )
         }
@@ -54,7 +57,7 @@ object SearchEntryModule {
                     openCompare = { navigator.navigate(CompareKey(MediaRefs.encode(it))) },
                     openAlbum = openAlbum,
                     openAnalysisSettings = { navigator.navigate(SettingsKey) },
-                    compareResults = navigator.results(COMPARE_KEEP),
+                    compareResults = compareKeep,
                 ),
             )
         }
