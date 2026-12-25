@@ -11,10 +11,10 @@ import app.potoq.core.database.index.IndexDao
 import app.potoq.core.database.index.OcrTextEntity
 import app.potoq.core.index.text.TextNormalizer
 import app.potoq.core.media.boundary.DecodeRequest
-import app.potoq.core.ml.ocr.OcrLine
 import app.potoq.core.ml.api.HtpPerfMode
 import app.potoq.core.ml.api.ModelStatus
 import app.potoq.core.ml.api.TextRecognizer
+import app.potoq.core.ml.ocr.OcrLine
 import app.potoq.core.ml.ocr.OcrTiling
 import app.potoq.core.model.MediaKind
 import javax.inject.Inject
@@ -31,6 +31,7 @@ class OcrStage @Inject constructor(
     private val dao: IndexDao,
     private val buffer: FeatureBuffer,
 ) : AnalysisStage {
+    private val meter = StageMeter("ocr")
     override val id = StageId.OCR
     override val version get() = StageVersions.ocr(model.bundleKey)
     override val order = 30
@@ -59,7 +60,7 @@ class OcrStage @Inject constructor(
         return StageReadiness.Ready(backend)
     }
 
-    override suspend fun process(input: StageInput): StageOutcome = stageCatching {
+    override suspend fun process(input: StageInput): StageOutcome = stageCatching(meter) {
         val media = input.media
         if (media.ref.kind == MediaKind.VIDEO) return@stageCatching StageOutcome.NotApplicable
         val pending = buffer.textScore(media.ref.id)
@@ -80,6 +81,8 @@ class OcrStage @Inject constructor(
     override suspend fun forget(mediaIds: List<Long>) {
         mediaIds.chunked(450).forEach { dao.forgetText(it) }
     }
+
+    override suspend fun endBatch() = meter.flush()
 
     override suspend fun close() = recognizer.closeOcr()
 

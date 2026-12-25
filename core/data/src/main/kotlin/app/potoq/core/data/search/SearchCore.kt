@@ -1,5 +1,6 @@
 package app.potoq.core.data.search
 
+import app.potoq.core.common.log.PotoqLog
 import app.potoq.core.common.time.Clock
 import app.potoq.core.data.library.toItem
 import app.potoq.core.database.index.IndexDao
@@ -135,9 +136,21 @@ class SearchCore @Inject constructor(
         if (embedder.openText() == null) return null
         if (text.isBlank() || allow.isEmpty()) return emptyList()
         // 실행 중 ORT 오류: 런타임이 세션을 다시 만든다. 이 질의는 글자 근거만으로(의미 검색 없음 표시).
-        val q = try { embedder.embedText(text.trim()) } catch (e: OrtNativeException) { null } ?: return null
+        val t0 = System.nanoTime()
+        val q = try {
+            embedder.embedText(text.trim())
+        } catch (e: OrtNativeException) {
+            PotoqLog.w(TAG, e) { "text encoder failed (${e.code}), text-only results" }
+            null
+        } ?: return null
+        val t1 = System.nanoTime()
         val minCos = config.cosineAt(MIN_PROBABILITY)
-        return vectors.search(q, allow.keys, SEMANTIC_TOP, minCos).map { h ->
+        val hits = vectors.search(q, allow.keys, SEMANTIC_TOP, minCos)
+        PotoqLog.d(TAG) {
+            "semantic encode ${(t1 - t0) / 1_000_000}ms vectors ${(System.nanoTime() - t1) / 1_000_000}ms over ${allow.size} → ${hits.size}" +
+                " maxCos=${hits.maxOfOrNull { it.cosine }?.let { "%.4f".format(it) } ?: "-"}"
+        }
+        return hits.map { h ->
             val k = allow.getValue(h.mediaId)
             Candidate(h.mediaId, k.dayKey, k.sortKey, cosine = h.cosine, matched = setOf(MatchKind.SEMANTIC))
         }
@@ -156,6 +169,7 @@ class SearchCore @Inject constructor(
     }.associate { it.id to it.toItem() }
 
     companion object {
+        private const val TAG = "Search"
         const val TEXT_LIMIT = 2000
 
         /** OCR 조각 AND 결과가 이보다 적으면 OR 로 넓힌다. */

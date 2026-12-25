@@ -1,7 +1,7 @@
 package app.potoq.core.analysis.stage
 
-import android.util.Log
 import app.potoq.core.analysis.api.PostBatchStage
+import app.potoq.core.common.log.PotoqLog
 import app.potoq.core.database.index.GeoRow
 import app.potoq.core.database.index.PlaceClusterEntity
 import app.potoq.core.database.index.PlaceDao
@@ -55,7 +55,7 @@ class PlaceClusterStage(
             }
         }
         if (rows.isNotEmpty()) dao.setGeo(rows, GEO_VER)
-        Log.i(TAG, "geo read ${rows.size}/${pending.size}, located ${rows.count { it.latE7 != null }}")
+        PotoqLog.i(TAG) { "place geo read ${rows.size}/${pending.size}, located ${rows.count { it.latE7 != null }}" }
     }
 
     private suspend fun recluster() {
@@ -74,7 +74,7 @@ class PlaceClusterStage(
     }
 
     companion object {
-        private const val TAG = "Potoq/Place"
+        private const val TAG = "Analysis"
 
         /** EXIF 위치 읽기 판. 읽는 방법을 바꾸면 올린다(다시 읽음). */
         const val GEO_VER = 1

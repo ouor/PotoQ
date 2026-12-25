@@ -91,7 +91,9 @@ class ModelRuntime(
         family(FAMILY_IMAGE) {
             val enc = image() ?: return@family null
             val cfg = runConfig(mode)
+            val t0 = System.nanoTime()
             guarded(FAMILY_IMAGE) { images.map { b -> npu.call(priority) { enc.embed(b, cfg) } } }
+                .also { PotoqLog.d(TAG) { "image embed n=${images.size} ${elapsedMs(t0)}ms ${enc.backend} $priority $mode" } }
         }
 
     override suspend fun closeImage() = close(setOf(FAMILY_IMAGE))
@@ -102,7 +104,9 @@ class ModelRuntime(
         family(FAMILY_TEXT) {
             val enc = text() ?: return@family null
             val cfg = runConfig(mode)
+            val t0 = System.nanoTime()
             guarded(FAMILY_TEXT) { npu.call(priority) { enc.embed(text, cfg) } }
+                .also { PotoqLog.d(TAG) { "text embed ${elapsedMs(t0)}ms ${enc.backend} $priority" } }
         }
 
     override suspend fun openOcr(): ComputeBackend? = family(FAMILY_OCR) { ocr()?.backend }
@@ -114,7 +118,9 @@ class ModelRuntime(
             val calls = object : NpuCalls {
                 override suspend fun <T> call(block: () -> T): T = npu.call(Priority.ANALYSIS, block)
             }
+            val t0 = System.nanoTime()
             guarded(FAMILY_OCR) { eng.read(image, cfg, calls) }
+                .also { PotoqLog.d(TAG) { "ocr ${image.width}x${image.height} lines=${it.size} ${elapsedMs(t0)}ms ${eng.backend}" } }
         }
 
     override suspend fun closeOcr() = close(setOf(FAMILY_OCR))
@@ -168,9 +174,11 @@ class ModelRuntime(
             val b = installed ?: return@run null
             current()?.let { return@run it }
             try {
+                val t0 = System.nanoTime()
                 make(b, if (forceCpu) "forced" else if (f in cpuOnly) "runtime errors" else null).also { enc ->
                     openedFor[f] = b
                     _backends.update { it + (f to backendOf(enc)) }
+                    PotoqLog.i(TAG) { "$f: open ${backendOf(enc)} ${elapsedMs(t0)}ms bundle ${b.manifestSha256.take(12)}" }
                 }
             } catch (e: OrtNativeException) {
                 // CPU 로도 못 열면 파일 문제로 본다(NPU 실패는 SessionFactory 가 CPU 로 넘긴다).
@@ -178,7 +186,7 @@ class ModelRuntime(
                 problem = ModelFileProblem.CORRUPT to "ort ${e.code}"
                 null
             } catch (e: java.io.IOException) {
-                PotoqLog.w(TAG) { "$f: missing file ${e.message}" }
+                PotoqLog.w(TAG) { "$f: missing file ${e.message?.substringAfterLast('/')}" }
                 problem = ModelFileProblem.MISSING to (e::class.simpleName ?: "io")
                 null
             }
@@ -193,7 +201,7 @@ class ModelRuntime(
             FAMILY_TEXT -> { text?.close(); text = null }
             FAMILY_OCR -> { ocr?.close(); ocr = null }
         }
-        openedFor.remove(f)
+        if (openedFor.remove(f) != null) PotoqLog.d(TAG) { "$f: closed" }
         _backends.update { it - f }
     }
 
@@ -255,7 +263,7 @@ class ModelRuntime(
     }
 
     companion object {
-        const val TAG = "Potoq/ModelRuntime"
+        const val TAG = "Ml"
         const val FAMILY_IMAGE = "image"
         const val FAMILY_TEXT = "text"
         const val FAMILY_OCR = "ocr"
@@ -294,3 +302,5 @@ internal class NpuDispatcher(name: String) : kotlinx.coroutines.CoroutineDispatc
     /** 상태 바꾸기(열기·닫기)는 분석 순서로. */
     suspend fun <T> run(block: () -> T): T = call(Priority.ANALYSIS, block)
 }
+
+private fun elapsedMs(t0: Long): Long = (System.nanoTime() - t0) / 1_000_000

@@ -1,7 +1,7 @@
 package app.potoq.core.index.classify
 
 import android.content.Context
-import android.util.Log
+import app.potoq.core.common.log.PotoqLog
 import app.potoq.core.index.rank.RankingConfig
 import app.potoq.core.ml.api.HtpPerfMode
 import app.potoq.core.ml.api.ModelStatus
@@ -46,9 +46,12 @@ class PromptBank(private val model: ModelStatus, private val embedder: TextEmbed
         val id = model.bundleKey ?: return@withLock null
         val want = "$id|${Prompts.VERSION}"
         cached?.takeIf { key == want }?.let { return@withLock it }
-        val raw = withContext(Dispatchers.IO) { file?.let { read(it, want) } } ?: encode()?.also { v ->
-            file?.let { f -> withContext(Dispatchers.IO) { runCatching { write(f, want, v) }.onFailure { Log.w(TAG, "prompt cache write failed", it) } } }
-        } ?: return@withLock null
+        val t0 = System.nanoTime()
+        val fromFile = withContext(Dispatchers.IO) { file?.let { read(it, want) } }
+        val raw = fromFile ?: encode()?.also { v ->
+            file?.let { f -> withContext(Dispatchers.IO) { runCatching { write(f, want, v) }.onFailure { PotoqLog.w(TAG, it) { "prompt cache write failed" } } } }
+        } ?: return@withLock null.also { PotoqLog.w(TAG) { "prompt vectors unavailable (text model not ready)" } }
+        PotoqLog.i(TAG) { "prompt vectors ${if (fromFile != null) "cache" else "encoded"} n=${raw.size} ${(System.nanoTime() - t0) / 1_000_000}ms v=${Prompts.VERSION}" }
         build(raw).also {
             cached = it
             key = want
@@ -67,7 +70,7 @@ class PromptBank(private val model: ModelStatus, private val embedder: TextEmbed
     )
 
     companion object {
-        private const val TAG = "Potoq/Prompts"
+        private const val TAG = "Ml"
         const val FILE_NAME = "prompt_vectors.bin"
         private const val MAGIC = 0x50565431 // "PVT1"
 

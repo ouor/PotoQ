@@ -23,6 +23,7 @@ class EmbedStage @Inject constructor(
     private val dao: IndexDao,
     private val journal: EmbedJournal,
 ) : AnalysisStage {
+    private val meter = StageMeter("embed")
     override val id = StageId.EMBED
     /** 모델 묶음이 바뀌면 다시(리뷰 M6). */
     override val version get() = StageVersions.embed(model.bundleKey)
@@ -39,7 +40,7 @@ class EmbedStage @Inject constructor(
         return StageReadiness.Ready(backend)
     }
 
-    override suspend fun process(input: StageInput): StageOutcome = stageCatching {
+    override suspend fun process(input: StageInput): StageOutcome = stageCatching(meter) {
         val bitmaps = listOfNotNull(input.image?.embed).ifEmpty { input.frames.mapNotNull { it.image.embed } }
         if (bitmaps.isEmpty()) return@stageCatching StageOutcome.Failed(false, "NO_BITMAP")
         val vectors = embedder.embedImages(bitmaps, mode) ?: return@stageCatching StageOutcome.Failed(true, "MODEL")
@@ -55,6 +56,8 @@ class EmbedStage @Inject constructor(
         journal.remove(mediaIds)
         mediaIds.chunked(450).forEach { dao.deleteGroupsWith(it) }
     }
+
+    override suspend fun endBatch() = meter.flush()
 
     override suspend fun close() = embedder.closeImage()
 }

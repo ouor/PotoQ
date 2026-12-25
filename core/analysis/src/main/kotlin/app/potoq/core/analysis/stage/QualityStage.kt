@@ -11,11 +11,11 @@ import app.potoq.core.analysis.api.StageReadiness
 import app.potoq.core.database.index.IndexDao
 import app.potoq.core.database.index.QualityValues
 import app.potoq.core.index.classify.PromptBank
-import app.potoq.core.ml.api.ModelStatus
 import app.potoq.core.index.quality.ImageQuality
 import app.potoq.core.index.rank.RankingConfig
 import app.potoq.core.index.vector.VectorIndex
 import app.potoq.core.media.boundary.DecodeRequest
+import app.potoq.core.ml.api.ModelStatus
 import app.potoq.core.model.ComputeBackend
 import javax.inject.Inject
 
@@ -30,6 +30,7 @@ class QualityStage @Inject constructor(
     private val model: ModelStatus,
     private val buffer: FeatureBuffer,
 ) : AnalysisStage {
+    private val meter = StageMeter("quality")
     override val id = StageId.QUALITY
     /** 글자성 프롬프트·모델 묶음·EMBED 가 바뀌면 다시 계산한다. */
     override val version get() = StageVersions.quality(model.bundleKey)
@@ -44,7 +45,7 @@ class QualityStage @Inject constructor(
         return StageReadiness.Ready(ComputeBackend.CPU)
     }
 
-    override suspend fun process(input: StageInput): StageOutcome = stageCatching {
+    override suspend fun process(input: StageInput): StageOutcome = stageCatching(meter) {
         val bmp: Bitmap = input.image?.detail
             ?: input.frames.getOrNull(input.frames.size / 2)?.image?.detail
             ?: return@stageCatching StageOutcome.Failed(false, "NO_BITMAP")
@@ -74,7 +75,10 @@ class QualityStage @Inject constructor(
     }
 
     /** 배치의 품질·분류 값을 한 트랜잭션으로(두 단계가 같은 버퍼라 두 번째 호출은 빈 쓰기). */
-    override suspend fun endBatch() = buffer.endBatch()
+    override suspend fun endBatch() {
+        buffer.endBatch()
+        meter.flush()
+    }
 
     override suspend fun close() = Unit
 

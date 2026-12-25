@@ -13,10 +13,10 @@ import app.potoq.core.database.index.IndexDao
 import app.potoq.core.index.classify.CategoryRules
 import app.potoq.core.index.classify.ClassifyInput
 import app.potoq.core.index.classify.PromptBank
-import app.potoq.core.ml.api.ModelStatus
 import app.potoq.core.index.rank.RankingConfig
 import app.potoq.core.index.vector.VectorIndex
 import app.potoq.core.media.boundary.DecodeRequest
+import app.potoq.core.ml.api.ModelStatus
 import app.potoq.core.model.ComputeBackend
 import app.potoq.core.model.MediaKind
 import javax.inject.Inject
@@ -32,6 +32,7 @@ class ClassifyStage @Inject constructor(
     private val model: ModelStatus,
     private val buffer: FeatureBuffer,
 ) : AnalysisStage {
+    private val meter = StageMeter("classify")
     override val id = StageId.CLASSIFY
     override val version get() = StageVersions.classify(model.bundleKey)
     override val order = 40
@@ -46,7 +47,7 @@ class ClassifyStage @Inject constructor(
         return StageReadiness.Ready(ComputeBackend.CPU)
     }
 
-    override suspend fun process(input: StageInput): StageOutcome = stageCatching {
+    override suspend fun process(input: StageInput): StageOutcome = stageCatching(meter) {
         val m = input.media
         if (m.ref.kind == MediaKind.VIDEO) return@stageCatching StageOutcome.NotApplicable
         val v = index.vectors(m.ref.id).firstOrNull() ?: return@stageCatching StageOutcome.Failed(true, "NO_VECTOR")
@@ -60,7 +61,10 @@ class ClassifyStage @Inject constructor(
     override suspend fun forget(mediaIds: List<Long>) = Unit // media_features 는 QualityStage.forget 이 비운다
 
     /** 배치의 품질·분류 값을 한 트랜잭션으로(두 단계가 같은 버퍼라 두 번째 호출은 빈 쓰기). */
-    override suspend fun endBatch() = buffer.endBatch()
+    override suspend fun endBatch() {
+        buffer.endBatch()
+        meter.flush()
+    }
 
     override suspend fun close() = Unit
 }

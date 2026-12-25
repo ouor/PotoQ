@@ -1,5 +1,6 @@
 package app.potoq.core.data.similar
 
+import app.potoq.core.common.log.PotoqLog
 import app.potoq.core.data.search.SearchCore
 import app.potoq.core.database.index.GroupingRow
 import app.potoq.core.database.index.IndexQueryDao
@@ -73,7 +74,18 @@ class RealSimilarRepository @Inject constructor(
         hits.mapNotNull { items[it.mediaId] }
     }
 
-    private suspend fun search(query: FloatArray, exclude: Set<Long>, basis: SimilarBasis?) =
+    private suspend fun search(query: FloatArray, exclude: Set<Long>, basis: SimilarBasis?): app.potoq.core.index.rank.SimilarSplit {
+        val t0 = System.nanoTime()
+        return rank(query, exclude, basis).also { s ->
+            PotoqLog.i(TAG) {
+                "similar basis=${exclude.ifEmpty { setOf("external") }.joinToString(",")} originals=${s.originals.size} sameDay=${s.sameDay.size} " +
+                    "otherDays=${s.otherDays.sumOf { it.second.size }}/${s.otherDays.size}d best=${(s.originals.map { it.first } + s.sameDay + s.otherDays.flatMap { it.second }).maxOfOrNull { it.cosine }?.let { "%.3f".format(it) } ?: "-"} " +
+                    "${(System.nanoTime() - t0) / 1_000_000}ms"
+            }
+        }
+    }
+
+    private suspend fun rank(query: FloatArray, exclude: Set<Long>, basis: SimilarBasis?) =
         vectors.search(query, visibleIds(), config.topK + exclude.size, config.minCosine)
             .filter { it.mediaId !in exclude }
             .take(config.topK)
@@ -120,6 +132,7 @@ class RealSimilarRepository @Inject constructor(
         SimilarResult(basis, emptyList(), emptyList(), emptyList(), cov, available = false)
 
     companion object {
+        private const val TAG = "Search"
         const val MAX_BASIS = 10
     }
 }

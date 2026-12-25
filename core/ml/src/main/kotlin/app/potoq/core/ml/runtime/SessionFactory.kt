@@ -60,7 +60,9 @@ class SessionFactory(
             model.absolutePath,
             NativeSessionConfig(ep = "CPU", symbolicDims = kind.symbolicDims, threads = cpuThreads),
         )
-        return OpenedSession(kind, s, ComputeBackend.CPU, reason, SessionTimings(loadMs = ms(t0)))
+        val loadMs = ms(t0)
+        PotoqLog.i(TAG) { "${kind.name}: CPU (load ${loadMs}ms, threads $cpuThreads, reason ${reason ?: "-"})" }
+        return OpenedSession(kind, s, ComputeBackend.CPU, reason, SessionTimings(loadMs = loadMs))
     }
 
     private fun openNpu(kind: ModelKind, model: File, bundleKey: String, selfTest: ((NativeSession) -> Double)?): OpenedSession {
@@ -90,7 +92,7 @@ class SessionFactory(
             deleteCache(dir, kind)
             error("self-test cosine $cos < $SELF_TEST_MIN_COSINE")
         }
-        PotoqLog.i(TAG) { "${kind.name}: NPU ok (compile ${compileMs}ms, load ${loadMs}ms, selftest cos=$cos)" }
+        PotoqLog.i(TAG) { "${kind.name}: NPU ok (${if (compileMs > 0) "compile ${compileMs}ms, " else "cache hit, "}load ${loadMs}ms, selftest ${selfMs}ms cos=${"%.4f".format(cos)})" }
         return OpenedSession(kind, session, ComputeBackend.NPU, null, SessionTimings(compileMs, loadMs, selfMs))
     }
 
@@ -167,7 +169,7 @@ class SessionFactory(
     private fun ms(t0: Long) = (System.nanoTime() - t0) / 1_000_000
 
     companion object {
-        const val TAG = "Potoq/ModelRuntime"
+        const val TAG = "Ml"
         const val SELF_TEST_MIN_COSINE = 0.99
         const val ORT_VERSION = "1.29.0"
         const val QNN_VERSION = "2.42.0"

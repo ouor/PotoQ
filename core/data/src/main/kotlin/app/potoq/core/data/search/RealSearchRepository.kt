@@ -1,5 +1,6 @@
 package app.potoq.core.data.search
 
+import app.potoq.core.common.log.PotoqLog
 import app.potoq.core.common.time.Clock
 import app.potoq.core.data.album.AutoAlbumWriter
 import app.potoq.core.database.PotoqDatabase
@@ -45,6 +46,10 @@ class RealSearchRepository @Inject constructor(
     private val clock: Clock,
 ) : SearchRepository {
 
+    private companion object {
+        const val TAG = "Search"
+    }
+
     override fun parse(text: String): ParsedQuery = core.parser.parse(text)
 
     override fun search(query: SearchQuery): Flow<SearchResult> {
@@ -72,19 +77,37 @@ class RealSearchRepository @Inject constructor(
 
     /** 한 번 계산: 첫 회에는 PARTIAL 과 COMPLETE 둘, 이후에는 COMPLETE 하나. */
     private suspend fun compute(q: SearchQuery, blank: Boolean, emitPartial: Boolean): List<SearchResult> {
+        val t0 = System.nanoTime()
         val cov = queries.coverageNow().let { AnalysisCoverage(it.analyzed, it.total) }
         val allow = core.allowed(q).associateBy { it.mediaId }
         if (blank) {
+            PotoqLog.d(TAG) { "conditions only: ${allow.size} in ${ms(t0, System.nanoTime())}ms" }
             val all = allow.values.map { app.potoq.core.index.rank.Candidate(it.mediaId, it.dayKey, it.sortKey) }
             return listOf(result(q, SearchPhase.COMPLETE, core.rank(q, all, conditionOnly = true), cov, semantic = true))
         }
+        val t1 = System.nanoTime()
         val text = core.textCandidates(q.text, q, allow)
+        val t2 = System.nanoTime()
         val out = ArrayList<SearchResult>(2)
         if (emitPartial) out += result(q, SearchPhase.PARTIAL, core.rank(q, text, false), cov, semantic = core.runtimeReady())
+        val t3 = System.nanoTime()
         val sem = core.semanticCandidates(q.text, allow)
-        out += result(q, SearchPhase.COMPLETE, core.rank(q, text + sem.orEmpty(), false), cov, semantic = sem != null)
+        val t4 = System.nanoTime()
+        val ranked = core.rank(q, text + sem.orEmpty(), false)
+        val t5 = System.nanoTime()
+        out += result(q, SearchPhase.COMPLETE, ranked, cov, semantic = sem != null)
+        PotoqLog.i(TAG) {
+            val scores = (ranked.groups.flatMap { it.hits } + ranked.others).map { it.score }.sortedDescending()
+            "\"${q.text.trim()}\" allow=${allow.size} ${ms(t0, t1)}ms text=${text.size} ${ms(t1, t2)}ms " +
+                "semantic=${sem?.size ?: "off"} ${ms(t3, t4)}ms rank ${ms(t4, t5)}ms items ${ms(t5, System.nanoTime())}ms " +
+                "shown=${ranked.groups.sumOf { it.hits.size }} folded=${ranked.others.size} " +
+                "top=${scores.firstOrNull()?.let { "%.3f".format(it) } ?: "-"} 10th=${scores.getOrNull(9)?.let { "%.3f".format(it) } ?: "-"} " +
+                "coverage=${cov.analyzed}/${cov.total}${if (emitPartial) " first" else ""}"
+        }
         return out
     }
+
+    private fun ms(a: Long, b: Long) = (b - a) / 1_000_000
 
     private suspend fun result(q: SearchQuery, phase: SearchPhase, r: Ranked, cov: AnalysisCoverage, semantic: Boolean): SearchResult {
         val ids = r.groups.flatMap { g -> g.hits.map { it.c.mediaId } } + r.others.map { it.c.mediaId }
