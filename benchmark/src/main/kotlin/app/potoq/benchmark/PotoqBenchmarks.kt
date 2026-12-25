@@ -58,12 +58,15 @@ class PotoqBenchmarks {
         },
     ) {
         val grid = waitForGrid()
+        requireInFront()
         grid.setGestureMargin(device.displayWidth / 5)
         repeat(4) {
+            requireInFront()
             grid.fling(Direction.DOWN)
             device.waitForIdle()
         }
         repeat(2) {
+            requireInFront()
             grid.fling(Direction.UP)
             device.waitForIdle()
         }
@@ -84,9 +87,11 @@ class PotoqBenchmarks {
     ) {
         val grid = waitForGrid()
         val first = grid.findObject(By.clickable(true)) ?: error("no photo cell in the grid")
+        requireInFront()
         first.click()
         device.waitForIdle()
         Thread.sleep(VIEWER_SETTLE_MS) // 원본 디코딩·전환이 끝날 때까지의 프레임을 함께 잰다
+        requireInFront()
         device.pressBack()
         device.waitForIdle()
     }
@@ -96,6 +101,12 @@ class PotoqBenchmarks {
             val out = device.executeShellCommand("pm grant $PACKAGE $p").trim()
             check(out.isEmpty()) { "pm grant $p failed: $out" }
         }
+    }
+
+    /** 모든 조작 전에: 앞에 있는 앱이 측정 대상이 아니면 멈춘다(다른 앱·사용자 화면을 건드리지 않는다). */
+    private fun MacrobenchmarkScope.requireInFront() {
+        val front = device.currentPackageName
+        check(front == PACKAGE) { "benchmark app not in front (front=$front)" }
     }
 
     private fun MacrobenchmarkScope.waitForGrid(): UiObject2 {
