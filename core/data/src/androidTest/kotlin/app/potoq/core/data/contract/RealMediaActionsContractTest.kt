@@ -28,7 +28,7 @@ import com.google.common.truth.Truth.assertThat
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.cancel
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
@@ -68,14 +68,19 @@ class RealMediaActionsContractTest : MediaActionsContract() {
         actions = RealMediaActions(db, db.mediaDao(), db.mediaFlagDao(), MediaWriteRequests(context), syncer)
         trash = RealTrashRepository(db, db.mediaDao(), Clock.SYSTEM)
         insert(6)
-        runBlocking { syncer.sync(whileVisible = false) }
+        // 첫 동기화는 첫 페이지까지만 기다린다. 두 번째 호출은 첫 동기화가 끝난 뒤 돌므로 끝까지 반영된다.
+        runBlocking {
+            syncer.sync(whileVisible = false)
+            syncer.sync(whileVisible = false)
+        }
     }
 
     @After fun tearDown() {
         created.forEach { runCatching { context.contentResolver.delete(it, null, null) } }
+        // 앱 범위에서 도는 동기화가 끝난 뒤 DB 를 닫는다(닫힌 연결에서 문장을 돌리면 네이티브 SQLite 가 죽는다).
+        runBlocking { scope.coroutineContext[kotlinx.coroutines.Job]!!.cancelAndJoin() }
         db.close()
         context.deleteDatabase(NAME)
-        scope.cancel()
     }
 
     override fun actions() = actions

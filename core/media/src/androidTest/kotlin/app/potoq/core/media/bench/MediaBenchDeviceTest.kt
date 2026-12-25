@@ -146,6 +146,41 @@ class MediaBenchDeviceTest {
         assertThat(checked).isGreaterThan(0)
     }
 
+    /** 100장 PDF 동안 프로세스 메모리(PSS)·네이티브 힙 최대치. 스트리밍 작성기라 장 수와 상관없이 일정해야 한다. */
+    @Test
+    fun pdfOf100PhotosMemory(): Unit = runBlocking {
+        val uris = fixture.insertLarge(100, 4000, 3000)
+        val refs = uris.map { MediaRef(ContentUris.parseId(it), MediaKind.IMAGE) }
+        val am = context.getSystemService(android.app.ActivityManager::class.java)
+        val pid = android.os.Process.myPid()
+        fun pssMb() = am.getProcessMemoryInfo(intArrayOf(pid))[0].totalPss / 1024
+        fun nativeMb() = android.os.Debug.getNativeHeapAllocatedSize() / (1024 * 1024)
+        System.gc()
+        val baseline = pssMb()
+        var peakPss = baseline
+        var peakNative = nativeMb()
+        val pssAt = HashMap<Int, Int>()
+        val t = System.nanoTime()
+        val file = PdfBuilder(context).build("mem", refs) { page ->
+            if (page % 5 == 0) {
+                val p = pssMb()
+                peakPss = maxOf(peakPss, p)
+                peakNative = maxOf(peakNative, nativeMb())
+                if (page % 25 == 0) pssAt[page] = p
+            }
+        }
+        val ms = (System.nanoTime() - t) / 1e6
+        val meminfo = InstrumentationRegistry.getInstrumentation().uiAutomation
+            .executeShellCommand("dumpsys meminfo $pid").let { pfd ->
+                android.os.ParcelFileDescriptor.AutoCloseInputStream(pfd).bufferedReader().readText()
+            }
+        val total = Regex("""TOTAL PSS:\s+(\d+)""").find(meminfo)?.groupValues?.get(1) ?: Regex("""TOTAL\s+(\d+)""").find(meminfo)?.groupValues?.get(1)
+        log("pdf100 pages=100 src=4000x3000 time=${"%.0f".format(ms)}ms size=${file.length() / 1024}KB baselinePss=${baseline}MB peakPss=${peakPss}MB peakNative=${peakNative}MB pssAt=$pssAt dumpsysTotalPssKB=$total")
+        // 페이지가 쌓여도 늘지 않아야 한다: 25장째와 100장째 차이가 작다.
+        assertThat((pssAt[100] ?: 0) - (pssAt[25] ?: 0)).isLessThan(80)
+        assertThat(peakPss - baseline).isLessThan(400)
+    }
+
     @Test
     fun pdfOf60PhotosAndLocationStrip(): Unit = runBlocking {
         val uris = fixture.insertLarge(60, 4000, 3000, gps = true)
