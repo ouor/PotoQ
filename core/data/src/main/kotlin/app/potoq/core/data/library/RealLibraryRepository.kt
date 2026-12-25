@@ -1,5 +1,8 @@
 package app.potoq.core.data.library
 
+import app.potoq.core.database.media.MediaTypes
+import app.potoq.core.media.store.MediaStoreScanner
+import app.potoq.core.media.exif.ExifReader
 import androidx.paging.Pager
 import androidx.paging.PagingConfig
 import androidx.paging.PagingData
@@ -93,6 +96,7 @@ class RealLibraryRepository @Inject constructor(
     private val scopes: AlbumScopes,
     private val syncer: MediaSyncer,
     private val access: MediaAccess,
+    private val exif: ExifReader,
 ) : LibraryRepository {
 
     private val queries = TimelineQueries(dao)
@@ -119,6 +123,7 @@ class RealLibraryRepository @Inject constructor(
 
     override suspend fun details(ref: MediaRef): MediaDetails? = withContext(Dispatchers.IO) {
         val m = dao.byId(ref.id)?.takeIf { it.volumePresent && !it.isTrashed } ?: return@withContext null
+        val e = if (m.mediaType == MediaTypes.IMAGE) exif.read(MediaStoreScanner.contentUri(m.id, MediaTypes.IMAGE)) else null
         MediaDetails(
             item = m.toItem(isSent(m.id)),
             displayName = m.displayName.orEmpty(),
@@ -127,6 +132,16 @@ class RealLibraryRepository @Inject constructor(
             dateModified = (m.dateModified ?: 0) * 1000,
             hasLocation = m.latE7 != null && m.lonE7 != null,
             screenshotApp = m.screenshotApp,
+            cameraMake = e?.cameraMake,
+            cameraModel = e?.cameraModel,
+            lensModel = e?.lensModel,
+            focalLengthMm = e?.focalLengthMm,
+            focalLength35mm = e?.focalLength35mm,
+            fNumber = e?.fNumber,
+            exposureTimeS = e?.exposureTimeS,
+            iso = e?.iso,
+            latitude = e?.latitude,
+            longitude = e?.longitude,
         )
     }
 

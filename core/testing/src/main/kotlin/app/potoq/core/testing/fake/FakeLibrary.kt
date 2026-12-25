@@ -13,6 +13,7 @@ import app.potoq.core.model.DeletionWarnings
 import app.potoq.core.model.FailReason
 import app.potoq.core.model.FolderAlbum
 import app.potoq.core.model.MediaDetails
+import app.potoq.core.model.MediaKind
 import app.potoq.core.model.MediaFilter
 import app.potoq.core.model.MediaItem
 import app.potoq.core.model.MediaRef
@@ -79,7 +80,19 @@ class FakeLibraryRepository @Inject constructor(private val world: FakeWorld) : 
         world.latency()
         val s = world.current
         val m = s.byId[ref.id]?.takeIf { world.accessible(s, it) } ?: return null
-        return MediaDetails(world.item(s, m), m.displayName, m.bucketName, m.relativePath, m.item.takenAt, m.hasLocation, m.screenshotApp)
+        val base = MediaDetails(world.item(s, m), m.displayName, m.bucketName, m.relativePath, m.item.takenAt, m.hasLocation, m.screenshotApp)
+        // 촬영 정보(S2-50): 카메라 사진만. 값은 id 로 정해 화면이 매번 같게.
+        if (m.item.kind != MediaKind.IMAGE || m.screenshotApp != null) return base
+        val n = (m.id % 4).toInt()
+        return base.copy(
+            cameraMake = "samsung", cameraModel = "Galaxy S23 Ultra",
+            lensModel = if (n == 3) null else "Galaxy S23 Ultra back camera",
+            focalLengthMm = floatArrayOf(6.3f, 2.2f, 10.0f, 6.3f)[n], focalLength35mm = intArrayOf(23, 13, 69, 23)[n],
+            fNumber = floatArrayOf(1.7f, 2.2f, 2.4f, 1.7f)[n], exposureTimeS = doubleArrayOf(1 / 120.0, 1 / 60.0, 1 / 250.0, 0.5)[n],
+            iso = intArrayOf(50, 200, 100, 1600)[n],
+            latitude = if (m.hasLocation) 37.5665 + (m.id % 100) / 10_000.0 else null,
+            longitude = if (m.hasLocation) 126.9780 + (m.id % 100) / 10_000.0 else null,
+        )
     }
 
     override fun folders(): Flow<List<FolderAlbum>> = world.both.map { (s, _) ->

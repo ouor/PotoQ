@@ -58,7 +58,10 @@ data class MediaItem(
  * 정보 패널(L-17)용 상세. 한 장을 열 때만 조회한다.
  *
  * @property folderName 폴더(버킷) 이름. 예: "Camera", "KakaoTalk".
- * @property hasLocation 위치 정보 유무만(지도·좌표는 보여주지 않는다, L-17).
+ * @property hasLocation 위치 정보 유무(미러 기준).
+ * 촬영 정보(S2-50): 이미지 EXIF 를 기기 안에서만 읽는다. 없는 값은 null 이고 UI 는 그 행을 그리지 않는다. 동영상은 모두 null.
+ * @property exposureTimeS 셔터 시간(초). 예: 0.004 = 1/250.
+ * @property latitude 원본 EXIF 좌표(S2-53 지도 앱 열기). ACCESS_MEDIA_LOCATION 이 없거나 위치가 없으면 null.
  */
 data class MediaDetails(
     val item: MediaItem,
@@ -68,6 +71,16 @@ data class MediaDetails(
     val dateModified: Long,
     val hasLocation: Boolean,
     val screenshotApp: String? = null,
+    val cameraMake: String? = null,
+    val cameraModel: String? = null,
+    val lensModel: String? = null,
+    val focalLengthMm: Float? = null,
+    val focalLength35mm: Int? = null,
+    val fNumber: Float? = null,
+    val exposureTimeS: Double? = null,
+    val iso: Int? = null,
+    val latitude: Double? = null,
+    val longitude: Double? = null,
 )
 
 /** 사진 접근 권한 수준(2.6 권한). */
