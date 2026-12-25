@@ -56,6 +56,10 @@ data class FakeMedia(
     val screenshotApp: String?,
 ) {
     val id: Long get() = item.ref.id
+
+    /** 검색용으로 한 번만 정규화한 글자(4만 장에서 질의마다 다시 만들지 않게). */
+    internal val normOcr: String? by lazy(LazyThreadSafetyMode.PUBLICATION) { ocr?.let(FakeSearch::normalize) }
+    internal val normName: String by lazy(LazyThreadSafetyMode.PUBLICATION) { FakeSearch.normalize(displayName) }
 }
 
 data class FakeAlbum(
@@ -265,9 +269,10 @@ class FakeWorld(
         if (query.text.isBlank()) return candidates.map { it to CONDITION_ONLY }
         val semanticAvailable = modelReady()
         val analyzed = analyzedIds(s)
+        val prepared = FakeSearch.Prepared(query.text)
         return candidates.mapNotNull { m ->
             val isAnalyzed = m.id in analyzed
-            val sc = FakeSearch.score(m, query.text, semantic = semanticAvailable && semanticDone && isAnalyzed, ocrDone = isAnalyzed, memo = s.memos[m.id])
+            val sc = FakeSearch.score(m, prepared, semantic = semanticAvailable && semanticDone && isAnalyzed, ocrDone = isAnalyzed, memo = s.memos[m.id])
             if (sc.score < 0.05f) null else m to sc
         }
     }

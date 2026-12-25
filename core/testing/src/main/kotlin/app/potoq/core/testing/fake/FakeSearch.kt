@@ -22,24 +22,38 @@ internal object FakeSearch {
 
     data class Score(val score: Float, val matched: Set<MatchKind>, val snippet: TextSnippet?)
 
-    fun score(m: FakeMedia, text: String, semantic: Boolean, ocrDone: Boolean, memo: String?): Score {
-        val q = normalize(text)
+    /** 질의마다 한 번만 계산하는 값: 정규화한 질의, 2글자 조각, 주제별 일치. */
+    class Prepared(val text: String) {
+        val q: String = normalize(text)
+        val grams: List<String> = q.windowed(2)
+        private val words = text.lowercase().split(' ').filter { it.isNotBlank() }
+        val topicHit: BooleanArray = BooleanArray(FakeTopics.keywords.size) { t ->
+            FakeTopics.keywords[t].any { kw -> words.any { w -> w.contains(kw) || kw.contains(w) && w.length >= 2 } }
+        }
+    }
+
+    fun score(m: FakeMedia, text: String, semantic: Boolean, ocrDone: Boolean, memo: String?): Score =
+        score(m, Prepared(text), semantic, ocrDone, memo)
+
+    fun score(m: FakeMedia, p: Prepared, semantic: Boolean, ocrDone: Boolean, memo: String?): Score {
+        val q = p.q
+        val text = p.text
         val matched = mutableSetOf<MatchKind>()
         var best = 0f
         var snippet: TextSnippet? = null
         if (semantic) {
             val jitter = ((m.id * 2654435761L) ushr 40 and 0xFF) / 255f
-            val s = if (topicMatches(m, text)) 0.55f + 0.4f * jitter else 0.08f * jitter
+            val s = if (p.topicHit.getOrElse(m.topic) { false }) 0.55f + 0.4f * jitter else 0.08f * jitter
             if (s > 0.3f) matched += MatchKind.SEMANTIC
             best = s
         }
         val ocr = m.ocr
         if (ocrDone && ocr != null && q.isNotEmpty()) {
-            val norm = normalize(ocr)
+            val norm = m.normOcr ?: ""
             val boost = when {
                 norm.contains(q) -> 0.9f
                 else -> {
-                    val grams = q.windowed(2)
+                    val grams = p.grams
                     if (grams.isEmpty()) 0f else 0.6f * grams.count { norm.contains(it) } / grams.size
                 }
             }
@@ -53,7 +67,7 @@ internal object FakeSearch {
             matched += MatchKind.MEMO
             best = maxOf(best, 0.9f)
         }
-        if (q.isNotEmpty() && normalize(m.displayName).contains(q)) {
+        if (q.isNotEmpty() && m.normName.contains(q)) {
             matched += MatchKind.FILENAME
             best = maxOf(best, 0.7f)
         }
