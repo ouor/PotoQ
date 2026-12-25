@@ -1,5 +1,6 @@
 package app.potoq.feature.cleanup
 
+import app.potoq.core.ui.format.isRaw
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
@@ -204,6 +205,7 @@ private fun Grid(g: CleanupGroup, keep: Set<MediaRef>, discard: Set<MediaRef>, o
                     pick = if (kept) PickMark.KEEP else PickMark.TRASH,
                     favorite = m.item.isFavorite,
                     inAlbum = m.inUserAlbum,
+                    raw = m.item.isRaw,
                 ),
                 Modifier
                     // L-marks-delete: 체크 = 지울 사진. TalkBack 은 "지울 사진" / "남길 사진".

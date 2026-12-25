@@ -1,5 +1,6 @@
 package app.potoq.feature.cleanup
 
+import app.potoq.core.ui.format.isRaw
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
@@ -101,6 +102,7 @@ fun CleanupListScreen(
                             selected = selected,
                             durationText = item.durationMs?.let(PotoqFormat::duration),
                             favorite = item.isFavorite,
+                            raw = item.isRaw,
                         ),
                         Modifier
                             .semantics {

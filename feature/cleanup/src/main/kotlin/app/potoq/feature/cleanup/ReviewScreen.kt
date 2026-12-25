@@ -1,5 +1,6 @@
 package app.potoq.feature.cleanup
 
+import app.potoq.core.ui.format.isRaw
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -294,6 +295,7 @@ internal fun ReviewCell(
             pick = if (keep) PickMark.KEEP else PickMark.TRASH,
             favorite = item.isFavorite,
             inAlbum = inAlbum,
+            raw = item.isRaw,
         ),
         modifier
             .clip(CellShape)
