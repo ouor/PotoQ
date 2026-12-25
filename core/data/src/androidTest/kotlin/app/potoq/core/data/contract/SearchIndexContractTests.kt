@@ -39,6 +39,7 @@ import app.potoq.core.model.PeriodPreset
 import app.potoq.core.model.PickProgress
 import app.potoq.core.model.SearchPhase
 import app.potoq.core.model.SearchQuery
+import app.potoq.core.settings.SettingsStore
 import app.potoq.core.testing.contract.SearchRepositoryContract
 import com.google.common.truth.Truth.assertThat
 import java.io.File
@@ -78,6 +79,11 @@ private class IndexEnv {
     val search = RealSearchRepository(
         db, core, db.indexQueryDao(), db.searchHistoryDao(), db.albumDao(),
         AutoAlbumWriter(db, db.albumDao(), db.mediaDao(), Clock.SYSTEM), Clock.SYSTEM,
+        SettingsStore(
+            androidx.datastore.preferences.core.PreferenceDataStoreFactory.create {
+                File(dir.parentFile, "index-test-settings.preferences_pb").apply { delete() }
+            },
+        ),
     )
     val trashed = ArrayList<MediaRef>()
     private val actions = java.lang.reflect.Proxy.newProxyInstance(
