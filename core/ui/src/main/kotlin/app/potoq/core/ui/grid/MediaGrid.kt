@@ -133,6 +133,15 @@ fun MediaGrid(
     var autoScroll by remember { mutableFloatStateOf(0f) }
     // 길게 누른 손가락을 떼면 칸의 clickable 도 클릭을 받는다 → 방금 고른 칸이 다시 풀리지 않게 잠깐 무시.
     var longPressEndedAt by remember { mutableLongStateOf(0L) }
+    val currentOnOpen by rememberUpdatedState(onOpen)
+    // 한 번 만든 클릭 처리기를 모든 칸이 같이 쓴다(칸이 건너뛰어지려면 인자가 그대로여야 한다).
+    val onCellClick: (MediaItem, Int) -> Unit = remember {
+        { item, index ->
+            if (dragStart == null && SystemClock.uptimeMillis() - longPressEndedAt >= 300) {
+                if (currentSelectionMode) currentOnSelectionChange(currentSelection.toggle(item)) else { ViewerOpenTrace.begin(); currentOnOpen(item, index) }
+            }
+        }
+    }
 
     fun itemAt(index: Int): MediaItem? = rowOf(index).takeIf { it < rows.itemCount }?.let { (rows.peek(it) as? TimelineRow.Cell)?.item }
 
@@ -240,33 +249,9 @@ fun MediaGrid(
                 val index = rowOf(g)
                 when (val row = if (index < rows.itemCount) rows[index] else null) {
                     is TimelineRow.DayHeader -> Header(row, foldsMonths(step), selection, selectionMode, showDayCount, today, monthFirstDays, onToggleDay)
-                    is TimelineRow.Cell -> {
-                        val item = row.item
-                        val selected = item.ref in selection
-                        PhotoCellFrame(
-                            state = PhotoCellState(
-                                selectionMode = selectionMode,
-                                selected = selected,
-                                durationText = item.durationMs?.let(PotoqFormat::duration),
-                                motion = item.motion != app.potoq.core.model.MotionKind.NONE,
-                                favorite = badges.favorite && item.isFavorite,
-                                sent = badges.sent && item.isSent,
-                            ),
-                            placeholder = false,
-                            modifier = Modifier
-                                // 설명 문자열은 접근성 서비스가 물을 때만 만든다(칸마다 날짜 서식을 돌리지 않게).
-                                .semantics(mergeDescendants = true) {
-                                    contentDescription = cellDescription(item)
-                                    this.selected = selected
-                                }
-                                .clickable {
-                                    if (dragStart != null || SystemClock.uptimeMillis() - longPressEndedAt < 300) return@clickable
-                                    if (selectionMode) onSelectionChange(selection.toggle(item)) else { ViewerOpenTrace.begin(); onOpen(item, index) }
-                                },
-                        ) {
-                            MediaThumbnail(item.ref, sizePx = bucket, placeholder = PotoqTheme.colors.photoPlaceholder)
-                        }
-                    }
+                    // 칸은 따로 된 컴포저블(S2-20): 페이지가 붙거나 빠질 때마다 rows 가 바뀌어 이 람다는 다시 돌지만,
+                    // 같은 사진·같은 선택이면 GridCell 은 건너뛴다(보이는 칸 전부를 다시 만들던 것이 플링 중 느린 프레임의 1/3).
+                    is TimelineRow.Cell -> GridCell(row.item, index, selectionMode, row.item.ref in selection, badges, bucket, onCellClick)
                     null -> if (index < layout.totalItems && layout.isHeader(index)) Spacer(Modifier.fillMaxWidth().height(48.dp)) else Box(Modifier.aspectRatio(1f))
                 }
             }
@@ -285,6 +270,38 @@ fun MediaGrid(
                 modifier = Modifier.align(Alignment.TopEnd),
             )
         }
+    }
+}
+
+@Composable
+private fun GridCell(
+    item: MediaItem,
+    index: Int,
+    selectionMode: Boolean,
+    selected: Boolean,
+    badges: CellBadges,
+    bucket: Int,
+    onClick: (MediaItem, Int) -> Unit,
+) {
+    PhotoCellFrame(
+        state = PhotoCellState(
+            selectionMode = selectionMode,
+            selected = selected,
+            durationText = item.durationMs?.let(PotoqFormat::duration),
+            motion = item.motion != app.potoq.core.model.MotionKind.NONE,
+            favorite = badges.favorite && item.isFavorite,
+            sent = badges.sent && item.isSent,
+        ),
+        placeholder = false,
+        modifier = Modifier
+            // 설명 문자열은 접근성 서비스가 물을 때만 만든다(칸마다 날짜 서식을 돌리지 않게).
+            .semantics(mergeDescendants = true) {
+                contentDescription = cellDescription(item)
+                this.selected = selected
+            }
+            .clickable { onClick(item, index) },
+    ) {
+        MediaThumbnail(item.ref, sizePx = bucket, placeholder = PotoqTheme.colors.photoPlaceholder)
     }
 }
 
