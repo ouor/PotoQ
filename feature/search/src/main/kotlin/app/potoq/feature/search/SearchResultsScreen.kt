@@ -7,6 +7,7 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.material3.MaterialTheme
@@ -183,42 +184,53 @@ fun SearchResultsScreen(initial: SearchQuery, nav: SearchResultsNav, viewModel: 
                     modifier = Modifier.weight(1f),
                 )
             }
-            // 조건 칩 줄(가로 스크롤)
-            LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                item {
+            // 조건 칩 줄. 큰 글씨(2B-13)에서는 가로 스크롤 대신 줄바꿈: 칩이 반쯤 잘린 채 끝나지 않게.
+            val chips: List<@androidx.compose.runtime.Composable () -> Unit> = listOf(
+                {
                     val period = f.period
                     if (period != null) {
                         PeriodChip(periodLabel(period, viewModel.search) { periodWords.getValue(it) }, onClear = { viewModel.setPeriod(null) })
                     } else {
                         ConditionChip(stringResource(R.string.chip_period), false, { sheet = Sheet.PERIOD }, dropdown = true)
                     }
-                }
-                item {
+                },
+                {
                     ConditionChip(
                         multiLabel(f.kinds.sortedBy { it.ordinal }.map { stringResource(it.label) }, stringResource(R.string.chip_kind)),
                         f.kinds.isNotEmpty(), { sheet = Sheet.KIND }, dropdown = true, onClear = viewModel::clearKinds,
                     )
-                }
-                item {
+                },
+                {
                     ConditionChip(
                         multiLabel(f.sources.sortedBy { it.ordinal }.map { stringResource(it.label) }, stringResource(R.string.chip_source)),
                         f.sources.isNotEmpty(), { sheet = Sheet.SOURCE }, dropdown = true, onClear = viewModel::clearSources,
                     )
-                }
-                item {
+                },
+                {
                     val name = albums.firstOrNull { it.id == f.album }?.let { AlbumNames.of(it) }
                     ConditionChip(name ?: stringResource(R.string.chip_album), f.album != null, { sheet = Sheet.ALBUM }, dropdown = true, onClear = { viewModel.setAlbum(null) })
-                }
-                item {
+                },
+                {
                     ConditionChip(
                         if (f.sent == SentFilter.ANY) stringResource(R.string.chip_sent) else stringResource(f.sent.label),
                         f.sent != SentFilter.ANY, { sheet = Sheet.SENT }, dropdown = true, onClear = { viewModel.setSent(SentFilter.ANY) },
                     )
+                },
+            )
+            if (LocalDensity.current.fontScale > 1.15f) {
+                FlowRow(
+                    Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) { chips.forEach { it() } }
+            } else {
+                LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    items(chips.size) { chips[it]() }
                 }
             }
         }
 
-        // "81장 · 1,232/1,988장에서" ··· 정렬 · 앨범으로 저장. 목록 밖에 고정(선택을 끝낸 뒤에도 스크롤에 밀려 사라지지 않게).
+        // "81장 · 756장 분석 전" ··· 정렬 · 앨범으로 저장. 목록 밖에 고정(선택을 끝낸 뒤에도 스크롤에 밀려 사라지지 않게).
         if (!selectionMode && r != null && !r.isEmpty) {
             Row(
                 Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(start = 16.dp, end = 8.dp),
@@ -226,7 +238,22 @@ fun SearchResultsScreen(initial: SearchQuery, nav: SearchResultsNav, viewModel: 
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
-                    Text(PotoqFormat.photos(r.count), style = MaterialTheme.typography.titleSmall, softWrap = false)
+                    // 2B-12(SC-04 #3, DS 9.3): "2장 · 756장 분석 전". 둘째 조각은 전체 − 분석한 수, 0이면 통째로 없다.
+                    // 두 조각 모두 줄바꿈 없음 → 큰 글씨에서는 점 앞에서만 다음 줄로 간다(숫자 안에서 끊기지 않음).
+                    val coverage = status?.coverage ?: r.coverage
+                    val unanalyzed = if (r.semanticAvailable) (coverage.total - coverage.analyzed).coerceAtLeast(0) else 0
+                    FlowRow(Modifier.weight(1f, fill = false), itemVerticalAlignment = Alignment.CenterVertically) {
+                        Text(PotoqFormat.photos(r.count), style = MaterialTheme.typography.titleSmall, softWrap = false)
+                        if (unanalyzed > 0) {
+                            Text(
+                                stringResource(R.string.results_unanalyzed, PotoqFormat.photos(unanalyzed)),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                softWrap = false,
+                                modifier = Modifier.padding(start = 4.dp),
+                            )
+                        }
+                    }
                     // 보는 동안 새로 맞는 사진이 생기면 자리를 바꾸지 않고 이 버튼만 보인다.
                     if (hasUpdate) {
                         IconButton(onClick = viewModel::refresh) {
@@ -235,32 +262,11 @@ fun SearchResultsScreen(initial: SearchQuery, nav: SearchResultsNav, viewModel: 
                     }
                 }
                 SortButton(q.sort, viewModel::setSort)
-                // 큰 글씨에서는 한 줄에 다 안 들어가므로 아이콘만(이름은 TalkBack).
-                if (LocalDensity.current.fontScale > 1.15f) {
-                    IconButton(onClick = { sheet = Sheet.SAVE }) {
-                        Icon(PotoqIcons.SaveSearch, stringResource(R.string.save_album), tint = MaterialTheme.colorScheme.primary)
-                    }
-                } else {
-                    TextButton(onClick = { sheet = Sheet.SAVE }) {
-                        Icon(PotoqIcons.SaveSearch, null, Modifier.padding(end = 4.dp))
-                        Text(stringResource(R.string.save_album), maxLines = 2, textAlign = TextAlign.Center)
-                    }
+                // 큰 글씨(2B-13)에서도 글자를 남긴다: 아이콘을 빼고 두 줄까지 줄바꿈.
+                TextButton(onClick = { sheet = Sheet.SAVE }) {
+                    if (LocalDensity.current.fontScale <= 1.15f) Icon(PotoqIcons.SaveSearch, null, Modifier.padding(end = 4.dp))
+                    Text(stringResource(R.string.save_album), maxLines = 2, textAlign = TextAlign.Center)
                 }
-            }
-            // 분석 중에만 "분석한/전체장에서"(S2-06). 끝나면 사라진다. 버튼 줄 아래 화면 폭 전체를 쓴다(QA B-m26).
-            // 숫자라 줄이지 않는다: 줄이 모자라면 "/" 에서만 줄바꿈하고 숫자 안에서는 끊지 않는다.
-            val coverage = status?.coverage ?: r.coverage
-            if (r.semanticAvailable && !coverage.isComplete) {
-                Text(
-                    stringResource(
-                        R.string.results_of_analyzed,
-                        PotoqFormat.number(coverage.analyzed),
-                        PotoqFormat.photos(coverage.total),
-                    ).unbroken(),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 8.dp),
-                )
             }
         }
         Box(Modifier.weight(1f)) {
@@ -496,9 +502,3 @@ private fun SaveSheet(
     )
 }
 
-/**
- * 줄바꿈은 문자열이 정한 자리(U+200B, 예: "/" 뒤)에서만. 그 밖의 글자 사이는 단어 결합자(U+2060)로 이어
- * 숫자("1,164")나 "1,879장에서" 안에서 끊기지 않는다.
- */
-internal fun String.unbroken(): String =
-    split('\u200B').joinToString("\u200B") { part -> part.toList().joinToString("\u2060") }

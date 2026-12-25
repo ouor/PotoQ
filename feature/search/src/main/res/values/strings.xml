@@ -13,15 +13,11 @@
     <string name="search_more">더보기</string>
     <string name="search_history_off">최근 검색 끄기</string>
     <string name="search_history_on">최근 검색 켜기</string>
+    <string name="search_history_wiped">최근 검색 %1$d개 지움</string>
     <string name="quick_receipt">영수증·서류</string>
     <string name="quick_screenshot">스크린샷</string>
     <string name="quick_video">동영상</string>
     <string name="quick_last_month">지난달</string>
-    <string name="quick_favorite">즐겨찾기</string>
-    <string name="example_1">영수증</string>
-    <string name="example_2">바다</string>
-    <string name="example_3">작년 겨울</string>
-    <string name="example_4">회계원리</string>
 
     <string name="chip_period">기간</string>
     <string name="chip_kind">종류</string>
@@ -68,5 +64,5 @@
     <string name="clear_conditions">조건 빼고 찾기</string>
     <string name="analysis_zero">분석 0%</string>
     <string name="analyze_now">지금 분석</string>
-    <string name="results_of_analyzed">%1$s/\u200B%2$s에서</string>
+    <string name="results_unanalyzed">· %1$s 분석 전</string>
 </resources>
