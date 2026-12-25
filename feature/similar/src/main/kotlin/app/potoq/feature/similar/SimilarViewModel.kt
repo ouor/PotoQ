@@ -1,5 +1,6 @@
 package app.potoq.feature.similar
 
+import app.potoq.core.common.diag.UsageLog
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.potoq.core.domain.AnalysisRepository
@@ -36,7 +37,12 @@ class SimilarViewModel @Inject constructor(
     private val models: ModelRepository,
     private val basket: BasketRepository,
     val selectionActions: SelectionActions,
+    private val usage: UsageLog,
 ) : ViewModel() {
+
+    init {
+        usage.screen("Similar")
+    }
 
     init {
         selectionActions.attach(viewModelScope)
@@ -68,10 +74,26 @@ class SimilarViewModel @Inject constructor(
 
     /** 1회 계산(300ms 이내). 지움·분석 뒤에 다시. */
     fun reload() = viewModelScope.launch {
-        _result.value = when (val b = basis ?: return@launch) {
-            is SimilarBasis.Refs -> similar.similarTo(b.refs.take(10))
-            is SimilarBasis.External -> similar.similarToExternal(b.uri)
-        }
+        val b = basis ?: return@launch
+        val started = System.currentTimeMillis()
+        val r = runCatching {
+            when (b) {
+                is SimilarBasis.Refs -> similar.similarTo(b.refs.take(10))
+                is SimilarBasis.External -> similar.similarToExternal(b.uri)
+            }
+        }.onFailure { e ->
+            if (e is kotlinx.coroutines.CancellationException) throw e
+            // 원인은 예외 이름만(외부 사진 주소는 남기지 않는다).
+            usage.error("similar", if (b is SimilarBasis.External) "external" else "refs", e::class.simpleName)
+        }.getOrNull() ?: return@launch
+        _result.value = r
+        // 검색어 없음: 종류·결과 수·시간만.
+        usage.search(
+            kind = if (b is SimilarBasis.External) "similar_external" else "similar",
+            query = "",
+            results = r.sameDay.size + r.otherDays.sumOf { it.hits.size },
+            ms = System.currentTimeMillis() - started,
+        )
     }
 
     fun setSelection(s: MediaSelection) {

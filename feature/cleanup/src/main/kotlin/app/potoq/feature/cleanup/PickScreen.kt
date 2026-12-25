@@ -264,7 +264,7 @@ private fun Footer(g: CleanupGroup, keep: Set<MediaRef>, viewModel: PickViewMode
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 PotoqTag(stringResource(R.string.pick_kept, PotoqFormat.photos(keep.size)), icon = PotoqIcons.Check, tone = TagTone.KEEP)
                 Spacer(Modifier.weight(1f))
-                TextButton(onClick = viewModel::skip) { Text(stringResource(R.string.pick_skip)) }
+                TextButton(onClick = viewModel::skipGroup) { Text(stringResource(R.string.pick_skip)) }
             }
             // 다 남기면 지울 게 없으니 "다음 묶음"으로 바뀐다(apply 가 건너뛴다).
             PotoqBigButton(

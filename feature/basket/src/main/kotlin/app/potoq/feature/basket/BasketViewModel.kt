@@ -1,5 +1,6 @@
 package app.potoq.feature.basket
 
+import app.potoq.core.common.diag.UsageLog
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.potoq.core.domain.BasketRepository
@@ -45,7 +46,12 @@ sealed interface PdfStage {
 class BasketViewModel @Inject constructor(
     private val basket: BasketRepository,
     private val settings: SettingsRepository,
+    private val usage: UsageLog,
 ) : ViewModel() {
+
+    init {
+        usage.screen("Basket")
+    }
 
     val items: StateFlow<List<MediaItem>?> = basket.basket()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
@@ -77,14 +83,21 @@ class BasketViewModel @Inject constructor(
 
     fun move(from: Int, to: Int) = viewModelScope.launch {
         val size = items.value?.size ?: return@launch
-        if (from in 0 until size && to in 0 until size && from != to) basket.move(from, to)
+        if (from in 0 until size && to in 0 until size && from != to) {
+            basket.move(from, to)
+            usage.action("basket_reorder")
+        }
     }
 
-    fun remove(item: MediaItem) = viewModelScope.launch { basket.remove(listOf(item.ref)) }
+    fun remove(item: MediaItem) = viewModelScope.launch {
+        basket.remove(listOf(item.ref))
+        usage.action("basket_remove")
+    }
 
     fun clear() = viewModelScope.launch {
         val prev = items.value.orEmpty()
         basket.clear()
+        usage.action("basket_clear", prev.size)
         if (prev.isNotEmpty()) events.send(BasketEvent.Cleared(prev))
     }
 
@@ -94,6 +107,7 @@ class BasketViewModel @Inject constructor(
     fun send() = viewModelScope.launch {
         val refs = items.value?.map { it.ref }.orEmpty().ifEmpty { return@launch }
         val s = basket.prepareShare(refs, stripLocation.value)
+        usage.action(if (stripLocation.value) "basket_share_strip_location" else "basket_share", refs.size)
         events.send(BasketEvent.Launch(s.request))
     }
 
@@ -101,6 +115,7 @@ class BasketViewModel @Inject constructor(
     fun sendTo(target: ShareTarget) = viewModelScope.launch {
         val refs = items.value?.map { it.ref }.orEmpty().ifEmpty { return@launch }
         val s = basket.prepareShare(refs, stripLocation.value, target)
+        usage.action("basket_share_shortcut", refs.size)
         pendingDirect = s to target
         events.send(BasketEvent.Launch(s.request))
     }
@@ -115,6 +130,7 @@ class BasketViewModel @Inject constructor(
 
     fun saveAsAlbum(name: String) = viewModelScope.launch {
         val id = basket.saveAsAlbum(name)
+        usage.action("basket_save_album", items.value?.size ?: 0)
         events.send(BasketEvent.SavedAlbum(name, id))
     }
 
@@ -129,7 +145,16 @@ class BasketViewModel @Inject constructor(
     fun buildPdf(name: String) = viewModelScope.launch {
         val total = items.value?.size ?: 0
         _pdf.value = PdfStage.Building(0, total)
-        val file = basket.buildPdf(name) { p -> _pdf.value = PdfStage.Building(p.done, p.total) }
+        val started = System.currentTimeMillis()
+        // 실패(메모리·쓰기)해도 앱이 죽지 않게: 시트를 닫고 오류만 남긴다(원인은 예외 이름만, 경로 없음).
+        val file = runCatching { basket.buildPdf(name) { p -> _pdf.value = PdfStage.Building(p.done, p.total) } }
+            .onFailure { e ->
+                if (e is kotlinx.coroutines.CancellationException) throw e
+                usage.error("basket", "pdf_build", e::class.simpleName)
+                _pdf.value = null
+            }
+            .getOrNull() ?: return@launch
+        usage.action("pdf_build", file.pageCount, System.currentTimeMillis() - started)
         _pdf.value = PdfStage.Ready(file)
     }
 
@@ -137,15 +162,20 @@ class BasketViewModel @Inject constructor(
         when (val r = basket.savePdfToDownloads(pdf)) {
             is ActionResult.Done -> {
                 _pdf.value = null
+                usage.action("pdf_save", pdf.pageCount)
                 events.send(BasketEvent.PdfSaved)
             }
             is ActionResult.NeedsUserConfirmation -> events.send(BasketEvent.Launch(r.request))
-            is ActionResult.Failed -> _pdf.value = null
+            is ActionResult.Failed -> {
+                usage.error("basket", "pdf_save", r.reason.name)
+                _pdf.value = null
+            }
         }
     }
 
     fun sharePdf(pdf: PdfFile) = viewModelScope.launch {
         val s = basket.sharePdf(pdf)
+        usage.action("pdf_share", pdf.pageCount)
         _pdf.value = null
         events.send(BasketEvent.Launch(s.request))
     }

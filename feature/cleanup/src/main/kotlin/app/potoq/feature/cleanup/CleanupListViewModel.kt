@@ -1,5 +1,6 @@
 package app.potoq.feature.cleanup
 
+import app.potoq.core.common.diag.UsageLog
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.paging.PagingData
@@ -45,7 +46,12 @@ class CleanupListViewModel @Inject constructor(
     private val cleanup: CleanupRepository,
     settings: SettingsRepository,
     val selectionActions: SelectionActions,
+    private val usage: UsageLog,
 ) : ViewModel() {
+
+    init {
+        usage.screen("CleanupList")
+    }
 
     init {
         selectionActions.attach(viewModelScope)

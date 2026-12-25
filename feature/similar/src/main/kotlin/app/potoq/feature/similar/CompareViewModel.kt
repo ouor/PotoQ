@@ -1,5 +1,6 @@
 package app.potoq.feature.similar
 
+import app.potoq.core.common.diag.UsageLog
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.potoq.core.domain.CleanupRepository
@@ -29,7 +30,12 @@ class CompareViewModel @Inject constructor(
     private val library: LibraryRepository,
     private val cleanup: CleanupRepository,
     val selectionActions: SelectionActions,
+    private val usage: UsageLog,
 ) : ViewModel() {
+
+    init {
+        usage.screen("Compare")
+    }
 
     init {
         selectionActions.attach(viewModelScope)
@@ -62,7 +68,10 @@ class CompareViewModel @Inject constructor(
         _keep.value = initialKeep
     }
 
-    fun toggleKeep(ref: MediaRef) = _keep.update { if (ref in it) it - ref else it + ref }
+    fun toggleKeep(ref: MediaRef) {
+        _keep.update { if (ref in it) it - ref else it + ref }
+        usage.action("compare_toggle_keep")
+    }
     fun setSync(on: Boolean) {
         _sync.value = on
     }

@@ -1,5 +1,6 @@
 package app.potoq.feature.cleanup
 
+import app.potoq.core.common.diag.UsageLog
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.potoq.core.domain.CleanupRepository
@@ -38,7 +39,12 @@ class PickViewModel @Inject constructor(
     private val cleanup: CleanupRepository,
     private val trashWithWarnings: TrashWithWarningsUseCase,
     val selectionActions: SelectionActions,
+    private val usage: UsageLog,
 ) : ViewModel() {
+
+    init {
+        usage.screen("Pick")
+    }
 
     init {
         selectionActions.attach(viewModelScope)
@@ -108,6 +114,7 @@ class PickViewModel @Inject constructor(
     fun toggleKeep(ref: MediaRef) {
         _keep.update { if (ref in it) it - ref else it + ref }
         _discard.update { it - ref }
+        usage.action("pick_toggle_keep")
         save()
     }
 
@@ -121,6 +128,7 @@ class PickViewModel @Inject constructor(
         val g = group.value ?: return
         val ref = g.members.getOrNull(_cursor.value)?.item?.ref ?: return
         history.addLast(Decision(ref, keep))
+        usage.action(if (keep) "pick_keep" else "pick_discard")
         if (keep) {
             _keep.update { it + ref }
             _discard.update { it - ref }
@@ -135,6 +143,7 @@ class PickViewModel @Inject constructor(
 
     fun undoDecision() {
         val d = history.removeLastOrNull() ?: return
+        usage.action("pick_undo")
         _keep.update { it - d.ref }
         _discard.update { it - d.ref }
         _cursor.update { (it - 1).coerceAtLeast(0) }
@@ -155,6 +164,12 @@ class PickViewModel @Inject constructor(
     }
 
     fun skip() = go(1)
+
+    /** 건너뛰기 버튼(지우지 않고 다음 묶음). */
+    fun skipGroup() {
+        usage.action("pick_skip_group")
+        skip()
+    }
 
     /** 남김을 뺀 나머지를 휴지통으로. 챙긴 사진이 섞여 있으면 경고 시트 먼저. */
     fun apply() = viewModelScope.launch {
@@ -194,6 +209,7 @@ class PickViewModel @Inject constructor(
             // 시스템 확인이 필요하면 승인된 뒤(Done)에만 용량을 더하고 넘어간다. 거절하면 이 묶음에 그대로 남는다.
             selectionActions.handleResult(r, rest) {
                 _freed.update { it + bytes }
+                usage.action("pick_apply", rest.size)
                 skip()
             }
         }

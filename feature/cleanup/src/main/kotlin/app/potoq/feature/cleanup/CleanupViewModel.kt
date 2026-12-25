@@ -1,5 +1,6 @@
 package app.potoq.feature.cleanup
 
+import app.potoq.core.common.diag.UsageLog
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.potoq.core.domain.AnalysisRepository
@@ -38,7 +39,12 @@ class CleanupViewModel @Inject constructor(
     private val settings: SettingsRepository,
     private val library: LibraryRepository,
     private val permissions: PermissionState,
+    private val usage: UsageLog,
 ) : ViewModel() {
+
+    init {
+        usage.screen("Cleanup")
+    }
 
     /** 사진 접근(SCREENS 2.2): 거부면 EmptyState, 일부만이면 상단 카드. */
     val access: StateFlow<AccessLevel?> = library.accessLevel()
@@ -73,7 +79,10 @@ class CleanupViewModel @Inject constructor(
 
     fun analyzeNow() = viewModelScope.launch { analysis.analyzeAllNow() }
 
-    fun setOldCaptureDays(days: Int) = viewModelScope.launch { settings.update { it.copy(oldCaptureDays = days) } }
+    fun setOldCaptureDays(days: Int) = viewModelScope.launch {
+        settings.update { it.copy(oldCaptureDays = days) }
+        usage.action("old_capture_days", days)
+    }
 
     /** 오늘 찍은 사진 고르기 묶음(오늘 2장 이상일 때만). */
     suspend fun todayGroup(): Long? {

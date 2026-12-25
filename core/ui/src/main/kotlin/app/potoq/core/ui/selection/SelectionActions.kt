@@ -18,6 +18,7 @@ import app.potoq.core.designsystem.component.SheetPrimaryButton
 import app.potoq.core.designsystem.component.SheetSecondaryButton
 import app.potoq.core.designsystem.component.SheetTextButton
 import app.potoq.core.designsystem.component.showUndo
+import app.potoq.core.common.diag.UsageLog
 import app.potoq.core.domain.AlbumRepository
 import app.potoq.core.domain.BasketRepository
 import app.potoq.core.domain.MediaActions
@@ -70,6 +71,8 @@ class SelectionActions @Inject constructor(
     private val albums: AlbumRepository,
     private val trashWithWarnings: TrashWithWarningsUseCase,
     private val shareUseCase: ShareUseCase,
+    /** 사용 기록(ADR-0012, 디버그만 저장). 동작 이름과 장수만, 경로·이름 없음. */
+    private val usage: UsageLog,
 ) {
     private lateinit var scope: CoroutineScope
 
@@ -99,11 +102,13 @@ class SelectionActions @Inject constructor(
 
     fun addToBasket(refs: Collection<MediaRef>) = scope.launch {
         basket.add(refs)
+        usage.action("basket_add", refs.size)
         events.send(SelectionEvent.Done)
     }
 
     fun share(refs: List<MediaRef>, stripLocation: Boolean? = null) = scope.launch {
         if (refs.isEmpty()) return@launch
+        usage.action(if (stripLocation == true) "share_strip_location" else "share", refs.size)
         events.send(SelectionEvent.Launch(shareUseCase(refs, stripLocation).request))
     }
 
@@ -130,6 +135,7 @@ class SelectionActions @Inject constructor(
     fun favorite(refs: List<MediaRef>, on: Boolean = true) = scope.launch {
         pendingTrash = null
         pendingSuccess = null
+        usage.action(if (on) "favorite" else "unfavorite", refs.size)
         handle(actions.setFavorite(refs, on))
     }
 
@@ -146,6 +152,7 @@ class SelectionActions @Inject constructor(
         _albumTarget.value = null
         val id = (album.id as? AlbumId.Stored)?.id ?: return@launch
         albums.add(id, refs)
+        usage.action("album_add", refs.size)
         events.send(SelectionEvent.Done)
     }
 
@@ -153,12 +160,14 @@ class SelectionActions @Inject constructor(
         val refs = _albumTarget.value ?: return@launch
         _albumTarget.value = null
         albums.create(name, refs)
+        usage.action("album_create", refs.size)
         events.send(SelectionEvent.Done)
     }
 
     fun undoTrash(refs: List<MediaRef>) = scope.launch {
         pendingTrash = null
         pendingSuccess = null
+        usage.action("trash_undo", refs.size)
         handle(actions.restore(refs))
     }
 
@@ -184,7 +193,10 @@ class SelectionActions @Inject constructor(
                 val success = pendingSuccess
                 pendingSuccess = null
                 success?.invoke()
-                pendingTrash?.let { events.send(SelectionEvent.Trashed(it)) }
+                pendingTrash?.let {
+                    usage.action("trash", it.size)
+                    events.send(SelectionEvent.Trashed(it))
+                }
                 pendingTrash = null
                 events.send(SelectionEvent.Done)
             }
@@ -192,7 +204,12 @@ class SelectionActions @Inject constructor(
             is ActionResult.Failed -> {
                 pendingTrash = null
                 pendingSuccess = null
-                if (result.reason != FailReason.USER_CANCELLED) events.send(SelectionEvent.Failed(result.reason))
+                if (result.reason == FailReason.USER_CANCELLED) {
+                    usage.action("confirm_cancelled")
+                } else {
+                    usage.error("selection", result.reason.name)
+                    events.send(SelectionEvent.Failed(result.reason))
+                }
             }
         }
     }

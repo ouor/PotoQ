@@ -1,5 +1,6 @@
 package app.potoq.feature.search
 
+import app.potoq.core.common.diag.UsageLog
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.potoq.core.domain.AlbumRepository
@@ -38,7 +39,12 @@ class SearchHomeViewModel @Inject constructor(
     albums: AlbumRepository,
     private val library: LibraryRepository,
     private val permissions: PermissionState,
+    private val usage: UsageLog,
 ) : ViewModel() {
+
+    init {
+        usage.screen("SearchHome")
+    }
 
     /** 사진 접근(SCREENS 2.2): 거부면 EmptyState, 일부만이면 상단 카드. */
     val access: StateFlow<AccessLevel?> = library.accessLevel()

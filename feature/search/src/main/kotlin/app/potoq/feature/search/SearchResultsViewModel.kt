@@ -1,5 +1,6 @@
 package app.potoq.feature.search
 
+import app.potoq.core.common.diag.UsageLog
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.potoq.core.domain.AlbumRepository
@@ -52,7 +53,12 @@ class SearchResultsViewModel @Inject constructor(
     private val models: ModelRepository,
     albums: AlbumRepository,
     val selectionActions: SelectionActions,
+    private val usage: UsageLog,
 ) : ViewModel() {
+
+    init {
+        usage.screen("SearchResults")
+    }
 
     init {
         selectionActions.attach(viewModelScope)
@@ -72,13 +78,27 @@ class SearchResultsViewModel @Inject constructor(
      * 뷰어에 다녀와 다시 구독될 때 오는 PARTIAL 은 기준이 있으면 무시한다.
      */
     private val _base = MutableStateFlow<SearchResult?>(null)
+    private var queryStartedAt = System.currentTimeMillis()
+    private var loggedQuery: SearchQuery? = null
     private val latest = MutableStateFlow<SearchResult?>(null)
 
     val result: StateFlow<SearchResult?> = combine(_query.filterNotNull().flatMapLatest { q ->
         search.search(q).onEach { r ->
             latest.value = r
             val b = _base.value
-            if (b == null || b.query != r.query || b.phase != SearchPhase.COMPLETE) _base.value = r
+            if (b == null || b.query != r.query || b.phase != SearchPhase.COMPLETE) {
+                _base.value = r
+                if (r.phase == SearchPhase.COMPLETE && loggedQuery != r.query) {
+                    loggedQuery = r.query
+                    // 질의당 한 번: 검색어(디버그 저장소만)·결과 수·첫 COMPLETE 까지 시간.
+                    usage.search(
+                        kind = if (r.query.text.isBlank()) "filter" else if (r.semanticAvailable) "semantic" else "text_only",
+                        query = r.query.text,
+                        results = r.count + r.others.size,
+                        ms = System.currentTimeMillis() - queryStartedAt,
+                    )
+                }
+            }
         }
     }, _base, latest) { _, b, l -> if (b == null) null else stabilize(b, l) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
@@ -91,7 +111,10 @@ class SearchResultsViewModel @Inject constructor(
 
     /** 새 결과로 바꾼다(사용자가 직접 누를 때만). */
     fun refresh() {
-        latest.value?.let { _base.value = it }
+        latest.value?.let {
+            _base.value = it
+            usage.action("search_refresh")
+        }
     }
 
     val status: StateFlow<AnalysisStatus?> = analysis.status()
@@ -118,6 +141,7 @@ class SearchResultsViewModel @Inject constructor(
     fun start(initial: SearchQuery) {
         if (_query.value != null) return
         val q = normalize(initial)
+        queryStartedAt = System.currentTimeMillis()
         _query.value = q
         _text.value = q.text
     }
@@ -155,6 +179,8 @@ class SearchResultsViewModel @Inject constructor(
         if (next == _query.value) return
         _base.value = null
         latest.value = null
+        queryStartedAt = System.currentTimeMillis()
+        usage.action("search_change")
         _query.value = next
         _othersOpen.value = false
         clearSelection()
@@ -224,6 +250,7 @@ class SearchResultsViewModel @Inject constructor(
         val preset = if (relative) relativeWord()?.preset(search) else null
         val q = if (preset != null) cur.copy(filter = cur.filter.copy(period = null), relativePeriod = preset) else cur
         val id = search.saveAsAlbum(q, name)
+        usage.action(if (preset != null) "save_search_album_relative" else "save_search_album")
         events.send(ResultsEvent.Saved(name, id))
     }
 
