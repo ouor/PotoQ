@@ -77,8 +77,12 @@ class AndroidMediaDecoder @Inject constructor(
         // 외부 uri 는 경로가 들어 있을 수 있어 로그에 쓰지 않는다.
         // provider 스트림이 끝나지 않으면 디코딩 풀 스레드가 영영 묶이므로, 먼저 풀 밖에서 시간·크기 한도 안에 읽는다.
         val bytes = try {
-            BoundedRead.read(EXTERNAL_TIMEOUT_MS, EXTERNAL_MAX_BYTES) {
-                resolver.openInputStream(Uri.parse(uri)) ?: throw FileNotFoundException("no stream")
+            BoundedRead.read(EXTERNAL_TIMEOUT_MS, EXTERNAL_MAX_BYTES) { cancel ->
+                // 열기도 한도 안: provider 가 열기에서 멈추면 CancellationSignal 로 깨운다.
+                val signal = android.os.CancellationSignal()
+                cancel.onCancel { signal.cancel() }
+                val afd = resolver.openAssetFileDescriptor(Uri.parse(uri), "r", signal) ?: throw FileNotFoundException("no stream")
+                afd.createInputStream() to afd.length.takeIf { it >= 0 }
             }
         } catch (e: ReadTimeoutException) {
             return DecodeResult.Failed(DecodeFailure.IO, retryable = false, detail = "Timeout").logged("external", null, t) { "" }
@@ -88,7 +92,7 @@ class AndroidMediaDecoder @Inject constructor(
             if (e is kotlinx.coroutines.CancellationException) throw e
             return guarded<DecodedImage> { throw e }.logged("external", null, t) { "" }
         }
-        return onPool { guarded { decodeImage(ImageDecoder.createSource(java.nio.ByteBuffer.wrap(bytes)), request) } }
+        return onPool { guarded { decodeImage(ImageDecoder.createSource(bytes), request) } }
             .logged("external", null, t) { "${it.sourceWidth}x${it.sourceHeight}" }
     }
 
