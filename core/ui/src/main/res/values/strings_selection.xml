@@ -17,6 +17,10 @@
     <string name="sel_warn_favorite">즐겨찾기 %1$s</string>
     <string name="sel_warn_album">내 앨범 %1$s</string>
     <string name="sel_warn_protected">보호 앨범 %1$s</string>
+    <string name="sel_warn_favorite_label">즐겨찾기</string>
+    <string name="sel_warn_album_named">내 앨범 \'%1$s\'</string>
+    <string name="sel_warn_protected_named">보호 앨범 \'%1$s\'</string>
+    <string name="sel_warn_more_albums">그 밖의 앨범 %1$d곳</string>
     <string name="sel_cancel">취소</string>
     <string name="sel_albums_to">%1$s 앨범에</string>
     <string name="sel_added_album">%1$s 담음</string>

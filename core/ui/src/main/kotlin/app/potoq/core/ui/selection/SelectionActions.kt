@@ -3,6 +3,8 @@ package app.potoq.core.ui.selection
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.ui.draw.clip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -285,12 +287,28 @@ fun TrashWarningSheet(plan: TrashPlan.NeedsChoice, onChoice: (TrashChoice?) -> U
         onDismissRequest = { onChoice(null) },
         body = {
             Column(Modifier.padding(bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                val lines = buildList {
-                    if (w.favoriteCount > 0) add(stringResource(R.string.sel_warn_favorite, PotoqFormat.photos(w.favoriteCount)))
-                    if (w.inUserAlbumCount > 0) add(stringResource(R.string.sel_warn_album, PotoqFormat.photos(w.inUserAlbumCount)))
-                    if (w.protectedCount > 0) add(stringResource(R.string.sel_warn_protected, PotoqFormat.photos(w.protectedCount)))
+                if (w.photos.isNotEmpty()) {
+                    // S2-12: 걸린 사진 썸네일 + 이유별 줄(앨범은 이름으로). 이름은 가운데 말줄임, 장수는 따로(3.5).
+                    androidx.compose.foundation.lazy.LazyRow(
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        modifier = Modifier.padding(bottom = 8.dp),
+                    ) {
+                        items(w.photos.size, key = { "${w.photos[it].ref.kind}:${w.photos[it].ref.id}" }) { i ->
+                            app.potoq.core.ui.image.MediaThumbnail(
+                                w.photos[i].ref,
+                                Modifier.size(56.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(6.dp)),
+                            )
+                        }
+                    }
+                    warnLines(w.photos).forEach { (label, count) -> WarnLine(label, count) }
+                } else {
+                    val lines = buildList {
+                        if (w.favoriteCount > 0) add(stringResource(R.string.sel_warn_favorite, PotoqFormat.photos(w.favoriteCount)))
+                        if (w.inUserAlbumCount > 0) add(stringResource(R.string.sel_warn_album, PotoqFormat.photos(w.inUserAlbumCount)))
+                        if (w.protectedCount > 0) add(stringResource(R.string.sel_warn_protected, PotoqFormat.photos(w.protectedCount)))
+                    }
+                    lines.forEach { Text(it, style = MaterialTheme.typography.bodyLarge) }
                 }
-                lines.forEach { Text(it, style = MaterialTheme.typography.bodyLarge) }
             }
         },
     ) {
@@ -304,3 +322,38 @@ fun TrashWarningSheet(plan: TrashPlan.NeedsChoice, onChoice: (TrashChoice?) -> U
         SheetTextButton(stringResource(R.string.sel_cancel), { onChoice(null) })
     }
 }
+
+/** 경고 줄: 즐겨찾기 N장, 그다음 앨범마다(내 앨범 이름순 → 보호 앨범·폴더, Core B 순서) 이름 + 장수. 앨범은 3곳까지. */
+@Composable
+private fun warnLines(photos: List<app.potoq.core.model.FlaggedPhoto>): List<Pair<String, Int>> {
+    val favorite = photos.count { it.isFavorite }
+    val albums = LinkedHashMap<app.potoq.core.model.WarnedAlbum, Int>()
+    photos.forEach { p -> p.albums.forEach { a -> albums[a] = (albums[a] ?: 0) + 1 } }
+    val shown = albums.entries.take(MAX_ALBUM_LINES)
+    val rest = albums.size - shown.size
+    return buildList {
+        if (favorite > 0) add(stringResource(R.string.sel_warn_favorite_label) to favorite)
+        shown.forEach { (a, n) ->
+            add(stringResource(if (a.isProtected) R.string.sel_warn_protected_named else R.string.sel_warn_album_named, a.name) to n)
+        }
+        if (rest > 0) add(stringResource(R.string.sel_warn_more_albums, rest) to -1)
+    }
+}
+
+@Composable
+private fun WarnLine(label: String, count: Int) {
+    androidx.compose.foundation.layout.Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+        Text(
+            label,
+            style = MaterialTheme.typography.bodyLarge,
+            maxLines = 1,
+            overflow = androidx.compose.ui.text.style.TextOverflow.MiddleEllipsis,
+            modifier = Modifier.weight(1f, fill = false),
+        )
+        if (count >= 0) {
+            Text(" " + PotoqFormat.photos(count), style = MaterialTheme.typography.bodyLarge, maxLines = 1, softWrap = false)
+        }
+    }
+}
+
+private const val MAX_ALBUM_LINES = 3

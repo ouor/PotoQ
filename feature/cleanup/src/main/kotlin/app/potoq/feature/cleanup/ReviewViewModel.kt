@@ -4,6 +4,9 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.potoq.core.common.diag.UsageLog
 import app.potoq.core.domain.CleanupRepository
+import app.potoq.core.domain.usecase.TrashChoice
+import app.potoq.core.domain.usecase.TrashPlan
+import app.potoq.core.domain.usecase.TrashWithWarningsUseCase
 import app.potoq.core.model.CleanupGroup
 import app.potoq.core.model.CleanupKind
 import app.potoq.core.model.CleanupReview
@@ -51,6 +54,7 @@ data class ReviewState(val kind: CleanupKind, val bundles: List<ReviewBundle>) {
 class ReviewViewModel @Inject constructor(
     private val cleanup: CleanupRepository,
     private val marks: ReviewMarks,
+    private val trashWithWarnings: TrashWithWarningsUseCase,
     val selectionActions: SelectionActions,
     private val usage: UsageLog,
 ) : ViewModel() {
@@ -113,6 +117,11 @@ class ReviewViewModel @Inject constructor(
      * 하단 버튼. 지울 사진이 없으면 [onNothing](닫기). 있으면 한 번에 휴지통으로 보내고,
      * 끝나면(시스템 확인을 거쳤으면 승인 뒤) 표지를 비운다. 화면은 SelectionEffects 의 onTrashed 로 닫힌다.
      */
+    private val _warning = MutableStateFlow<TrashPlan.NeedsChoice?>(null)
+
+    /** 지울 사진에 내 앨범 사진이 섞였을 때만 뜨는 경고 시트(S2-12). 즐겨찾기·삭제 방지는 처음부터 검토에 없다. */
+    val warning: StateFlow<TrashPlan.NeedsChoice?> = _warning
+
     fun apply(onNothing: () -> Unit) {
         val s = state.value ?: return
         val discard = s.discard
@@ -121,10 +130,38 @@ class ReviewViewModel @Inject constructor(
             return
         }
         viewModelScope.launch {
+            val albumPhotos = s.bundles.any { b -> b.group.members.any { it.inUserAlbum && it.item.ref !in b.keep } }
+            val plan = if (albumPhotos) trashWithWarnings.check(discard) else null
+            if (plan is TrashPlan.NeedsChoice) _warning.value = plan else run(s.kind, discard)
+        }
+    }
+
+    fun resolveWarning(choice: TrashChoice?) {
+        val plan = _warning.value ?: return
+        _warning.value = null
+        val k = kind.value ?: return
+        when (choice) {
+            null -> Unit
+            TrashChoice.ALL -> run(k, plan.refs)
+            TrashChoice.SKIP_FLAGGED -> {
+                val flagged = plan.warnings.flagged
+                val rest = plan.refs.filterNot { it in flagged }
+                // 뺀 앨범 사진은 남길 사진 표지로 돌린다(다시 열면 그대로).
+                state.value?.bundles?.forEach { b ->
+                    val back = b.group.members.map { it.item.ref }.filter { it in flagged }
+                    if (back.isNotEmpty()) marks.set(k, b.group.id, b.keep + back)
+                }
+                if (rest.isNotEmpty()) run(k, rest)
+            }
+        }
+    }
+
+    private fun run(k: CleanupKind, discard: List<MediaRef>) {
+        viewModelScope.launch {
             val started = System.currentTimeMillis()
-            val r = cleanup.applyReview(s.kind, discard)
+            val r = cleanup.applyReview(k, discard)
             selectionActions.handleResult(r, discard) {
-                marks.clear(s.kind)
+                marks.clear(k)
                 usage.action("review_apply", discard.size, System.currentTimeMillis() - started)
             }
         }

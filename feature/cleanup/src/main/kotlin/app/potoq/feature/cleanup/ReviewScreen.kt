@@ -71,6 +71,7 @@ import app.potoq.core.ui.format.PotoqFormat
 import app.potoq.core.ui.image.MediaThumbnail
 import app.potoq.core.ui.review.ReviewToken
 import app.potoq.core.ui.selection.SelectionEffects
+import app.potoq.core.ui.selection.TrashWarningSheet
 
 /** 검토 화면 바깥 동작. [closeTrashed] 는 지운 사진을 정리 탭으로 넘겨 거기서 되돌리기 스낵바를 띄운다. */
 data class ReviewNav(
@@ -95,6 +96,8 @@ fun ReviewScreen(kind: CleanupKind, nav: ReviewNav, viewModel: ReviewViewModel =
     val state by viewModel.state.collectAsStateWithLifecycle()
     // 지운 뒤 곧바로 닫으므로 되돌리기 스낵바는 정리 탭이 띄운다.
     SelectionEffects(viewModel.selectionActions, onDone = {}, onTrashed = nav.closeTrashed, undoSnackbar = false)
+    val warning by viewModel.warning.collectAsStateWithLifecycle()
+    warning?.let { TrashWarningSheet(it, viewModel::resolveWarning) }
 
     val big = LocalDensity.current.fontScale >= 1.5f
     val columns = if (big || PotoqTheme.dimens.largeScreen) 3 else 4
