@@ -47,8 +47,10 @@ import app.potoq.core.ui.album.AlbumPickerSheet
 import app.potoq.core.ui.common.HideAppBottomBar
 import app.potoq.core.ui.common.LocalAppChrome
 import app.potoq.core.ui.common.PlatformConfirmationEffect
+import app.potoq.core.ui.common.rememberToday
 import app.potoq.core.ui.format.PotoqFormat
 import app.potoq.core.ui.grid.MediaGrid
+import app.potoq.core.ui.permission.MediaLocationAccessEffect
 import app.potoq.core.ui.permission.rememberMediaPermissionRequester
 import app.potoq.core.ui.permission.storageSettingsIntent
 import app.potoq.core.ui.rememberPlatformRequestLauncher
@@ -87,6 +89,8 @@ fun PhotosScreen(nav: PhotosNav, viewModel: PhotosViewModel = hiltViewModel()) {
     val selectionMode by viewModel.selectionMode.collectAsStateWithLifecycle()
     val selectionBytes by viewModel.selectionBytes.collectAsStateWithLifecycle()
     val todayPick by viewModel.todayPick.collectAsStateWithLifecycle()
+    val today by rememberToday()
+    LaunchedEffect(today) { viewModel.setToday(today) }
     val warning by viewModel.warning.collectAsStateWithLifecycle()
     val pending by viewModel.pending.collectAsStateWithLifecycle()
     val albums by viewModel.userAlbums.collectAsStateWithLifecycle()
@@ -97,6 +101,7 @@ fun PhotosScreen(nav: PhotosNav, viewModel: PhotosViewModel = hiltViewModel()) {
     var pickingAlbum by rememberSaveable { mutableStateOf(false) }
 
     val permission = rememberMediaPermissionRequester { viewModel.refreshPermission() }
+    MediaLocationAccessEffect(hasPhotoAccess = access != null && access != AccessLevel.NONE) { viewModel.refreshPermission() }
     val launcher = rememberPlatformRequestLauncher { }
     PlatformConfirmationEffect(pending) { viewModel.onConfirmed(it) }
     HideAppBottomBar(selectionMode)

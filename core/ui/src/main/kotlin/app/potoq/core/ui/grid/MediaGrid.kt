@@ -55,6 +55,7 @@ import app.potoq.core.model.MediaItem
 import app.potoq.core.model.MediaKind
 import app.potoq.core.model.TimelineLayout
 import app.potoq.core.model.TimelineRow
+import app.potoq.core.ui.common.rememberToday
 import app.potoq.core.ui.format.PotoqFormat
 import app.potoq.core.ui.image.MediaImages
 import app.potoq.core.ui.image.MediaThumbnail
@@ -103,7 +104,7 @@ fun MediaGrid(
     val currentOnSelectionChange by rememberUpdatedState(onSelectionChange)
     val currentOnStepChange by rememberUpdatedState(onStepChange)
     val total = minOf(rows.itemCount, layout.totalItems)
-    val today = remember { LocalDate.now() }
+    val today by rememberToday()
     val monthFirstDays = remember(layout) { layout.months.map { layout.days[layout.dayPositionAt(it.firstIndex)] }.toSet() }
     val scope = rememberCoroutineScope()
     val haptics = LocalHapticFeedback.current
@@ -283,7 +284,7 @@ private fun Header(
         if (row.dayKey in monthFirstDays) MonthHeader(PotoqFormat.month(row.dayKey / 100)) else Spacer(Modifier.height(0.dp))
         return
     }
-    val (lead, rest) = remember(row.dayKey, showDayCount) {
+    val (lead, rest) = remember(row.dayKey, showDayCount, today) {
         if (showDayCount) PotoqFormat.dayHeaderWithCount(row.dayKey, row.count, today) else PotoqFormat.dayHeader(row.dayKey, today)
     }
     val selectState = if (!selectionMode) {

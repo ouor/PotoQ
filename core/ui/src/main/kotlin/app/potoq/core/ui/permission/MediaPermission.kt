@@ -5,24 +5,31 @@ import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 
-/** 사진 권한 요청(2.6 권한). 이미지·동영상·부분 접근을 함께 요청한다. */
+/**
+ * 사진 권한 요청(2.6 권한). 이미지·동영상·부분 접근을 함께 요청한다.
+ * 사진 위치(EXIF GPS)도 같은 요청에 넣는다 — 별도 대화상자 없이 사진 권한과 함께 부여된다(장소 앨범·정보의 위치).
+ */
 val MediaPermissions = arrayOf(
     Manifest.permission.READ_MEDIA_IMAGES,
     Manifest.permission.READ_MEDIA_VIDEO,
     Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED,
+    Manifest.permission.ACCESS_MEDIA_LOCATION,
 )
 
 /**
@@ -57,6 +64,24 @@ fun rememberMediaPermissionRequester(onResult: () -> Unit): MediaPermissionReque
             settingsImpl = { settings.launch(appSettingsIntent(context)) },
             shouldOpenSettings = denials >= 2,
         )
+    }
+}
+
+/**
+ * 사진 권한은 있는데 사진 위치 권한이 없을 때(이 권한을 요청하기 전 버전에서 사진 권한만 받은 설치본) 한 번 조용히 요청한다.
+ * 사진 권한이 있으면 시스템이 대화상자 없이 부여한다. 화면에 문구를 더하지 않는다.
+ */
+@Composable
+fun MediaLocationAccessEffect(hasPhotoAccess: Boolean, onResult: () -> Unit) {
+    val context = LocalContext.current
+    val callback by rememberUpdatedState(onResult)
+    var asked by rememberSaveable { mutableStateOf(false) }
+    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { callback() }
+    LaunchedEffect(hasPhotoAccess) {
+        if (!hasPhotoAccess || asked) return@LaunchedEffect
+        if (context.checkSelfPermission(Manifest.permission.ACCESS_MEDIA_LOCATION) == PackageManager.PERMISSION_GRANTED) return@LaunchedEffect
+        asked = true
+        launcher.launch(Manifest.permission.ACCESS_MEDIA_LOCATION)
     }
 }
 

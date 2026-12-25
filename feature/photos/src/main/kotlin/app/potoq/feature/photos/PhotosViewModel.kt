@@ -128,8 +128,15 @@ class PhotosViewModel @Inject constructor(
     }
 
     /** "오늘 찍은 사진 고르기": 오늘 사진이 2장 이상일 때만 (묶음 id, 장수). 없으면 null → 칩을 그리지 않는다. */
-    val todayPick: StateFlow<Pair<Long, Int>?> = layout.mapLatest { l ->
-        val today = LocalDate.now().let { it.year * 10000 + it.monthValue * 100 + it.dayOfMonth }
+    private val today = MutableStateFlow(LocalDate.now())
+
+    /** 화면이 자정·시간 변경을 알려 준다(`rememberToday`). */
+    fun setToday(date: LocalDate) {
+        today.value = date
+    }
+
+    val todayPick: StateFlow<Pair<Long, Int>?> = combine(layout, today) { l, d -> l to d }.mapLatest { (l, d) ->
+        val today = d.year * 10000 + d.monthValue * 100 + d.dayOfMonth
         val count = if (l != null && l.days.isNotEmpty() && l.days[0] == today) l.counts[0] else 0
         // 칩 숫자 = 열었을 때 보게 될 고르기 묶음 장수(보호·즐겨찾기 사진은 빠진다).
         if (count < 2) null else cleanup.dayPickGroup(today)?.let { id -> cleanup.group(id).first()?.members?.size?.takeIf { it >= 2 }?.let { id to it } }

@@ -76,6 +76,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.compose.LifecycleEventEffect
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.media3.common.Player
 import androidx.media3.ui.compose.PlayerSurface
@@ -110,6 +112,7 @@ import app.potoq.core.ui.image.MediaThumbnail
 import app.potoq.core.ui.rememberPlatformRequestLauncher
 import coil3.memory.MemoryCache
 import coil3.request.ImageRequest
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 import me.saket.telephoto.zoomable.ZoomSpec
 import me.saket.telephoto.zoomable.coil3.ZoomableAsyncImage
@@ -205,9 +208,11 @@ private fun ViewerContent(nav: ViewerNav, viewModel: ViewerViewModel) {
         } else if (start != null && pages.itemCount > 0) {
             val pager = rememberPagerState(initialPage = start.coerceIn(0, pages.itemCount - 1)) { pages.itemCount }
             LaunchedEffect(pager, pages) {
-                snapshotFlow { pager.settledPage }.collect { i ->
-                    if (i < pages.itemCount) viewModel.onPage(pages.peek(i)?.ref)
-                }
+                // 자리 번호뿐 아니라 그 자리의 항목까지 본다: 지우면 같은 번호에 다음 사진이 들어오는데
+                // 번호만 보면 현재 항목이 지운 사진에 묶여 막대가 사라진다.
+                snapshotFlow { pager.settledPage.let { i -> pages.itemSnapshotList.getOrNull(i)?.ref } }
+                    .distinctUntilChanged()
+                    .collect { ref -> if (ref != null) viewModel.onPage(ref) }
             }
             HorizontalPager(
                 state = pager,
@@ -400,6 +405,8 @@ private fun VideoPage(item: MediaItem, current: Boolean, onTap: () -> Unit) {
                     player.release()
                 }
             }
+            // 홈·화면 끄기·다른 앱: 멈춘다(돌아와도 자동으로 이어 틀지 않는다).
+            LifecycleEventEffect(Lifecycle.Event.ON_STOP) { player.pause() }
             PlayerSurface(player = player, modifier = Modifier.fillMaxSize())
             PlayButton(playing) { if (player.isPlaying) player.pause() else player.play() }
         } else {
@@ -433,6 +440,7 @@ private fun MotionOverlay(ref: MediaRef, motion: MotionVideo, onEnd: () -> Unit)
             player.release()
         }
     }
+    LifecycleEventEffect(Lifecycle.Event.ON_STOP) { onEnd() }
     Box(Modifier.fillMaxSize().clickable(onClick = onEnd)) {
         PlayerSurface(player = player, modifier = Modifier.fillMaxSize())
     }

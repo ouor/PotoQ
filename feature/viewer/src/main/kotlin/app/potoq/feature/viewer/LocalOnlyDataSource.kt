@@ -3,6 +3,7 @@ package app.potoq.feature.viewer
 import android.content.Context
 import android.net.Uri
 import androidx.annotation.OptIn
+import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.util.UnstableApi
@@ -89,7 +90,12 @@ internal fun localSchemeOf(scheme: String?): LocalScheme? = when (scheme?.lowerc
 fun localPlayer(context: Context, uri: Uri, range: Pair<Long, Long>? = null): ExoPlayer {
     val local: DataSource.Factory = LocalOnlyDataSource.Factory(context)
     val sourceFactory = ProgressiveMediaSource.Factory(range?.let { RangeDataSource.Factory(local, it.first, it.second) } ?: local)
-    return ExoPlayer.Builder(context, sourceFactory).build().apply {
+    // 오디오 포커스: 음악 위에 겹쳐 나오지 않고, 전화·다른 재생이 오면 멈춘다. 이어폰을 빼면 멈춘다.
+    val audio = AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build()
+    return ExoPlayer.Builder(context, sourceFactory)
+        .setAudioAttributes(audio, /* handleAudioFocus = */ true)
+        .setHandleAudioBecomingNoisy(true)
+        .build().apply {
         setMediaSource(sourceFactory.createMediaSource(MediaItem.fromUri(uri)))
     }
 }
