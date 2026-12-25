@@ -43,7 +43,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.text.style.TextOverflow
+import app.potoq.core.designsystem.component.PotoqFileNameText
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -377,12 +377,7 @@ private fun PdfSheet(stage: PdfStage, pages: Int, viewModel: BasketViewModel) {
             subtitle = stringResource(R.string.pdf_done, stage.pdf.pageCount, PotoqFormat.bytes(stage.pdf.sizeBytes)),
             onDismissRequest = viewModel::closePdf,
             body = {
-                Text(
-                    stage.pdf.displayName,
-                    style = MaterialTheme.typography.bodyLarge,
-                    maxLines = 1,
-                    overflow = TextOverflow.MiddleEllipsis,
-                )
+                PotoqFileNameText(stage.pdf.displayName, style = MaterialTheme.typography.bodyLarge)
             },
             actions = {
                 SheetPrimaryButton(stringResource(R.string.pdf_save), { viewModel.savePdf(stage.pdf) })

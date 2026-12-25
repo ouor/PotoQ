@@ -372,9 +372,7 @@ private fun multiLabel(labels: List<String>, empty: String): String = when (labe
 @Composable
 private fun Snippet(hit: SearchHit?) {
     val s = hit?.snippet
-    // 일치 글자가 칸 밖으로 밀리지 않게 앞을 줄여 "…앞 일치 뒤…" 로 보인다(§3.5 예외 2).
-    val w = remember(s) { s?.let { snippetWindow(it.text, it.highlights) } }
-    TextSnippet(w?.text, w?.highlights.orEmpty(), Modifier.fillMaxWidth())
+    TextSnippet(s?.text, s?.highlights.orEmpty(), Modifier.fillMaxWidth())
 }
 
 @Composable
