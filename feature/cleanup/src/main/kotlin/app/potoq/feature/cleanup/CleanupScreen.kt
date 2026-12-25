@@ -9,7 +9,10 @@ import kotlinx.coroutines.flow.Flow
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Icon
@@ -21,6 +24,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.foundation.layout.padding
 import androidx.compose.ui.graphics.Color
@@ -117,7 +121,7 @@ fun CleanupScreen(nav: CleanupNav, viewModel: CleanupViewModel = hiltViewModel()
                 item("access") { PartialMediaAccessCard(status?.total ?: 0, viewModel::refreshPermission) }
             }
             banner?.let { b -> item("banner") { StatusBanner(b, StatusBannerActions(onOpen = nav.openAnalysisSettings)) } }
-            item("storage") { Storage(s) }
+            item("storage") { Storage(s, cards) }
             if (cards.isEmpty()) {
                 item("empty") { EmptyState(PotoqIcons.NothingToClean, stringResource(R.string.cleanup_nothing)) }
             }
@@ -154,7 +158,7 @@ fun CleanupScreen(nav: CleanupNav, viewModel: CleanupViewModel = hiltViewModel()
 }
 
 @Composable
-private fun Storage(s: CleanupSummary) {
+private fun Storage(s: CleanupSummary, cards: List<CardModel>) {
     val total = s.deviceTotalBytes.coerceAtLeast(1)
     val used = (s.deviceTotalBytes - s.deviceFreeBytes).coerceAtLeast(0)
     StorageSummaryCard(
@@ -168,6 +172,23 @@ private fun Storage(s: CleanupSummary) {
             stringResource(R.string.cleanup_free_up, PotoqFormat.bytes(s.reclaimableBytes)) to PotoqTheme.colors.storageFreeUp,
             stringResource(R.string.cleanup_left, PotoqFormat.bytes(s.deviceFreeBytes)) to MaterialTheme.colorScheme.surfaceContainerHighest,
         ),
+        // 2B-02: 합계 아래 카드마다 한 줄(카드와 같은 순서·같은 숫자, 큰 동영상 포함). 합계는 미리 고른 양만(L-one-count).
+        breakdown = {
+            if (cards.isNotEmpty()) androidx.compose.foundation.layout.Spacer(Modifier.height(8.dp))
+            cards.forEach { card ->
+                Row(Modifier.fillMaxWidth().padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        stringResource(card.kind.title),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = androidx.compose.ui.text.style.TextOverflow.MiddleEllipsis,
+                        modifier = Modifier.weight(1f).padding(end = 12.dp),
+                    )
+                    Text(PotoqFormat.bytes(card.bytes), style = MaterialTheme.typography.bodyMedium, softWrap = false)
+                }
+            }
+        },
     )
 }
 
