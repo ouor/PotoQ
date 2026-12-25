@@ -41,8 +41,9 @@ class DownloadJobService : JobService() {
         post(store.state.value)
         job = scope.launch {
             try {
-                runner.run(onMetered = metered) { post(it) }
-                jobFinished(params, false)
+                val final = runner.run(onMetered = metered) { post(it) }
+                // 망 끊김: 시스템이 망 조건이 맞을 때 같은 작업을 다시 실행한다(UIDT 는 사용자 시작 상태 유지).
+                jobFinished(params, DownloadRunner.isWaitingForNetwork(final))
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {

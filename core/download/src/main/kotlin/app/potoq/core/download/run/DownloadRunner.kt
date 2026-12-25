@@ -1,6 +1,7 @@
 package app.potoq.core.download.run
 
 import app.potoq.core.common.log.PotoqLog
+import app.potoq.core.download.InstallFailure
 import app.potoq.core.download.InstallState
 import app.potoq.core.download.engine.BundleInstaller
 import app.potoq.core.download.engine.InstallOutcome
@@ -58,6 +59,12 @@ internal class DownloadRunner @Inject constructor(
                 installedPublisher.publish()
                 InstallState.Installed(outcome.marker.bundleId, outcome.marker.installedAt, outcome.marker.source)
             }
+            // 연결 끊김이 재시도(2·4·8초)보다 길다: 실패로 끝내지 않고 망을 기다린다(ARCHITECTURE 12, r5).
+            // 부른 쪽(UIDT·WorkManager)이 [isWaitingForNetwork] 를 보고 망 조건으로 다시 예약한다.
+            is InstallOutcome.Failed if outcome.reason == InstallFailure.NETWORK -> {
+                PotoqLog.i(TAG) { "network lost, waiting: ${outcome.detail}" }
+                InstallState.Queued(waitingForUnmetered = !onMetered, installer.partialBytes(spec), spec.downloadBytes)
+            }
             is InstallOutcome.Failed -> {
                 PotoqLog.w(TAG) { "install failed: ${outcome.reason} ${outcome.detail}" }
                 InstallState.Failed(outcome.reason, installer.partialBytes(spec), spec.downloadBytes)
@@ -67,8 +74,11 @@ internal class DownloadRunner @Inject constructor(
         final
     }
 
-    private companion object {
-        const val TAG = "Download"
-        const val EMIT_INTERVAL_MS = 500L
+    companion object {
+        /** [run] 의 결과가 "망을 기다리며 다시 예약" 인지. */
+        fun isWaitingForNetwork(final: InstallState) = final is InstallState.Queued
+
+        private const val TAG = "Download"
+        private const val EMIT_INTERVAL_MS = 500L
     }
 }

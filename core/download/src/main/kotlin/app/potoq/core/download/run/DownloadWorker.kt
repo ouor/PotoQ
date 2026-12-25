@@ -45,7 +45,11 @@ internal class DownloadWorker(context: Context, params: WorkerParameters) : Coro
         }
         val metered = inputData.getBoolean(DownloadScheduler.KEY_METERED, false)
         val final = deps.runner().run(onMetered = metered) { setForegroundAsync(info(it)) }
-        return if (final is InstallState.Installed) Result.success() else Result.failure()
+        return when {
+            final is InstallState.Installed -> Result.success()
+            DownloadRunner.isWaitingForNetwork(final) -> Result.retry() // 망 조건(CONNECTED/UNMETERED)이 다시 맞으면
+            else -> Result.failure()
+        }
     }
 
     private fun InstallState.bytesSoFar(): Long = when (this) {
