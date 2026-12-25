@@ -49,20 +49,30 @@ class AutoAlbumWriter @Inject constructor(
         var added = 0
         for (a in albums.byType(AlbumTypes.PLACE)) {
             val (lat, lon, radius) = PlaceQuery.parse(a.queryJson) ?: continue
-            val box = PlaceQuery.boundingBox(lat, lon, radius)
-            val ids = media.ids(
-                rawQuery(
-                    "SELECT m.id AS id, m.media_type AS media_type FROM media m WHERE ${MediaFilterSql.VISIBLE} AND m.lat_e7 BETWEEN ? AND ? AND m.lon_e7 BETWEEN ? AND ?",
-                    listOf(box[0], box[1], box[2], box[3]),
-                ),
-            ).map { it.id }
-            val inside = ids.chunked(900).flatMap { media.byIds(it) }
-                .filter { m -> PlaceQuery.distanceM(lat, lon, m.latE7!!, m.lonE7!!) <= radius }
-                .map { it.id }
+            val inside = media.placeMembers(lat, lon, radius).map { it.id }
             added += materialize(a.id, inside)
         }
         return added
     }
+}
+
+/** 장소 묶음 사진 한 장(최신순). */
+data class PlaceMember(val id: Long, val mediaType: Int, val takenMs: Long, val dayKey: Int)
+
+/** 중심·반경 안의 보이는 사진(장소 앨범 물질화·장소 제안 공용 규칙), 최신순. */
+suspend fun MediaDao.placeMembers(latE7: Int, lonE7: Int, radiusM: Int): List<PlaceMember> {
+    val box = PlaceQuery.boundingBox(latE7, lonE7, radiusM)
+    val ids = ids(
+        rawQuery(
+            "SELECT m.id AS id, m.media_type AS media_type FROM media m WHERE ${MediaFilterSql.VISIBLE} " +
+                "AND m.lat_e7 BETWEEN ? AND ? AND m.lon_e7 BETWEEN ? AND ? ORDER BY m.sort_key DESC",
+            listOf(box[0], box[1], box[2], box[3]),
+        ),
+    ).map { it.id }
+    val byId = ids.chunked(900).flatMap { byIds(it) }.associateBy { it.id }
+    return ids.mapNotNull { byId[it] }
+        .filter { PlaceQuery.distanceM(latE7, lonE7, it.latE7!!, it.lonE7!!) <= radiusM }
+        .map { PlaceMember(it.id, it.mediaType, it.sortKey, it.dayKey) }
 }
 
 /** 장소 앨범 질의(중심·반경). 저장 형식 "latE7,lonE7,radiusM". */

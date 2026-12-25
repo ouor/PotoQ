@@ -1,7 +1,12 @@
 package app.potoq.core.data.di
 
 import app.potoq.core.common.di.RealImpl
+import app.potoq.core.data.album.PlaceAlbumPostBatch
 import app.potoq.core.data.album.RealAlbumRepository
+import app.potoq.core.data.album.RealPlaceRepository
+import app.potoq.core.analysis.api.PostBatchStage
+import app.potoq.core.domain.PlaceRepository
+import dagger.multibindings.IntoSet
 import app.potoq.core.data.basket.RealBasketRepository
 import app.potoq.core.domain.AlbumRepository
 import app.potoq.core.domain.BasketRepository
@@ -32,6 +37,8 @@ interface MediaLibraryBindings {
     @Binds @RealImpl fun viewer(impl: RealViewerRepository): ViewerRepository
     @Binds @RealImpl fun albums(impl: RealAlbumRepository): AlbumRepository
     @Binds @RealImpl fun basket(impl: RealBasketRepository): BasketRepository
+    @Binds @RealImpl fun places(impl: RealPlaceRepository): PlaceRepository
+    @Binds @IntoSet fun placeAlbums(impl: PlaceAlbumPostBatch): PostBatchStage
     @Binds @RealImpl fun permissions(impl: RealPermissionState): PermissionState
     @Binds @RealImpl fun storage(impl: RealStorageRepository): StorageRepository
 }

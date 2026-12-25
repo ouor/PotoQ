@@ -52,7 +52,7 @@ private class Env {
         MediaSyncer(db, db.mediaDao(), db.relinkDao(), MediaStoreScanner(context), access, Clock.SYSTEM, scope),
         access,
     )
-    val albums = RealAlbumRepository(db, db.mediaDao(), db.albumDao(), scopes, Clock.SYSTEM)
+    val albums = RealAlbumRepository(db, db.mediaDao(), db.albumDao(), scopes, Clock.SYSTEM, db.placeDao())
     val basket = RealBasketRepository(
         db, db.basketDao(), db.mediaDao(), db.sentRecordDao(), dagger.Lazy<AlbumRepository> { albums },
         ShareFiles(context), PdfBuilder(context), Clock.SYSTEM, scope,

@@ -22,6 +22,8 @@ import app.potoq.core.database.user.AlbumTypes
 import app.potoq.core.database.user.CategoryOverrideEntity
 import app.potoq.core.database.user.FolderAttrEntity
 import app.potoq.core.database.write
+import app.potoq.core.database.index.PlaceDao
+import app.potoq.core.database.index.PlaceStates
 import app.potoq.core.domain.AlbumRepository
 import app.potoq.core.model.AlbumId
 import app.potoq.core.model.AlbumOverview
@@ -39,6 +41,7 @@ import app.potoq.core.model.TimelineRow
 import app.potoq.core.model.TrashSummary
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
@@ -60,6 +63,7 @@ class RealAlbumRepository @Inject constructor(
     private val albums: AlbumDao,
     private val scopes: AlbumScopes,
     private val clock: Clock,
+    private val places: PlaceDao,
 ) : AlbumRepository {
 
     private val queries = TimelineQueries(mediaDao)
@@ -91,7 +95,8 @@ class RealAlbumRepository @Inject constructor(
         mediaDao.ids(rawQuery("SELECT m.id AS id, m.media_type AS media_type FROM media m WHERE m.bucket_id = ? LIMIT 1", listOf(bucketId)))
             .firstOrNull()?.let { mediaDao.byId(it.id)?.bucketName }.orEmpty()
 
-    override fun albums(): Flow<AlbumOverview> = db.libraryChanges().map {
+    // place_cluster 는 분석 배치마다 바뀌므로 LIBRARY_TABLES 에 넣지 않고(타임라인 무효화 방지) 여기서만 함께 본다.
+    override fun albums(): Flow<AlbumOverview> = combine(db.libraryChanges(), places.observeClusters()) { _, _ -> }.map {
         suspend fun stored(type: Int) = albums.byType(type).sortedWith(compareBy({ it.sortOrder ?: 0 }, { -it.createdAt }))
             .mapNotNull { summary(AlbumId.Stored(it.id)) }
         val folderIds = mediaDao.ids(
@@ -105,7 +110,7 @@ class RealAlbumRepository @Inject constructor(
             basics = listOf(BasicAlbum.FAVORITES, BasicAlbum.VIDEOS, BasicAlbum.RECENT).mapNotNull { summary(AlbumId.Basic(it)) },
             categories = stored(AlbumTypes.CATEGORY),
             places = stored(AlbumTypes.PLACE),
-            placeSuggestionCount = 0, // 장소 묶음(place_cluster)은 코어 A
+            placeSuggestionCount = placeSuggestionCount(),
             userAlbums = stored(AlbumTypes.USER),
             smartAlbums = stored(AlbumTypes.SMART),
             folders = folderIds.mapNotNull { summary(AlbumId.Folder(it.id)) },
@@ -113,6 +118,15 @@ class RealAlbumRepository @Inject constructor(
             trash = mediaDao.trashSummary().let { TrashSummary(it.count, it.bytes) },
         )
     }.distinctUntilChanged().flowOn(Dispatchers.IO)
+
+    /** [제안 N] 숫자. 묶음의 저장된 사진 수로 센다(제안 화면은 [RealPlaceRepository] 가 다시 센다). */
+    private suspend fun placeSuggestionCount(): Int {
+        val fresh = places.clusters().filter { it.state == PlaceStates.NEW }
+        if (fresh.isEmpty()) return 0
+        val total = mediaDao.countOf(rawQuery("SELECT COUNT(*) FROM media m WHERE ${MediaFilterSql.VISIBLE}", emptyList()))
+        val min = PlaceRules.minCount(total)
+        return fresh.count { it.count >= min }
+    }
 
     override fun album(id: AlbumId): Flow<AlbumSummary?> =
         db.libraryChanges().map { summary(id) }.distinctUntilChanged().flowOn(Dispatchers.IO)
@@ -161,6 +175,8 @@ class RealAlbumRepository @Inject constructor(
         val a = albums.byId(albumId) ?: return@withContext
         require(a.type != AlbumTypes.CATEGORY) { "category albums are fixed" }
         albums.delete(albumId)
+        // 장소 앨범을 지우면 그 묶음을 다시 제안할 수 있게 한다.
+        if (a.type == AlbumTypes.PLACE) places.albumDeleted(albumId)
     }
 
     private suspend fun sigsOf(ids: Collection<Long>): Map<Long, String> =
