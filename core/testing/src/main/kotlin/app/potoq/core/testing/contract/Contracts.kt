@@ -104,12 +104,26 @@ abstract class MediaActionsContract {
     abstract fun library(): LibraryRepository
     abstract suspend fun knownRefs(count: Int): List<MediaRef>
 
+    /** 시스템 확인이 필요한 요청의 종류(실제 구현 시험이 사용자 승인 뒤 MediaStore 상태를 흉내 낼 때 쓴다). */
+    enum class Op { TRASH, RESTORE, FAVORITE, UNFAVORITE }
+
+    /**
+     * 확인이 필요한 결과를 승인까지 마친다. 기본은 바로 `complete(granted = true)`(가짜 구현).
+     * 실제 구현 시험은 시스템 대화상자 대신 MediaStore 를 같은 상태로 바꾼 뒤 complete 를 부르도록 덮어쓴다.
+     */
+    protected open suspend fun approve(result: ActionResult, op: Op, refs: List<MediaRef>): ActionResult =
+        result.confirmedBy(actions())
+
+    private suspend fun favorite(refs: List<MediaRef>, on: Boolean) =
+        approve(actions().setFavorite(refs, on), if (on) Op.FAVORITE else Op.UNFAVORITE, refs)
+
     @Test
     fun trashHidesAndRestoreBrings() = runTest {
-        val ref = knownRefs(1).single()
-        assertEquals(ActionResult.Done, actions().trash(listOf(ref)).confirmedBy(actions()))
+        val refs = knownRefs(1)
+        val ref = refs.single()
+        assertEquals(ActionResult.Done, approve(actions().trash(refs), Op.TRASH, refs))
         assertNull(library().item(ref).first())
-        assertEquals(ActionResult.Done, actions().restore(listOf(ref)).confirmedBy(actions()))
+        assertEquals(ActionResult.Done, approve(actions().restore(refs), Op.RESTORE, refs))
         assertNotNull(library().item(ref).first())
     }
 
@@ -117,9 +131,9 @@ abstract class MediaActionsContract {
     fun favoriteToggles() = runTest {
         val ref = knownRefs(2).last()
         val before = library().item(ref).first()!!.isFavorite
-        actions().setFavorite(listOf(ref), !before).confirmedBy(actions())
+        favorite(listOf(ref), !before)
         assertEquals(!before, library().item(ref).first()!!.isFavorite)
-        actions().setFavorite(listOf(ref), before).confirmedBy(actions())
+        favorite(listOf(ref), before)
     }
 
     @Test
@@ -134,7 +148,7 @@ abstract class MediaActionsContract {
     @Test
     fun warningsCountFavorites() = runTest {
         val ref = knownRefs(4).last()
-        actions().setFavorite(listOf(ref), true).confirmedBy(actions())
+        favorite(listOf(ref), true)
         val warnings = actions().deletionWarnings(listOf(ref))
         assertEquals(1, warnings.favoriteCount)
         assertTrue(ref in warnings.flagged)

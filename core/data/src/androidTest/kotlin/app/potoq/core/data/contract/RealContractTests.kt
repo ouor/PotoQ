@@ -32,7 +32,7 @@ import org.junit.runner.RunWith
 
 /**
  * 실제 구현이 `:core:testing` 계약을 통과하는지(ARCHITECTURE 5.1). 합성 미러(DB 행만, MediaStore 파일 없음) 위에서 돈다.
- * MediaActions 계약은 시스템 확인 대화상자·MediaStore 쓰기가 필요해 여기서 돌리지 않는다(기기 수동 확인, STATUS 참고).
+ * MediaActions 계약은 실제 MediaStore 파일이 필요해 RealMediaActionsContractTest 에서 따로 돈다.
  */
 private class Env {
     val context = InstrumentationRegistry.getInstrumentation().targetContext
