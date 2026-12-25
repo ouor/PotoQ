@@ -150,10 +150,12 @@ fun ViewerScreen(contextArg: String, nav: ViewerNav, review: String? = null, vie
 
 @Composable
 private fun ViewerContent(nav: ViewerNav, viewModel: ViewerViewModel, tapped: MediaRef?) {
-    remember {
-        // 추적 전용(벤치마크). 첫 컴포지션 = 전환 시작.
+    // 추적 전용(벤치마크). 첫 컴포지션 = 전환 시작. 값은 쓰지 않는다(remember 는 Unit 을 돌려주면 안 된다).
+    @Suppress("UNUSED_VARIABLE")
+    val navTraced = remember {
         ViewerOpenTrace.endPhase(ViewerOpenTrace.NAV)
         ViewerOpenTrace.beginPhase(ViewerOpenTrace.DATA)
+        true
     }
     val pages = viewModel.pages.collectAsLazyPagingItems()
     val startIndex by viewModel.startIndex.collectAsStateWithLifecycle()
@@ -454,7 +456,7 @@ private fun ZoomablePhoto(uri: Uri, placeholderKey: String?, onTap: () -> Unit, 
             .build()
     }
     val imageState = rememberZoomableImageState(zoomState)
-    if (current) remember { ViewerOpenTrace.beginPhase(ViewerOpenTrace.IMAGE) }
+    if (current) remember { ViewerOpenTrace.beginPhase(ViewerOpenTrace.IMAGE); true }
     if (current) LaunchedEffect(imageState) {
         // viewer.open 끝: 현재 페이지 원본이 화면에 올라간 다음 프레임(옆 페이지 미리 불러오기는 끝내지 않는다).
         snapshotFlow { imageState.isImageDisplayedInFullQuality }.first { it }

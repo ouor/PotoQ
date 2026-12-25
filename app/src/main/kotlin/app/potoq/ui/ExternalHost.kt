@@ -7,6 +7,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -166,12 +167,13 @@ fun ExternalHost(
             contentWindowInsets = WindowInsets(0),
             containerColor = Color.Transparent,
             snackbarHost = { PotoqSnackbarHost(chrome.snackbar) },
-        ) { _ ->
+        ) { padding ->
+            // 인셋은 0(화면마다 직접 처리): padding 은 늘 0 이지만 lint(UnusedMaterial3ScaffoldPaddingParameter) 때문에 적용한다.
             if (backStack.isEmpty()) {
                 // 문맥을 찾는 동안(수십 ms): 뷰어 바탕과 같은 검은 화면.
-                Box(Modifier.fillMaxSize().background(Color.Black))
+                Box(Modifier.fillMaxSize().padding(padding).background(Color.Black))
             } else {
-                NavDisplay(backStack = backStack, onBack = { navigator.goBack() }, entryProvider = provider, modifier = Modifier.fillMaxSize())
+                NavDisplay(backStack = backStack, onBack = { navigator.goBack() }, entryProvider = provider, modifier = Modifier.fillMaxSize().padding(padding))
             }
         }
         if (showPrompt && backStack.isNotEmpty()) {
