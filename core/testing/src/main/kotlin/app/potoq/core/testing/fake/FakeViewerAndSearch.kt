@@ -116,7 +116,10 @@ class FakeViewerRepository @Inject constructor(
 }
 
 @Singleton
-class FakeSearchRepository @Inject constructor(private val world: FakeWorld) : SearchRepository {
+class FakeSearchRepository @Inject constructor(
+    private val world: FakeWorld,
+    private val settings: FakeSettingsRepository,
+) : SearchRepository {
 
     override fun parse(text: String): ParsedQuery {
         val today = LocalDate.now(java.time.Clock.fixed(Instant.ofEpochMilli(world.nowMs()), world.zone))
@@ -189,7 +192,7 @@ class FakeSearchRepository @Inject constructor(private val world: FakeWorld) : S
     override fun history(): Flow<List<SearchHistoryEntry>> = world.both.map { (s, _) -> s.history.sortedByDescending { it.usedAt }.take(10) }.distinctUntilChanged()
 
     override suspend fun recordHistory(query: SearchQuery) {
-        if (query.isEmpty) return
+        if (query.isEmpty || !settings.current.saveSearchHistory) return
         world.update { s ->
             val rest = s.history.filterNot { it.query == query }
             val id = (s.history.maxOfOrNull { it.id } ?: 0) + 1

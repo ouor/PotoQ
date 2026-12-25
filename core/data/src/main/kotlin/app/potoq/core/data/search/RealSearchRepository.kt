@@ -10,6 +10,7 @@ import app.potoq.core.database.user.AlbumDao
 import app.potoq.core.database.user.AlbumEntity
 import app.potoq.core.database.user.AlbumTypes
 import app.potoq.core.domain.SearchRepository
+import app.potoq.core.settings.SettingsStore
 import app.potoq.core.index.rank.Ranked
 import app.potoq.core.model.AnalysisCoverage
 import app.potoq.core.model.MediaItem
@@ -28,6 +29,7 @@ import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 
@@ -44,6 +46,7 @@ class RealSearchRepository @Inject constructor(
     private val albums: AlbumDao,
     private val autoAlbums: AutoAlbumWriter,
     private val clock: Clock,
+    private val settings: SettingsStore,
 ) : SearchRepository {
 
     private companion object {
@@ -136,6 +139,7 @@ class RealSearchRepository @Inject constructor(
 
     override suspend fun recordHistory(query: SearchQuery) = withContext(Dispatchers.IO) {
         if (query.isEmpty && query.relativePeriod == null) return@withContext
+        if (!settings.settings.first().saveSearchHistory) return@withContext
         history.record(query.text.trim(), query.encode(), clock.nowMs())
     }
 

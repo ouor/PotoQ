@@ -44,6 +44,8 @@ data class Settings(
     val dynamicColor: Boolean = false,
     /** 첫 실행 마지막 단계를 지나면(받기를 미뤄도) true. 권한 상태로 첫 실행을 판단하지 않는다. */
     val onboardingDone: Boolean = false,
+    /** 최근 검색 저장(S2-41). 끄면 새로 저장하지 않고, 끄는 순간 저장된 기록을 지운다. */
+    val saveSearchHistory: Boolean = true,
 )
 
 /** 저장 공간(X-07). */

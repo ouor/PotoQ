@@ -332,10 +332,16 @@ class FakeNetworkLogRepository @Inject constructor(private val world: FakeWorld)
 }
 
 @Singleton
-class FakeSettingsRepository @Inject constructor() : SettingsRepository {
+class FakeSettingsRepository @Inject constructor(private val world: FakeWorld) : SettingsRepository {
     private val state = MutableStateFlow(Settings())
+    val current: Settings get() = state.value
     override fun settings(): Flow<Settings> = state
-    override suspend fun update(transform: (Settings) -> Settings) = state.update(transform)
+    override suspend fun update(transform: (Settings) -> Settings) {
+        val old = state.value
+        state.update(transform)
+        // 최근 검색 저장을 끄면 저장된 기록도 지운다(S2-41).
+        if (old.saveSearchHistory && !state.value.saveSearchHistory) world.update { it.copy(history = emptyList()) }
+    }
 }
 
 @Singleton

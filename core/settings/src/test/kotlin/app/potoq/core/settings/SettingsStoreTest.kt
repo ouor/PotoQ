@@ -31,6 +31,9 @@ class SettingsStoreTest {
         assertThat(s.gridColumns).isEqualTo(3)
         assertThat(s.stripLocationByDefault).isTrue()
         assertThat(s.largeScreen).isFalse()
+        assertThat(s.saveSearchHistory).isTrue()
+        store.update { it.copy(saveSearchHistory = false) }
+        assertThat(store.settings.first().saveSearchHistory).isFalse()
     }
 
     @Test fun analysisPolicyRoundTrip() = runTest {

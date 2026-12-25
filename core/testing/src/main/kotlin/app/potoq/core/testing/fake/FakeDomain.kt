@@ -24,7 +24,8 @@ class FakeDomain(
     val actions = FakeMediaActions(world)
     val trash = FakeTrashRepository(world)
     val permissions = FakePermissionState(world)
-    val search = FakeSearchRepository(world)
+    val settings = FakeSettingsRepository(world)
+    val search = FakeSearchRepository(world, settings)
     val viewer = FakeViewerRepository(world, search)
     val similar = FakeSimilarRepository(world)
     val albums = FakeAlbumRepository(world)
@@ -35,6 +36,5 @@ class FakeDomain(
     val model = FakeModelRepository(world)
     val features = FakeFeatureAvailability(world)
     val networkLog = FakeNetworkLogRepository(world)
-    val settings = FakeSettingsRepository()
     val storage = FakeStorageRepository(world)
 }

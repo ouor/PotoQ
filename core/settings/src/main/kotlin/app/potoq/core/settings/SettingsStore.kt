@@ -47,6 +47,7 @@ class SettingsStore @Inject constructor(private val store: DataStore<Preferences
             p[Keys.OLD_CAPTURE_DAYS] = next.oldCaptureDays
             p[Keys.DYNAMIC_COLOR] = next.dynamicColor
             p[Keys.ONBOARDING_DONE] = next.onboardingDone
+            p[Keys.SAVE_SEARCH_HISTORY] = next.saveSearchHistory
         }
     }
 
@@ -84,6 +85,7 @@ class SettingsStore @Inject constructor(private val store: DataStore<Preferences
             oldCaptureDays = this[Keys.OLD_CAPTURE_DAYS]?.takeIf { it in OLD_CAPTURE_CHOICES } ?: defaults.oldCaptureDays,
             dynamicColor = this[Keys.DYNAMIC_COLOR] ?: defaults.dynamicColor,
             onboardingDone = this[Keys.ONBOARDING_DONE] ?: defaults.onboardingDone,
+            saveSearchHistory = this[Keys.SAVE_SEARCH_HISTORY] ?: defaults.saveSearchHistory,
         )
     }
 
@@ -98,6 +100,7 @@ class SettingsStore @Inject constructor(private val store: DataStore<Preferences
         val OLD_CAPTURE_DAYS = intPreferencesKey("old_capture_days")
         val DYNAMIC_COLOR = booleanPreferencesKey("dynamic_color")
         val ONBOARDING_DONE = booleanPreferencesKey("onboarding_done")
+        val SAVE_SEARCH_HISTORY = booleanPreferencesKey("save_search_history")
         val ANALYSIS_POLICY = stringPreferencesKey("analysis_policy")
         val POLICY_BEFORE_PAUSE = stringPreferencesKey("analysis_policy_before_pause")
     }
