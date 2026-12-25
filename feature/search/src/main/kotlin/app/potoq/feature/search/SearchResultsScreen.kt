@@ -73,12 +73,15 @@ import app.potoq.core.ui.grid.toggleAll
 import app.potoq.core.ui.image.MediaImages
 import app.potoq.core.ui.selection.SelectionEffects
 import app.potoq.core.ui.status.AnalysisProgressChip
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Refresh
 import app.potoq.core.ui.status.StatusBanner
 import app.potoq.core.ui.status.StatusBannerActions
 
 data class SearchResultsNav(
     val back: () -> Unit,
-    val openViewer: (SearchQuery, MediaRef) -> Unit,
+    /** 화면에 보이는 결과 그대로(고정 목록) 뷰어로. 뷰어가 검색을 다시 돌리지 않게. */
+    val openViewer: (List<MediaRef>, MediaRef) -> Unit,
     val openSimilar: (List<MediaRef>) -> Unit,
     val openCompare: (List<MediaRef>) -> Unit,
     val openAlbum: (AlbumId) -> Unit,
@@ -107,6 +110,7 @@ fun SearchResultsScreen(initial: SearchQuery, nav: SearchResultsNav, viewModel: 
     val selectionMode by viewModel.selectionMode.collectAsStateWithLifecycle()
     val othersOpen by viewModel.othersOpen.collectAsStateWithLifecycle()
     val hasSnippets by viewModel.hasSnippets.collectAsStateWithLifecycle()
+    val hasUpdate by viewModel.hasUpdate.collectAsStateWithLifecycle()
     val chrome = LocalAppChrome.current
     var sheet by rememberSaveable { mutableStateOf<Sheet?>(null) }
     var customPeriod by rememberSaveable { mutableStateOf(false) }
@@ -197,6 +201,12 @@ fun SearchResultsScreen(initial: SearchQuery, nav: SearchResultsNav, viewModel: 
             ) {
                 Text(PotoqFormat.photos(r.count), style = MaterialTheme.typography.titleSmall)
                 AnalysisProgressChip(status, nav.openAnalysisSettings, compact = true)
+                // 보는 동안 새로 맞는 사진이 생기면 자리를 바꾸지 않고 이 버튼만 보인다.
+                if (hasUpdate) {
+                    IconButton(onClick = viewModel::refresh) {
+                        Icon(Icons.Rounded.Refresh, stringResource(R.string.refresh_results), tint = MaterialTheme.colorScheme.primary)
+                    }
+                }
                 Spacer(Modifier.weight(1f))
                 SortButton(q.sort, viewModel::setSort)
                 TextButton(onClick = { sheet = Sheet.SAVE }) {
@@ -239,6 +249,8 @@ fun SearchResultsScreen(initial: SearchQuery, nav: SearchResultsNav, viewModel: 
                     } else {
                         null
                     }
+                    val shown: List<MediaRef> = r.groups.flatMap { g -> g.hits.map { it.item.ref } } +
+                        if (othersOpen) r.others.map { it.item.ref } else emptyList()
                     r.groups.forEach { g ->
                         val items = g.hits.map { it.item }
                         val (lead, rest) = PotoqFormat.dayHeaderWithCount(g.dayKey, items.size)
@@ -247,7 +259,7 @@ fun SearchResultsScreen(initial: SearchQuery, nav: SearchResultsNav, viewModel: 
                         }
                         mediaCells(
                             items, "c", selection, selectionMode,
-                            onOpen = { nav.openViewer(q, it.ref) },
+                            onOpen = { nav.openViewer(shown, it.ref) },
                             onSelectionChange = viewModel::setSelection,
                             sizePx = MediaImages.LARGE,
                             below = below,
@@ -264,7 +276,7 @@ fun SearchResultsScreen(initial: SearchQuery, nav: SearchResultsNav, viewModel: 
                         if (othersOpen) {
                             mediaCells(
                                 r.others.map { it.item }, "o", selection, selectionMode,
-                                onOpen = { nav.openViewer(q, it.ref) },
+                                onOpen = { nav.openViewer(shown, it.ref) },
                                 onSelectionChange = viewModel::setSelection,
                                 sizePx = MediaImages.LARGE,
                                 below = below,

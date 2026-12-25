@@ -53,6 +53,7 @@
     <string name="sort_relevance">관련도순</string>
     <string name="sort_date">날짜순</string>
     <string name="save_album">앨범으로 저장</string>
+    <string name="refresh_results">새 결과 보기</string>
     <string name="save">저장</string>
     <string name="saved_album">\'%1$s\' 저장됨</string>
     <string name="view">보기</string>

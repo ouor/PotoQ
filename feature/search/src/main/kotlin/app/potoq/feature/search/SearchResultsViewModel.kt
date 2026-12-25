@@ -4,12 +4,8 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.potoq.core.domain.AlbumRepository
 import app.potoq.core.domain.AnalysisRepository
-import app.potoq.core.domain.BasketRepository
-import app.potoq.core.domain.MediaActions
 import app.potoq.core.domain.ModelRepository
 import app.potoq.core.domain.SearchRepository
-import app.potoq.core.domain.usecase.ShareUseCase
-import app.potoq.core.domain.usecase.TrashWithWarningsUseCase
 import app.potoq.core.model.AlbumId
 import app.potoq.core.model.AlbumSummary
 import app.potoq.core.model.AnalysisStatus
@@ -17,6 +13,8 @@ import app.potoq.core.model.DateRange
 import app.potoq.core.model.KindChip
 import app.potoq.core.model.MediaItem
 import app.potoq.core.model.MediaSource
+import app.potoq.core.model.MediaRef
+import app.potoq.core.model.SearchPhase
 import app.potoq.core.model.SearchQuery
 import app.potoq.core.model.SearchResult
 import app.potoq.core.model.SearchSort
@@ -35,6 +33,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
@@ -52,13 +51,12 @@ class SearchResultsViewModel @Inject constructor(
     private val analysis: AnalysisRepository,
     private val models: ModelRepository,
     albums: AlbumRepository,
-    basket: BasketRepository,
-    actions: MediaActions,
-    trashWithWarnings: TrashWithWarningsUseCase,
-    share: ShareUseCase,
+    val selectionActions: SelectionActions,
 ) : ViewModel() {
 
-    val selectionActions = SelectionActions(basket, actions, albums, trashWithWarnings, share).also { it.attach(viewModelScope) }
+    init {
+        selectionActions.attach(viewModelScope)
+    }
 
     private val _query = MutableStateFlow<SearchQuery?>(null)
     val query: StateFlow<SearchQuery?> = _query
@@ -67,8 +65,34 @@ class SearchResultsViewModel @Inject constructor(
     private val _text = MutableStateFlow("")
     val text: StateFlow<String> = _text
 
-    val result: StateFlow<SearchResult?> = _query.filterNotNull().flatMapLatest { search.search(it) }
+    /**
+     * 보고 있는 동안 순서가 바뀌지 않는 결과. 첫 COMPLETE 를 기준([base])으로 고정하고,
+     * 그 뒤 방출에서는 빠진 사진(지움)만 반영한다(되돌리기로 돌아오면 다시 보인다).
+     * 새로 맞는 사진이 생기면 [hasUpdate] 만 켜고, [refresh] 나 질의·조건 변경 때 바꾼다.
+     * 뷰어에 다녀와 다시 구독될 때 오는 PARTIAL 은 기준이 있으면 무시한다.
+     */
+    private val _base = MutableStateFlow<SearchResult?>(null)
+    private val latest = MutableStateFlow<SearchResult?>(null)
+
+    val result: StateFlow<SearchResult?> = combine(_query.filterNotNull().flatMapLatest { q ->
+        search.search(q).onEach { r ->
+            latest.value = r
+            val b = _base.value
+            if (b == null || b.query != r.query || b.phase != SearchPhase.COMPLETE) _base.value = r
+        }
+    }, _base, latest) { _, b, l -> if (b == null) null else stabilize(b, l) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    /** 기준 뒤로 새로 맞는 사진이 생겼다(위치를 바꾸지 않으려고 아직 안 넣음). */
+    val hasUpdate: StateFlow<Boolean> = combine(_base, latest) { b, l ->
+        b != null && l != null && b.phase == SearchPhase.COMPLETE && l.phase == SearchPhase.COMPLETE && l.query == b.query &&
+            (l.refs() - b.refs()).isNotEmpty()
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
+
+    /** 새 결과로 바꾼다(사용자가 직접 누를 때만). */
+    fun refresh() {
+        latest.value?.let { _base.value = it }
+    }
 
     val status: StateFlow<AnalysisStatus?> = analysis.status()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
@@ -129,6 +153,8 @@ class SearchResultsViewModel @Inject constructor(
 
     private fun apply(next: SearchQuery) {
         if (next == _query.value) return
+        _base.value = null
+        latest.value = null
         _query.value = next
         _othersOpen.value = false
         clearSelection()
@@ -204,4 +230,27 @@ class SearchResultsViewModel @Inject constructor(
     val hasSnippets: StateFlow<Boolean> = combine(result, _othersOpen) { r, open ->
         r != null && (r.groups.any { g -> g.hits.any { it.snippet != null } } || (open && r.others.any { it.snippet != null }))
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
+}
+
+private fun SearchResult.refs(): Set<MediaRef> = buildSet {
+    groups.forEach { g -> g.hits.forEach { add(it.item.ref) } }
+    others.forEach { add(it.item.ref) }
+}
+
+/**
+ * [base] 의 순서·묶음을 그대로 두고, [latest](COMPLETE)에 없는 사진만 뺀다. 사진 정보(즐겨찾기 등)는 최신 것으로.
+ * [latest] 가 없거나 PARTIAL 이거나 다른 질의면 [base] 그대로.
+ */
+internal fun stabilize(base: SearchResult, latest: SearchResult?): SearchResult {
+    if (latest == null || latest === base || latest.phase != SearchPhase.COMPLETE || latest.query != base.query) return base
+    val now = HashMap<MediaRef, app.potoq.core.model.SearchHit>()
+    latest.groups.forEach { g -> g.hits.forEach { now[it.item.ref] = it } }
+    latest.others.forEach { now[it.item.ref] = it }
+    fun keep(h: app.potoq.core.model.SearchHit) = now[h.item.ref]?.let { h.copy(item = it.item, snippet = it.snippet ?: h.snippet) }
+    return base.copy(
+        groups = base.groups.mapNotNull { g -> g.hits.mapNotNull(::keep).takeIf { it.isNotEmpty() }?.let { g.copy(hits = it) } },
+        others = base.others.mapNotNull(::keep),
+        coverage = latest.coverage,
+        semanticAvailable = latest.semanticAvailable,
+    )
 }

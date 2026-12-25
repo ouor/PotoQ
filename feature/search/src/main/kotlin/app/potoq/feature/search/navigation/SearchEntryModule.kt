@@ -49,7 +49,7 @@ object SearchEntryModule {
                 initial = SearchQuery.decode(key.query),
                 nav = SearchResultsNav(
                     back = navigator::goBack,
-                    openViewer = { q, ref -> navigator.navigate(ViewerKey(ViewerContext.Search(q, ref).encode())) },
+                    openViewer = { refs, ref -> navigator.navigate(ViewerKey(ViewerContext.Refs(refs, ref).encode())) },
                     openSimilar = { navigator.navigate(SimilarKey(MediaRefs.encode(it))) },
                     openCompare = { navigator.navigate(CompareKey(MediaRefs.encode(it))) },
                     openAlbum = openAlbum,
