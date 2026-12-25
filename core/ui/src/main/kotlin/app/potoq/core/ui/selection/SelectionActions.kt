@@ -46,6 +46,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.launch
+import javax.inject.Inject
 
 /** 선택 동작 결과로 화면이 한 번 보여줄 것. */
 sealed interface SelectionEvent {
@@ -60,10 +61,10 @@ sealed interface SelectionEvent {
 
 /**
  * 선택 막대 공통 동작(바구니·공유·삭제(지우기 전 경고)·즐겨찾기·앨범에·되돌리기·시스템 확인).
- * 검색 결과·비슷한 사진·정리 목록 ViewModel 이 주입받은 저장소로 만들어 [attach] 하고, 화면은 [SelectionEffects] 한 줄로 처리한다.
- * 사진 탭 ViewModel 과 같은 흐름(DOMAIN_API 0장).
+ * ViewModel 은 이것을 주입받아 [attach] 하고(ViewModel 마다 새 인스턴스), 화면은 [SelectionEffects] 한 줄로 처리한다.
+ * 성공 판정은 [ActionResult.Done] 하나뿐이다: 시스템 확인을 기다리는 동안([ActionResult.NeedsUserConfirmation])은 아직 아무것도 끝나지 않았다.
  */
-class SelectionActions(
+class SelectionActions @Inject constructor(
     private val basket: BasketRepository,
     private val actions: MediaActions,
     private val albums: AlbumRepository,
@@ -93,6 +94,9 @@ class SelectionActions(
 
     private var pendingTrash: List<MediaRef>? = null
 
+    /** 지금 진행 중인 동작이 정말 끝났을 때(Done) 한 번 부를 것. 거절·실패면 버린다. */
+    private var pendingSuccess: (suspend () -> Unit)? = null
+
     fun addToBasket(refs: Collection<MediaRef>) = scope.launch {
         basket.add(refs)
         events.send(SelectionEvent.Done)
@@ -103,7 +107,9 @@ class SelectionActions(
         events.send(SelectionEvent.Launch(shareUseCase(refs, stripLocation).request))
     }
 
-    fun delete(refs: List<MediaRef>) = scope.launch {
+    /** [onSuccess] 는 정말 휴지통으로 옮겨졌을 때(Done)만 불린다. */
+    fun delete(refs: List<MediaRef>, onSuccess: (suspend () -> Unit)? = null) = scope.launch {
+        pendingSuccess = onSuccess
         when (val plan = trashWithWarnings.check(refs)) {
             is TrashPlan.Ready -> trash(plan.refs, TrashChoice.ALL, null)
             is TrashPlan.NeedsChoice -> _warning.value = plan
@@ -113,7 +119,7 @@ class SelectionActions(
     fun resolveWarning(choice: TrashChoice?) = scope.launch {
         val plan = _warning.value ?: return@launch
         _warning.value = null
-        if (choice != null) trash(plan.refs, choice, plan)
+        if (choice != null) trash(plan.refs, choice, plan) else pendingSuccess = null
     }
 
     private suspend fun trash(refs: List<MediaRef>, choice: TrashChoice, plan: TrashPlan.NeedsChoice?) {
@@ -123,6 +129,7 @@ class SelectionActions(
 
     fun favorite(refs: List<MediaRef>, on: Boolean = true) = scope.launch {
         pendingTrash = null
+        pendingSuccess = null
         handle(actions.setFavorite(refs, on))
     }
 
@@ -151,6 +158,7 @@ class SelectionActions(
 
     fun undoTrash(refs: List<MediaRef>) = scope.launch {
         pendingTrash = null
+        pendingSuccess = null
         handle(actions.restore(refs))
     }
 
@@ -160,15 +168,22 @@ class SelectionActions(
         handle(actions.complete(p.token, granted))
     }
 
-    /** 다른 동작(정리 apply 등)의 결과도 같은 처리로. [trashed] 는 성공 시 되돌리기 대상. */
-    fun handleResult(result: ActionResult, trashed: List<MediaRef>?) = scope.launch {
+    /**
+     * 다른 동작(정리 apply 등)의 결과도 같은 처리로. [trashed] 는 성공 시 되돌리기 대상.
+     * [onSuccess] 는 Done 일 때만(시스템 확인이 필요하면 승인된 뒤에) 한 번 불린다.
+     */
+    fun handleResult(result: ActionResult, trashed: List<MediaRef>?, onSuccess: (suspend () -> Unit)? = null) = scope.launch {
         pendingTrash = trashed
+        pendingSuccess = onSuccess
         handle(result)
     }
 
     private suspend fun handle(result: ActionResult) {
         when (result) {
             ActionResult.Done -> {
+                val success = pendingSuccess
+                pendingSuccess = null
+                success?.invoke()
                 pendingTrash?.let { events.send(SelectionEvent.Trashed(it)) }
                 pendingTrash = null
                 events.send(SelectionEvent.Done)
@@ -176,6 +191,7 @@ class SelectionActions(
             is ActionResult.NeedsUserConfirmation -> _pending.value = result
             is ActionResult.Failed -> {
                 pendingTrash = null
+                pendingSuccess = null
                 if (result.reason != FailReason.USER_CANCELLED) events.send(SelectionEvent.Failed(result.reason))
             }
         }
