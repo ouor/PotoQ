@@ -47,10 +47,8 @@ import app.potoq.core.designsystem.component.PhotoCellFrame
 import app.potoq.core.designsystem.component.PhotoCellState
 import app.potoq.core.designsystem.component.PickMark
 import app.potoq.core.designsystem.component.PotoqBigButton
-import app.potoq.core.designsystem.component.PotoqTag
 import app.potoq.core.designsystem.component.PotoqTopBar
 import app.potoq.core.designsystem.component.SegmentedToggle
-import app.potoq.core.designsystem.component.TagTone
 import app.potoq.core.designsystem.component.TopBarIcon
 import app.potoq.core.designsystem.icon.PotoqIcons
 import app.potoq.core.model.CleanupGroup
@@ -262,9 +260,8 @@ private fun Footer(g: CleanupGroup, keep: Set<MediaRef>, viewModel: PickViewMode
     val rest = g.members.filterNot { it.item.ref in keep }
     androidx.compose.material3.Surface(color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.navigationBarsPadding().padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                PotoqTag(stringResource(R.string.pick_kept, PotoqFormat.photos(keep.size)), icon = PotoqIcons.Check, tone = TagTone.KEEP)
-                Spacer(Modifier.weight(1f))
+            // 남길 사진은 칸의 체크 표지로만 보인다(9.4: "남김" 글 없음).
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.End) {
                 TextButton(onClick = viewModel::skipGroup) { Text(stringResource(R.string.pick_skip)) }
             }
             // 다 남기면 지울 게 없으니 "다음 묶음"으로 바뀐다(apply 가 건너뛴다).

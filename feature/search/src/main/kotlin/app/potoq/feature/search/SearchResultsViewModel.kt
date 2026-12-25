@@ -236,6 +236,9 @@ class SearchResultsViewModel @Inject constructor(
     }
 
     fun analyzeNow() = viewModelScope.launch { analysis.analyzeAllNow() }
+
+    /** 핀치로 열을 바꿨을 때(S2-03). 기록만 한다(사진 탭 설정과는 따로). */
+    fun onGridStep(columns: Int) = usage.action("search_grid_$columns")
     fun startDownload() = viewModelScope.launch { models.start(allowMetered = true) }
 
     /** 지금 기간이 "지난달"처럼 매번 바뀔 수 있는 기간이면 그 단어. */

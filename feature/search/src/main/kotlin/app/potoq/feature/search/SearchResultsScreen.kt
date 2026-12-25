@@ -1,12 +1,14 @@
 package app.potoq.feature.search
 
+import app.potoq.core.ui.grid.GridStep
+import app.potoq.core.designsystem.PotoqTheme
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -76,7 +78,6 @@ import app.potoq.core.ui.grid.toggleAll
 import app.potoq.core.ui.image.MediaImages
 import app.potoq.core.ui.selection.SelectionEffects
 import app.potoq.core.ui.permission.rememberManageMediaPrompt
-import app.potoq.core.ui.status.AnalysisProgressChip
 import androidx.compose.material.icons.Icons
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.material.icons.rounded.Refresh
@@ -120,6 +121,10 @@ fun SearchResultsScreen(initial: SearchQuery, nav: SearchResultsNav, viewModel: 
     var sheet by rememberSaveable { mutableStateOf<Sheet?>(null) }
     var customPeriod by rememberSaveable { mutableStateOf(false) }
     val gridState = rememberLazyGridState()
+    // 격자 열(S2-03): 기본 4열, 큰 화면 설정이면 3열. 핀치로 3/4/6열.
+    val defaultColumns = PotoqTheme.dimens.defaultGridColumns
+    var columns by rememberSaveable(defaultColumns) { mutableIntStateOf(defaultColumns) }
+    val step = GridStep.from(columns, monthly = false)
     val periodWords = PeriodWord.entries.associateWith { stringResource(it.label) }
 
     HideAppBottomBar(selectionMode)
@@ -138,6 +143,14 @@ fun SearchResultsScreen(initial: SearchQuery, nav: SearchResultsNav, viewModel: 
     }
 
     val q = query ?: return
+    // 정렬을 바꾸면 처음부터 본다(뷰어에서 돌아올 때는 자리 유지).
+    var lastSort by rememberSaveable { mutableStateOf(q.sort) }
+    LaunchedEffect(q.sort) {
+        if (q.sort != lastSort) {
+            lastSort = q.sort
+            gridState.scrollToItem(0)
+        }
+    }
     val f = q.filter
     val r = result
     val focusManager = LocalFocusManager.current
@@ -205,22 +218,32 @@ fun SearchResultsScreen(initial: SearchQuery, nav: SearchResultsNav, viewModel: 
             }
         }
 
-        // "6장" + 분석 칩 ··· 정렬 · 앨범으로 저장. 목록 밖에 고정(선택을 끝낸 뒤에도 스크롤에 밀려 사라지지 않게).
+        // "81장 · 1,232/1,988장에서" ··· 정렬 · 앨범으로 저장. 목록 밖에 고정(선택을 끝낸 뒤에도 스크롤에 밀려 사라지지 않게).
         if (!selectionMode && r != null && !r.isEmpty) {
             Row(
                 Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(start = 16.dp, end = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Text(PotoqFormat.photos(r.count), style = MaterialTheme.typography.titleSmall, softWrap = false)
-                if (banner == null) AnalysisProgressChip(status, nav.openAnalysisSettings, compact = true)
-                // 보는 동안 새로 맞는 사진이 생기면 자리를 바꾸지 않고 이 버튼만 보인다.
-                if (hasUpdate) {
-                    IconButton(onClick = viewModel::refresh) {
-                        Icon(Icons.Rounded.Refresh, stringResource(R.string.refresh_results), tint = MaterialTheme.colorScheme.primary)
+                Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
+                    Text(PotoqFormat.photos(r.count), style = MaterialTheme.typography.titleSmall, softWrap = false)
+                    // 분석 중에만 "· 분석한/전체장에서"(S2-06). 끝나면 사라진다. 숫자라 줄이지 않고 필요하면 줄바꿈.
+                    val coverage = status?.coverage ?: r.coverage
+                    if (r.semanticAvailable && !coverage.isComplete) {
+                        Text(
+                            stringResource(R.string.results_of_analyzed, PotoqFormat.number(coverage.analyzed), PotoqFormat.photos(coverage.total)),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.weight(1f, fill = false).padding(start = 6.dp),
+                        )
+                    }
+                    // 보는 동안 새로 맞는 사진이 생기면 자리를 바꾸지 않고 이 버튼만 보인다.
+                    if (hasUpdate) {
+                        IconButton(onClick = viewModel::refresh) {
+                            Icon(Icons.Rounded.Refresh, stringResource(R.string.refresh_results), tint = MaterialTheme.colorScheme.primary)
+                        }
                     }
                 }
-                Spacer(Modifier.weight(1f))
                 SortButton(q.sort, viewModel::setSort)
                 // 큰 글씨에서는 한 줄에 다 안 들어가므로 아이콘만(이름은 TalkBack).
                 if (LocalDensity.current.fontScale > 1.15f) {
@@ -250,28 +273,41 @@ fun SearchResultsScreen(initial: SearchQuery, nav: SearchResultsNav, viewModel: 
                                 stringResource(R.string.no_results),
                                 actionLabel = if (f.hasConditions()) stringResource(R.string.clear_conditions) else null,
                                 onAction = viewModel::clearConditions,
-                                extra = { if (banner == null) AnalysisProgressChip(status, nav.openAnalysisSettings) },
                             )
                         }
                     }
                 }
                 else -> LazyVerticalGrid(
-                    columns = GridCells.Fixed(3),
+                    columns = GridCells.Fixed(step.columns),
                     state = gridState,
-                    horizontalArrangement = Arrangement.spacedBy(2.dp),
-                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                    horizontalArrangement = Arrangement.spacedBy(step.gap.dp),
+                    verticalArrangement = Arrangement.spacedBy(step.gap.dp),
                     contentPadding = PaddingValues(bottom = 96.dp),
-                    modifier = Modifier.fillMaxSize(),
+                    modifier = Modifier.fillMaxSize().pinchColumns({ step }) { next ->
+                        columns = next.columns
+                        viewModel.onGridStep(next.columns)
+                    },
                 ) {
                     banner?.let { b -> fullSpan("banner") { ResultBanner(b, viewModel, nav) } }
-                    val below: (@androidx.compose.runtime.Composable (MediaItem) -> Unit)? = if (hasSnippets) {
+                    // 6열은 칸이 좁아 글자 미리보기를 빼고 사진만.
+                    val below: (@androidx.compose.runtime.Composable (MediaItem) -> Unit)? = if (hasSnippets && step.columns < 6) {
                         { item -> Snippet(hitOf[item.ref]) }
                     } else {
                         null
                     }
-                    val shown: List<MediaRef> = r.groups.flatMap { g -> g.hits.map { it.item.ref } } +
+                    val sizePx = if (step.columns >= 6) MediaImages.SMALL else MediaImages.LARGE
+                    val flat = flatByScore(r)
+                    val shown: List<MediaRef> = (flat?.map { it.item.ref } ?: r.groups.flatMap { g -> g.hits.map { it.item.ref } }) +
                         if (othersOpen) r.others.map { it.item.ref } else emptyList()
-                    r.groups.forEach { g ->
+                    if (flat != null) {
+                        mediaCells(
+                            flat.map { it.item }, "c", selection, selectionMode,
+                            onOpen = { nav.openViewer(shown, it.ref) },
+                            onSelectionChange = viewModel::setSelection,
+                            sizePx = sizePx,
+                            below = below,
+                        )
+                    } else r.groups.forEach { g ->
                         val items = g.hits.map { it.item }
                         val (lead, rest) = PotoqFormat.dayHeaderWithCount(g.dayKey, items.size)
                         mediaHeader("g${g.dayKey}", lead, rest, selection.stateOf(items.map { it.ref })) {
@@ -281,7 +317,7 @@ fun SearchResultsScreen(initial: SearchQuery, nav: SearchResultsNav, viewModel: 
                             items, "c", selection, selectionMode,
                             onOpen = { nav.openViewer(shown, it.ref) },
                             onSelectionChange = viewModel::setSelection,
-                            sizePx = MediaImages.LARGE,
+                            sizePx = sizePx,
                             below = below,
                         )
                     }
@@ -298,7 +334,7 @@ fun SearchResultsScreen(initial: SearchQuery, nav: SearchResultsNav, viewModel: 
                                 r.others.map { it.item }, "o", selection, selectionMode,
                                 onOpen = { nav.openViewer(shown, it.ref) },
                                 onSelectionChange = viewModel::setSelection,
-                                sizePx = MediaImages.LARGE,
+                                sizePx = sizePx,
                                 below = below,
                             )
                         }

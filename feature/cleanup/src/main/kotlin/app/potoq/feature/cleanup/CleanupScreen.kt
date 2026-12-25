@@ -34,7 +34,6 @@ import app.potoq.core.model.CleanupKind
 import app.potoq.core.model.CleanupSummary
 import app.potoq.core.ui.format.PotoqFormat
 import app.potoq.core.ui.image.MediaThumbnail
-import app.potoq.core.ui.status.AnalysisProgressChip
 import app.potoq.core.ui.status.StatusBanner
 import app.potoq.core.ui.status.StatusBannerActions
 
@@ -65,8 +64,8 @@ fun CleanupScreen(nav: CleanupNav, viewModel: CleanupViewModel = hiltViewModel()
     Column(Modifier.fillMaxSize()) {
         PotoqTopBar(
             title = stringResource(R.string.cleanup_title),
+            // 분석 진행은 사진 탭 배너와 설정에만(S2-26).
             actions = {
-                if (banner == null) AnalysisProgressChip(status, nav.openAnalysisSettings)
                 CleanupMenu(params.olderThanDays, viewModel, nav)
             },
         )

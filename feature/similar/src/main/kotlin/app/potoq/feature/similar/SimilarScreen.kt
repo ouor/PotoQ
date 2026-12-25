@@ -59,7 +59,6 @@ import app.potoq.core.ui.image.MediaImages
 import app.potoq.core.ui.image.MediaThumbnail
 import app.potoq.core.ui.selection.SelectionEffects
 import app.potoq.core.ui.permission.rememberManageMediaPrompt
-import app.potoq.core.ui.status.AnalysisProgressChip
 import app.potoq.core.ui.status.StatusBanner
 import app.potoq.core.ui.status.StatusBannerActions
 import app.potoq.core.model.MediaRefs
@@ -122,8 +121,8 @@ fun SimilarScreen(basis: SimilarBasis, nav: SimilarNav, viewModel: SimilarViewMo
                         Text(stringResource(R.string.similar_title), style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.MiddleEllipsis)
                     }
                 },
+                // 분석 진행은 사진 탭 배너와 설정에만(S2-26).
                 actions = {
-                    if (banner == null) AnalysisProgressChip(status, nav.openAnalysisSettings, compact = true)
                     if (r != null && !r.isEmpty) TextButton(onClick = viewModel::startSelection) { Text(stringResource(R.string.similar_select)) }
                 },
             )
@@ -141,7 +140,6 @@ fun SimilarScreen(basis: SimilarBasis, nav: SimilarNav, viewModel: SimilarViewMo
                             stringResource(R.string.similar_not_ready),
                             actionLabel = stringResource(R.string.similar_analyze_now),
                             onAction = viewModel::analyzeNow,
-                            extra = { if (banner == null) AnalysisProgressChip(status, nav.openAnalysisSettings) },
                         )
                     }
                 }

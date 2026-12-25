@@ -1,5 +1,9 @@
 package app.potoq.feature.similar
 
+import androidx.compose.material.icons.rounded.LinkOff
+import androidx.compose.material.icons.rounded.Link
+import androidx.compose.material.icons.Icons
+import androidx.compose.ui.graphics.Color
 import android.content.res.Configuration
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -23,7 +27,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -106,8 +109,20 @@ fun CompareScreen(args: CompareArgs, onClose: (keep: List<MediaRef>?) -> Unit, v
                         style = MaterialTheme.typography.titleMedium,
                         modifier = Modifier.weight(1f).padding(start = 12.dp),
                     )
-                    Text(stringResource(R.string.compare_sync), style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(end = 12.dp))
-                    Switch(checked = sync, onCheckedChange = viewModel::setSync)
+                    // 사슬 아이콘 토글(9.4). 켜면 primaryContainer 로 채운다.
+                    Surface(
+                        checked = sync,
+                        onCheckedChange = viewModel::setSync,
+                        shape = CircleShape,
+                        color = if (sync) MaterialTheme.colorScheme.primaryContainer else Color.Transparent,
+                        contentColor = if (sync) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.heightIn(min = 48.dp),
+                    ) {
+                        Row(Modifier.padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Icon(if (sync) Icons.Rounded.Link else Icons.Rounded.LinkOff, null, Modifier.size(20.dp))
+                            Text(stringResource(R.string.compare_sync), style = MaterialTheme.typography.labelLarge)
+                        }
+                    }
                 }
                 Panes(
                     list = list,

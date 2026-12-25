@@ -37,10 +37,9 @@
     <string name="pick_grid">모아 보기</string>
     <string name="pick_single">한 장씩</string>
     <string name="pick_compare">비교</string>
-    <string name="pick_kept">남김 %1$s</string>
     <string name="pick_skip">건너뛰기</string>
     <string name="pick_keep">남기기</string>
-    <string name="pick_discard">정리 후보</string>
+    <string name="pick_discard">지우기</string>
     <string name="pick_undo">되돌리기</string>
     <string name="pick_position">%1$d / %2$d장</string>
     <string name="pick_sub">%1$s · %2$s</string>

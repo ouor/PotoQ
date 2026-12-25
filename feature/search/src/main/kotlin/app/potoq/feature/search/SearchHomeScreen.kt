@@ -48,7 +48,6 @@ import app.potoq.core.model.SearchQuery
 import app.potoq.core.ui.format.AlbumNames
 import app.potoq.core.ui.format.PotoqFormat
 import app.potoq.core.ui.image.MediaThumbnail
-import app.potoq.core.ui.status.AnalysisProgressChip
 import app.potoq.core.ui.status.StatusBanner
 import app.potoq.core.ui.status.StatusBannerActions
 
@@ -98,9 +97,8 @@ fun SearchHomeScreen(nav: SearchNav, viewModel: SearchHomeViewModel = hiltViewMo
 
     Column(Modifier.fillMaxSize()) {
         PotoqTopBar(
+            // 분석 진행은 사진 탭 배너와 설정에만(S2-26).
             title = stringResource(R.string.search_title),
-            // 상태는 한 줄만: 분석 파일 배너가 있으면 분석 칩은 숨긴다.
-            actions = { if (banner == null) AnalysisProgressChip(status, nav.openAnalysisSettings, Modifier.padding(end = 8.dp)) },
         )
         if (access == app.potoq.core.model.AccessLevel.NONE) {
             NoMediaAccess(viewModel::refreshPermission)

@@ -22,9 +22,9 @@
 
     <string name="chip_period">기간</string>
     <string name="chip_kind">종류</string>
-    <string name="chip_source">출처</string>
+    <string name="chip_source">폴더</string>
     <string name="chip_album">앨범</string>
-    <string name="chip_sent">보냄</string>
+    <string name="chip_sent">보낸 사진</string>
     <string name="chip_more">%1$s +%2$d</string>
     <string name="kind_photo">사진</string>
     <string name="kind_video">동영상</string>
@@ -35,8 +35,8 @@
     <string name="source_screenshot">스크린샷</string>
     <string name="source_download">다운로드</string>
     <string name="source_other">기타 폴더</string>
-    <string name="sent_not">안 보낸 것만</string>
-    <string name="sent_only">보낸 것만</string>
+    <string name="sent_not">안 보낸 사진</string>
+    <string name="sent_only">보낸 사진</string>
     <string name="sent_any">전체</string>
     <string name="period_today">오늘</string>
     <string name="period_this_week">이번 주</string>
@@ -63,4 +63,5 @@
     <string name="analysis_zero">분석 0%</string>
     <string name="analyze_now">지금 분석</string>
     <string name="voice_unavailable">음성 입력 없음</string>
+    <string name="results_of_analyzed">· %1$s/%2$s에서</string>
 </resources>

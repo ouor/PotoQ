@@ -9,7 +9,7 @@
     <string name="similar_not_ready">분석 전</string>
     <string name="similar_analyze_now">지금 분석</string>
     <string name="similar_received">받은 사진</string>
-    <string name="similar_more_originals">다른 후보 %1$s</string>
+    <string name="similar_more_originals">다른 원본 %1$s</string>
     <string name="original_times">원본 · %1$d배 큼</string>
     <string name="original_size">원본 · 용량 %1$d배</string>
     <string name="original_plain">원본</string>
@@ -17,9 +17,8 @@
     <string name="added_basket">바구니에 담음</string>
 
     <string name="compare_title">%1$s 비교</string>
-    <string name="compare_sync">확대 같이</string>
+    <string name="compare_sync">같이 확대</string>
     <string name="compare_trash">%1$s 휴지통으로 · %2$s</string>
-    <string name="compare_keep">남김</string>
     <string name="compare_keep_a11y">%1$s, 남기기</string>
     <string name="source_camera">카메라</string>
     <string name="source_kakao">카카오톡</string>
