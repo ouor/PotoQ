@@ -15,6 +15,9 @@
     <string name="ds_percent">%1$d%%</string>
     <string name="ds_analysis_chip_a11y">사진 분석 %1$d퍼센트, 설정 열기</string>
     <string name="ds_sent">보낸 사진</string>
+    <string name="ds_in_album">내 앨범에 있음</string>
+    <string name="ds_keep_mark">남길 사진</string>
+    <string name="ds_trash_mark">지울 사진</string>
     <string name="ds_sharp">선명</string>
     <string name="ds_mic">음성 입력</string>
     <string name="ds_clear">지우기</string>
