@@ -65,6 +65,9 @@ class FakeSettingsContractTest : SettingsRepositoryContract() {
 class FakeAlbumOverviewSpeedTest {
     @org.junit.Test
     fun overviewIsQuickOnLargeLibrary() = kotlinx.coroutines.runBlocking {
+        // 한 번 데워 둔다(클래스 로딩·JIT): 병렬 빌드가 많을 때 첫 실행만 한도를 넘는 일이 있었다(팀장 판정, 한도 1,500 ms 유지).
+        // 데우기는 다른 인스턴스로: 같은 인스턴스면 캐시가 재는 값을 가린다.
+        FakeDomain(FakeScenario(library = LibrarySize.entries.last())).albums.albums().first()
         val f = FakeDomain(FakeScenario(library = LibrarySize.entries.last()))
         val start = System.nanoTime()
         val overview = f.albums.albums().first()
