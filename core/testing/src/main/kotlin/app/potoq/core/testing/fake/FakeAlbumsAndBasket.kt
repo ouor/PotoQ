@@ -30,7 +30,9 @@ import app.potoq.core.model.TimelineRow
 import app.potoq.core.model.TrashSummary
 import app.potoq.core.testing.paging.asPagingFlow
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -73,14 +75,14 @@ class FakeAlbumRepository @Inject constructor(private val world: FakeWorld) : Al
             archive = summary(s, AlbumId.Basic(BasicAlbum.ARCHIVE))!!,
             trash = TrashSummary(trash.size, trash.sumOf { it.item.sizeBytes }),
         )
-    }.distinctUntilChanged()
+    }.distinctUntilChanged().flowOn(Dispatchers.Default) // 전체 사진을 훑는 계산: 메인 스레드에서 돌면 ANR
 
-    override fun album(id: AlbumId): Flow<AlbumSummary?> = world.both.map { (s, _) -> summary(s, id) }.distinctUntilChanged()
+    override fun album(id: AlbumId): Flow<AlbumSummary?> = world.both.map { (s, _) -> summary(s, id) }.distinctUntilChanged().flowOn(Dispatchers.Default)
 
     private fun inAlbum(id: AlbumId, filter: MediaFilter) = filter.copy(album = id, includeArchived = true)
 
     override fun layout(id: AlbumId, filter: MediaFilter): Flow<TimelineLayout> =
-        world.both.map { (s, _) -> world.timelineOf(s, inAlbum(id, filter)).first }.distinctUntilChanged()
+        world.both.map { (s, _) -> world.timelineOf(s, inAlbum(id, filter)).first }.distinctUntilChanged().flowOn(Dispatchers.Default)
 
     override fun items(id: AlbumId, filter: MediaFilter): Flow<PagingData<TimelineRow>> =
         world.both.map { (s, _) -> world.timelineOf(s, inAlbum(id, filter)).second }.distinctUntilChanged().flatMapLatest { it.asPagingFlow() }
@@ -179,7 +181,7 @@ internal fun placeSuggestions(world: FakeWorld, s: FakeWorld.State): List<PlaceS
 
 @Singleton
 class FakePlaceRepository @Inject constructor(private val world: FakeWorld) : PlaceRepository {
-    override fun suggestions(): Flow<List<PlaceSuggestion>> = world.both.map { (s, _) -> placeSuggestions(world, s) }.distinctUntilChanged()
+    override fun suggestions(): Flow<List<PlaceSuggestion>> = world.both.map { (s, _) -> placeSuggestions(world, s) }.distinctUntilChanged().flowOn(Dispatchers.Default)
 
     override suspend fun accept(id: Long, name: String, extraRefs: Collection<MediaRef>): Long {
         require(name.isNotBlank()) { "album name is blank" }

@@ -19,7 +19,11 @@ import kotlinx.coroutines.CoroutineDispatcher
 import javax.inject.Singleton
 
 object PotoqDatabases {
-    /** 실제 DB. WAL + 번들 SQLite(기기 SQLite 버전 차이 제거). 파괴적 마이그레이션 없음. */
+    /**
+     * 실제 DB. WAL + 번들 SQLite(기기 SQLite 버전 차이 제거).
+     * 첫 공개 배포 전까지 스키마는 v1 에 머문다(DATABASE.md). 그동안 스키마가 바뀌면 개발 설치본은 identity hash 가 달라
+     * 열리지 않으므로, **디버그 빌드(앱이 debuggable)에서만** 지우고 새로 만든다. 릴리스에는 파괴적 대체가 없다.
+     */
     fun build(context: Context, io: CoroutineDispatcher, name: String? = PotoqDatabase.NAME): PotoqDatabase {
         val builder = if (name == null) {
             Room.inMemoryDatabaseBuilder(context, PotoqDatabase::class.java)
@@ -31,8 +35,13 @@ object PotoqDatabases {
             .setQueryCoroutineContext(io)
             .setJournalMode(RoomDatabase.JournalMode.WRITE_AHEAD_LOGGING)
             .addCallback(SeedCallback)
+            .apply { if (isDebuggable(context)) fallbackToDestructiveMigration(dropAllTables = true) }
             .build()
     }
+
+    /** 앱 빌드 종류로 판단(라이브러리 BuildConfig 는 앱의 빌드 종류와 다를 수 있다). */
+    private fun isDebuggable(context: Context): Boolean =
+        context.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE != 0
 
     /** 분류 앨범 5개(A-03). 영수증·서류는 기본 보호(A-09). query_json = 분류 코드. */
     internal object SeedCallback : RoomDatabase.Callback() {
