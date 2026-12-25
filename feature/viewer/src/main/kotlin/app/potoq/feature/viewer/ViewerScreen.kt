@@ -88,7 +88,6 @@ import androidx.paging.compose.collectAsLazyPagingItems
 import androidx.paging.compose.itemKey
 import app.potoq.core.designsystem.PotoqTheme
 import app.potoq.core.designsystem.PotoqViewerTheme
-import app.potoq.core.designsystem.component.SegmentedToggle
 import app.potoq.core.designsystem.component.PotoqFileNameText
 import app.potoq.core.designsystem.component.BarAction
 import app.potoq.core.designsystem.component.ConfirmDialog
@@ -125,6 +124,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 import me.saket.telephoto.zoomable.ZoomSpec
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.ui.platform.testTag
 import androidx.compose.foundation.layout.statusBarsPadding
 import kotlin.math.roundToInt
@@ -369,16 +369,31 @@ private fun ViewerContent(nav: ViewerNav, viewModel: ViewerViewModel, tapped: Me
             val ready = !pagerMoving && (pagerRef == null || pagerRef == ref)
             val keepSet = reviewKeep
             if (keepSet != null) {
-                // 정리 검토에서 연 뷰어: 동작 막대 대신 이 사진의 표지만(남기기 | 지우기). 바꾸면 검토 화면 표지에 그대로.
+                // 정리 검토·고르기에서 연 뷰어(2B-03): 동작 막대 대신 토글 하나 — 36dp DeleteCheck + "지우기".
+                // 체크 = 지울 사진. 크게 보는 화면이라 사진은 흐리지 않는다. 바꾸면 검토 화면 표지에 그대로.
+                val delete = ref !in keepSet
+                val haptics = androidx.compose.ui.platform.LocalHapticFeedback.current
                 Box(
                     Modifier.fillMaxWidth().background(PotoqTheme.colors.photoScrimBottom).navigationBarsPadding().padding(16.dp),
                     contentAlignment = Alignment.Center,
                 ) {
-                    SegmentedToggle(
-                        options = listOf(stringResource(R.string.v_review_keep), stringResource(R.string.v_review_discard)),
-                        selectedIndex = if (ref in keepSet) 0 else 1,
-                        onSelect = { if (ready) viewModel.setReviewKeep(ref, keep = it == 0) },
-                    )
+                    Row(
+                        Modifier
+                            .clip(CircleShape)
+                            .toggleable(value = delete, role = androidx.compose.ui.semantics.Role.Checkbox) {
+                                if (ready) {
+                                    haptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.SegmentTick)
+                                    viewModel.setReviewKeep(ref, keep = !it)
+                                }
+                            }
+                            .heightIn(min = 48.dp)
+                            .padding(horizontal = 12.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        app.potoq.core.designsystem.component.DeleteCheck(delete, size = 36.dp)
+                        Text(stringResource(R.string.v_review_discard), color = Color.White, style = MaterialTheme.typography.titleSmall)
+                    }
                 }
                 return@AnimatedVisibility
             }

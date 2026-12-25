@@ -44,6 +44,5 @@
     <string name="v_to_album">앨범에</string>
     <string name="v_info">정보</string>
     <string name="v_similar_wait">비슷한 사진 · 받는 중 %1$s</string>
-    <string name="v_review_keep">남기기</string>
     <string name="v_review_discard">지우기</string>
 </resources>

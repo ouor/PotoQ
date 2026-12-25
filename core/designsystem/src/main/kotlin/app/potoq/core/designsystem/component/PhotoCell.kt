@@ -25,6 +25,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.Brush
@@ -42,7 +43,7 @@ import app.potoq.core.designsystem.preview.PreviewSurface
 import app.potoq.core.designsystem.theme.PotoqMotion
 
 /**
- * 고르기·검토·비교 표지(10.2 M7·M8, KeepMark/TrashMark): 남길 사진 / 지울 사진 두 상태뿐("아직 안 고름" 없음).
+ * 고르기·검토·비교 표지(10.2 M7·M8, [DeleteCheck]): 지울 사진(체크) / 남길 사진(빈 원) 두 상태뿐("아직 안 고름" 없음).
  * [NONE] = 고르기 밖.
  */
 enum class PickMark {
@@ -113,13 +114,14 @@ fun PhotoCellFrame(
         val shaped = if (inset > 0.dp) inner.padding(inset).clip(RoundedCornerShape(12.dp)) else inner
         Box(if (placeholder) shaped.background(PotoqTheme.colors.photoPlaceholder) else shaped, content = image)
         if (pick != PickMark.NONE) {
-            // 지울 사진: 사진 42% 만 보이게(검정 58%), 남길 사진: 칸 안쪽 3dp primary 테두리. 바뀔 때 120ms.
-            val dim by animateFloatAsState(if (pick == PickMark.TRASH) 0.58f else 0f, tween(120), label = "pickDim")
+            // 체크 = 지울 사진(2B-03, L-marks-delete): 사진 70% 불투명(검정 30%) + 칸 안쪽 3dp primary 테두리.
+            // 남길 사진은 원래 밝기, 테두리 없음. 바뀔 때 120ms.
+            val dim by animateFloatAsState(if (pick == PickMark.TRASH) 0.3f else 0f, tween(120), label = "pickDim")
             if (dim > 0f) Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = dim)))
-            if (pick == PickMark.KEEP) Box(Modifier.fillMaxSize().border(3.dp, MaterialTheme.colorScheme.primary))
+            if (pick == PickMark.TRASH) Box(Modifier.fillMaxSize().border(3.dp, MaterialTheme.colorScheme.primary))
         }
-        // 한 모서리에 표지 하나: 고르기 표지가 오른쪽 위를 쓰면 동영상·모션 표지는 그리지 않는다.
-        val showPlay = pick == PickMark.NONE && (state.durationText != null || state.motion)
+        // 한 모서리에 표지 하나: 고르기 표지는 왼쪽 위(10.2), 동영상·모션(오른쪽 위)은 그대로.
+        val showPlay = state.durationText != null || state.motion
         val anyBadge = showPlay || state.favorite || state.sent || state.inAlbum
         if (anyBadge) ClampFontScale(1.3f) {
             if (showPlay) {
@@ -161,28 +163,54 @@ fun PhotoCellFrame(
         if (state.selectionMode) {
             SelectionCircle(state.selected, Modifier.align(Alignment.TopStart).padding(4.dp))
         }
-        when (pick) {
-            PickMark.KEEP -> KeepMark(Modifier.align(Alignment.TopEnd).padding(6.dp))
-            PickMark.TRASH -> TrashMark(Modifier.align(Alignment.TopEnd).padding(6.dp))
-            else -> Unit
+        if (pick != PickMark.NONE) DeleteCheck(pick == PickMark.TRASH, Modifier.align(Alignment.TopStart).padding(6.dp))
+    }
+}
+
+/**
+ * DeleteCheck(10.5, 10.2 M7·M8): **체크 = 지울 사진**. 고르기·검토·비교·뷰어 토글의 유일한 선택 표현.
+ * - 켬(지울 사진): primary 채운 원 + 체크, 흰 2dp 테두리.
+ * - 끔(남길 사진): 빈 원 — 흰 2dp 테두리 + 바깥 1dp 검정 30% 선 + 그림자(y 1dp, blur 4dp, 검정 50%) + 안쪽 검정 30%.
+ *   밝은 사진 위에서도 보인다.
+ * 원 채움은 120ms. 사진 흐림·칸 테두리는 [PhotoCellFrame] 이 그린다(뷰어는 흐리지 않는다).
+ * TalkBack: "지울 사진" / "남길 사진". 진동(SegmentTick)은 누르는 쪽이 낸다.
+ */
+@Composable
+fun DeleteCheck(checked: Boolean, modifier: Modifier = Modifier, size: androidx.compose.ui.unit.Dp = 28.dp) {
+    val label = stringResource(if (checked) R.string.ds_trash_mark else R.string.ds_keep_mark)
+    val fill by animateFloatAsState(if (checked) 1f else 0f, tween(120), label = "deleteCheck")
+    val primary = MaterialTheme.colorScheme.primary
+    Box(
+        modifier
+            .size(size)
+            .semantics { contentDescription = label }
+            .shadow(if (checked) 0.dp else 2.dp, CircleShape, ambientColor = Color.Black.copy(alpha = 0.5f), spotColor = Color.Black.copy(alpha = 0.5f))
+            .border(1.dp, Color.Black.copy(alpha = 0.3f * (1f - fill)), CircleShape)
+            .padding(1.dp)
+            .background(androidx.compose.ui.graphics.lerp(Color.Black.copy(alpha = 0.3f), primary, fill), CircleShape)
+            .border(2.dp, PotoqTheme.colors.onPhoto, CircleShape),
+        contentAlignment = Alignment.Center,
+    ) {
+        if (fill > 0f) {
+            Icon(
+                PotoqIcons.Check,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onPrimary.copy(alpha = fill),
+                modifier = Modifier.size(size * 0.64f),
+            )
         }
     }
 }
 
-/** M7 남길 사진: primary 원 + 체크(흰 2dp 테두리). 칸 테두리는 [PhotoCellFrame] 이 그린다. */
+/** cycle 2 이름. 2B-03 부터 남길 사진은 빈 원([DeleteCheck] 끔). */
+@Deprecated("2B-03: DeleteCheck(checked = false)", ReplaceWith("DeleteCheck(false, modifier, size)"))
 @Composable
-fun KeepMark(modifier: Modifier = Modifier, size: androidx.compose.ui.unit.Dp = 28.dp) {
-    val label = stringResource(R.string.ds_keep_mark)
-    CheckCircle(MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.onPrimary, size, modifier.semantics { contentDescription = label })
-}
+fun KeepMark(modifier: Modifier = Modifier, size: androidx.compose.ui.unit.Dp = 28.dp) = DeleteCheck(false, modifier, size)
 
-/** M8 지울 사진: 검정 55% 원 + delete 18dp(28dp 기준). 사진 흐림은 [PhotoCellFrame] 이 그린다. */
+/** cycle 2 이름. 2B-03 부터 지울 사진은 체크([DeleteCheck] 켬). */
+@Deprecated("2B-03: DeleteCheck(checked = true)", ReplaceWith("DeleteCheck(true, modifier, size)"))
 @Composable
-fun TrashMark(modifier: Modifier = Modifier, size: androidx.compose.ui.unit.Dp = 28.dp) {
-    Box(modifier.size(size).background(Color.Black.copy(alpha = 0.55f), CircleShape), contentAlignment = Alignment.Center) {
-        Icon(PotoqIcons.Delete, contentDescription = stringResource(R.string.ds_trash_mark), tint = Color.White, modifier = Modifier.size(size * 0.64f))
-    }
-}
+fun TrashMark(modifier: Modifier = Modifier, size: androidx.compose.ui.unit.Dp = 28.dp) = DeleteCheck(true, modifier, size)
 
 /** 선택 원 24dp: 미선택 = 흰 테두리 빈 원, 선택 = primary 원 + 체크. */
 @Composable

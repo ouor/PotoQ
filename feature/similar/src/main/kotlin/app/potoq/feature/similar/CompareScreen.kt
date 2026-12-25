@@ -61,8 +61,7 @@ import app.potoq.core.designsystem.PotoqTheme
 import app.potoq.core.designsystem.PotoqViewerTheme
 import app.potoq.core.designsystem.component.PhotoBadge
 import app.potoq.core.designsystem.component.PotoqBigButton
-import app.potoq.core.designsystem.component.KeepMark
-import app.potoq.core.designsystem.component.TrashMark
+import app.potoq.core.designsystem.component.DeleteCheck
 import app.potoq.core.designsystem.icon.PotoqIcons
 import app.potoq.core.model.MediaItem
 import app.potoq.core.model.MediaRef
@@ -177,7 +176,6 @@ private fun ComparePane(item: MediaItem, kept: Boolean, zoom: PaneZoom, onToggle
     val shape = RoundedCornerShape(8.dp)
     val context = LocalContext.current
     val time = remember(item.takenAt) { timeWithSeconds(item.takenAt) }
-    val keepLabel = stringResource(R.string.compare_keep_a11y, time)
     var size by remember { mutableStateOf(IntSize.Zero) }
     val request = remember(item.ref) {
         ImageRequest.Builder(context).data(MediaImages.contentUri(item.ref)).size(1440).build()
@@ -188,9 +186,10 @@ private fun ComparePane(item: MediaItem, kept: Boolean, zoom: PaneZoom, onToggle
             .background(PotoqTheme.colors.photoPlaceholder)
             .onSizeChanged { size = it }
             .semantics(mergeDescendants = true) {
-                contentDescription = keepLabel
+                // 칸 = 체크 상자(체크 = 지울 사진, 2B-03). 상태 말("지울 사진"/"남길 사진")은 DeleteCheck 가 붙인다.
+                contentDescription = time
                 role = Role.Checkbox
-                selected = kept
+                selected = !kept
             }
             .pointerInput(zoom) {
                 detectTapGestures(onTap = { onToggle() }, onDoubleTap = { zoom.toggle(it, size) })
@@ -211,14 +210,12 @@ private fun ComparePane(item: MediaItem, kept: Boolean, zoom: PaneZoom, onToggle
                 translationY = zoom.offset.y
             },
         )
-        // 10.2 표지: 남길 사진 = primary 3dp 테두리 + KeepMark, 지울 사진 = TrashMark.
-        // 비교 화면이라 지울 사진도 어둡게 덮지 않는다(가장자리·초점을 그대로 견준다).
-        if (kept) Box(Modifier.fillMaxSize().border(3.dp, MaterialTheme.colorScheme.primary, shape))
-        if (kept) {
-            KeepMark(Modifier.align(Alignment.TopEnd).padding(8.dp), size = 32.dp)
-        } else {
-            TrashMark(Modifier.align(Alignment.TopEnd).padding(8.dp), size = 32.dp)
-        }
+        // 2B-03 표지(10.2 M7·M8): 체크 = 지울 사진 — 사진 70% 불투명 + primary 3dp 테두리 + 왼쪽 위 DeleteCheck 32dp.
+        // 남길 사진은 원래 밝기 + 빈 원.
+        val dim by androidx.compose.animation.core.animateFloatAsState(if (kept) 0f else 0.3f, androidx.compose.animation.core.tween(120), label = "compareDim")
+        if (dim > 0f) Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = dim)))
+        if (!kept) Box(Modifier.fillMaxSize().border(3.dp, MaterialTheme.colorScheme.primary, shape))
+        DeleteCheck(!kept, Modifier.align(Alignment.TopStart).padding(8.dp), size = 32.dp)
         PhotoBadge(time, null, Modifier.align(Alignment.BottomStart).padding(8.dp))
     }
 }
