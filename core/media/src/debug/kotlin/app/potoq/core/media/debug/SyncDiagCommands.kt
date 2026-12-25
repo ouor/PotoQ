@@ -5,7 +5,9 @@ import app.potoq.core.common.diag.DiagArgs
 import app.potoq.core.common.diag.DiagCommand
 import app.potoq.core.common.log.PotoqLog
 import app.potoq.core.media.log.MediaLog
+import app.potoq.core.media.store.MediaAccess
 import app.potoq.core.media.sync.MediaSyncer
+import app.potoq.core.model.AccessLevel
 import dagger.Binds
 import dagger.Module
 import dagger.hilt.InstallIn
@@ -24,6 +26,7 @@ import javax.inject.Inject
  */
 class SyncCommand @Inject constructor(
     private val syncer: MediaSyncer,
+    private val access: MediaAccess,
     @ApplicationScope private val scope: CoroutineScope,
 ) : DiagCommand {
     override val name = "sync"
@@ -32,6 +35,7 @@ class SyncCommand @Inject constructor(
     override suspend fun run(args: List<String>): String {
         if (args.firstOrNull() != "now") return "err usage: $usage"
         val full = DiagArgs.flag(args, "full")
+        if (access.level() == AccessLevel.NONE) return "err no photo access (sync skipped)"
         val before = syncer.lastStats.value
         scope.launch {
             if (full) syncer.resetSyncState()
