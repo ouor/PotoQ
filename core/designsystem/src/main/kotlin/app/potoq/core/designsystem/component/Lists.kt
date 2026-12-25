@@ -49,9 +49,11 @@ fun SectionHeader(
     actionLabel: String? = null,
     onAction: () -> Unit = {},
     trailing: (@Composable () -> Unit)? = null,
+    inset: Boolean = true,
 ) {
+    // inset=false: 이미 좌우 여백이 있는 목록 안(앨범 그리드 등)에서 칸과 왼쪽 끝을 맞춘다.
     Row(
-        modifier.fillMaxWidth().heightIn(min = 48.dp).padding(start = 16.dp, end = 8.dp, top = 8.dp),
+        modifier.fillMaxWidth().heightIn(min = 48.dp).padding(start = if (inset) 16.dp else 0.dp, end = if (inset) 8.dp else 0.dp, top = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(title, style = MaterialTheme.typography.titleMedium.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.Bold), modifier = Modifier.weight(1f).semantics { heading() })

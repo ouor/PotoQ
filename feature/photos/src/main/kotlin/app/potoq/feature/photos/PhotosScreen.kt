@@ -130,14 +130,16 @@ fun PhotosScreen(nav: PhotosNav, viewModel: PhotosViewModel = hiltViewModel()) {
             PotoqTopBar(
                 title = stringResource(R.string.photos_title),
                 actions = {
-                    SegmentedToggle(
+                    // 볼 사진이 없으면(권한 없음·빈 라이브러리) 거르기·찾기는 숨긴다.
+                    val hasPhotos = access != AccessLevel.NONE && layout?.isEmpty == false
+                    if (hasPhotos) SegmentedToggle(
                         options = listOf(stringResource(R.string.photos_all), stringResource(R.string.photos_only)),
                         selectedIndex = if (photosOnly) 1 else 0,
                         onSelect = { viewModel.setPhotosOnly(it == 1) },
                         compact = true,
                         modifier = Modifier.padding(end = 4.dp),
                     )
-                    TopBarIcon(PotoqIcons.Search, stringResource(R.string.photos_search), nav.openSearch)
+                    if (hasPhotos) TopBarIcon(PotoqIcons.Search, stringResource(R.string.photos_search), nav.openSearch)
                     OverflowMenu(
                         buildList {
                             add(MenuAction(stringResource(R.string.photos_select), viewModel::startSelection))
@@ -173,7 +175,7 @@ fun PhotosScreen(nav: PhotosNav, viewModel: PhotosViewModel = hiltViewModel()) {
                     onStepChange = viewModel::setStep,
                     onToggleDay = viewModel::toggleDay,
                     state = gridState,
-                    topContent = topContent(
+                    topContent = if (selectionMode) null else topContent(
                         access = access,
                         count = currentLayout.mediaCount,
                         banner = banner,

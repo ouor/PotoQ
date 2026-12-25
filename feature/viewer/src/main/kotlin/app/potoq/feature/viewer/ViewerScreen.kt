@@ -1,6 +1,12 @@
 package app.potoq.feature.viewer
 
 import android.content.ClipData
+import kotlin.math.abs
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.awaitEachGesture
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
@@ -135,6 +141,7 @@ private fun ViewerContent(nav: ViewerNav, viewModel: ViewerViewModel) {
     var showText by rememberSaveable { mutableStateOf(false) }
     var pickAlbum by rememberSaveable { mutableStateOf(false) }
     var confirmForever by rememberSaveable { mutableStateOf(false) }
+    var zoomed by remember { mutableStateOf(false) }
 
     val launcher = rememberPlatformRequestLauncher { }
     PlatformConfirmationEffect(pending) { viewModel.onConfirmed(it) }
@@ -157,7 +164,13 @@ private fun ViewerContent(nav: ViewerNav, viewModel: ViewerViewModel) {
         }
     }
 
-    Box(Modifier.fillMaxSize().background(PotoqTheme.colors.viewerBackground)) {
+    Box(
+        Modifier
+            .fillMaxSize()
+            .background(PotoqTheme.colors.viewerBackground)
+            // 확대 안 했을 때만: 위로 밀면 정보, 아래로 쓸면 닫기(SCREENS SC-02).
+            .verticalSwipe(enabled = { !zoomed }, onUp = { showInfo = true }, onDown = nav.back),
+    ) {
         val foreign = viewModel.viewerContext as? ViewerContext.Foreign
         val start = startIndex
         if (foreign != null) {
@@ -187,6 +200,7 @@ private fun ViewerContent(nav: ViewerNav, viewModel: ViewerViewModel) {
                         MediaImages.contentUri(page.ref),
                         placeholderKey = MediaImages.thumbnailKey(page.ref),
                         onTap = { chromeVisible = !chromeVisible },
+                        onZoomedChange = { if (pager.settledPage == index) zoomed = it },
                     )
                 }
             }
@@ -292,8 +306,13 @@ private fun ViewerContent(nav: ViewerNav, viewModel: ViewerViewModel) {
 
 /** 원본 content:// 를 Coil 기본 경로로, telephoto 가 큰 사진을 타일로 나눠 그린다. 썸네일이 자리 그림. */
 @Composable
-private fun ZoomablePhoto(uri: Uri, placeholderKey: String?, onTap: () -> Unit) {
+private fun ZoomablePhoto(uri: Uri, placeholderKey: String?, onTap: () -> Unit, onZoomedChange: (Boolean) -> Unit = {}) {
     val context = LocalContext.current
+    val zoomState = rememberZoomableState(zoomSpec = ZoomSpec(maxZoomFactor = 8f))
+    val currentOnZoomedChange by rememberUpdatedState(onZoomedChange)
+    LaunchedEffect(zoomState) {
+        snapshotFlow { (zoomState.zoomFraction ?: 0f) > 0.01f }.collect { currentOnZoomedChange(it) }
+    }
     val request = remember(uri, placeholderKey) {
         ImageRequest.Builder(context)
             .data(uri)
@@ -304,7 +323,7 @@ private fun ZoomablePhoto(uri: Uri, placeholderKey: String?, onTap: () -> Unit) 
         model = request,
         contentDescription = null,
         modifier = Modifier.fillMaxSize(),
-        state = rememberZoomableImageState(rememberZoomableState(zoomSpec = ZoomSpec(maxZoomFactor = 8f))),
+        state = rememberZoomableImageState(zoomState),
         onClick = { onTap() },
     )
 }
@@ -436,6 +455,7 @@ private fun InfoSheet(item: MediaItem, viewModel: ViewerViewModel, nav: ViewerNa
                     title = stringResource(R.string.v_similar),
                     actionLabel = stringResource(R.string.v_see_all),
                     onAction = { onDismiss(); nav.openSimilar(item.ref) },
+                    inset = false,
                 )
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     items(info.similar, key = { "${it.ref.kind}:${it.ref.id}" }) { s ->
@@ -447,7 +467,7 @@ private fun InfoSheet(item: MediaItem, viewModel: ViewerViewModel, nav: ViewerNa
             }
             if (info.sent.isNotEmpty()) {
                 Spacer(Modifier.height(8.dp))
-                SectionHeader(title = stringResource(R.string.v_sent_history))
+                SectionHeader(title = stringResource(R.string.v_sent_history), inset = false)
                 info.sent.forEach { r ->
                     Row(Modifier.fillMaxWidth().height(48.dp), verticalAlignment = Alignment.CenterVertically) {
                         Icon(PotoqIcons.Sent, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -506,3 +526,28 @@ private fun Context.openWith(item: MediaItem) {
         .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
     runCatching { startActivity(Intent.createChooser(intent, null)) }
 }
+
+/**
+ * 세로로 크게 민 한 손가락 제스처만 본다(Initial 단계에서 엿보기만, 소비하지 않음 → 좌우 넘기기·확대는 그대로).
+ */
+private fun Modifier.verticalSwipe(enabled: () -> Boolean, onUp: () -> Unit, onDown: () -> Unit): Modifier =
+    pointerInput(Unit) {
+        val threshold = 72.dp.toPx()
+        awaitEachGesture {
+            val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+            var dx = 0f
+            var dy = 0f
+            var multi = false
+            do {
+                val event = awaitPointerEvent(PointerEventPass.Initial)
+                if (event.changes.size > 1) multi = true
+                event.changes.firstOrNull { it.id == down.id }?.let {
+                    dx += it.position.x - it.previousPosition.x
+                    dy += it.position.y - it.previousPosition.y
+                }
+            } while (event.changes.any { it.pressed })
+            if (!multi && enabled() && abs(dy) > threshold && abs(dy) > 2 * abs(dx)) {
+                if (dy < 0) onUp() else onDown()
+            }
+        }
+    }

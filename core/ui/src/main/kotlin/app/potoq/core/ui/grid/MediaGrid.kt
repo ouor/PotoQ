@@ -1,5 +1,7 @@
 package app.potoq.core.ui.grid
 
+import androidx.compose.runtime.mutableLongStateOf
+import android.os.SystemClock
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -115,6 +117,8 @@ fun MediaGrid(
     var dragBase by remember { mutableStateOf(MediaSelection.EMPTY) }
     var dragSelecting by remember { mutableStateOf(true) }
     var autoScroll by remember { mutableFloatStateOf(0f) }
+    // 길게 누른 손가락을 떼면 칸의 clickable 도 클릭을 받는다 → 방금 고른 칸이 다시 풀리지 않게 잠깐 무시.
+    var longPressEndedAt by remember { mutableLongStateOf(0L) }
 
     fun itemAt(index: Int): MediaItem? = (rows.peek(index) as? TimelineRow.Cell)?.item
 
@@ -193,8 +197,8 @@ fun MediaGrid(
                             dragSelecting = !(currentSelectionMode && item.ref in currentSelection)
                             applyRange(index, index)
                         },
-                        onDragEnd = { dragStart = null; autoScroll = 0f },
-                        onDragCancel = { dragStart = null; autoScroll = 0f },
+                        onDragEnd = { dragStart = null; autoScroll = 0f; longPressEndedAt = SystemClock.uptimeMillis() },
+                        onDragCancel = { dragStart = null; autoScroll = 0f; longPressEndedAt = SystemClock.uptimeMillis() },
                         onDrag = { change, _ ->
                             val start = dragStart ?: return@detectDragGesturesAfterLongPress
                             val y = change.position.y
@@ -214,10 +218,10 @@ fun MediaGrid(
             items(
                 count = total,
                 key = { index -> gridKey(rows, layout, index) },
-                span = { index -> if (layout.isHeader(index)) GridItemSpan(maxLineSpan) else GridItemSpan(1) },
-                contentType = { index -> if (layout.isHeader(index)) HEADER else CELL },
+                span = { index -> if (index < layout.totalItems && layout.isHeader(index)) GridItemSpan(maxLineSpan) else GridItemSpan(1) },
+                contentType = { index -> if (index < layout.totalItems && layout.isHeader(index)) HEADER else CELL },
             ) { index ->
-                when (val row = rows[index]) {
+                when (val row = if (index < rows.itemCount) rows[index] else null) {
                     is TimelineRow.DayHeader -> Header(row, step, selection, selectionMode, showDayCount, today, monthFirstDays, onToggleDay)
                     is TimelineRow.Cell -> {
                         val item = row.item
@@ -238,13 +242,14 @@ fun MediaGrid(
                                     this.selected = selected
                                 }
                                 .clickable {
+                                    if (dragStart != null || SystemClock.uptimeMillis() - longPressEndedAt < 300) return@clickable
                                     if (selectionMode) onSelectionChange(selection.toggle(item)) else onOpen(item, index)
                                 },
                         ) {
                             MediaThumbnail(item.ref, sizePx = bucket)
                         }
                     }
-                    null -> if (layout.isHeader(index)) Spacer(Modifier.fillMaxWidth().height(48.dp)) else Box(Modifier.aspectRatio(1f))
+                    null -> if (index < layout.totalItems && layout.isHeader(index)) Spacer(Modifier.fillMaxWidth().height(48.dp)) else Box(Modifier.aspectRatio(1f))
                 }
             }
         }
@@ -293,11 +298,12 @@ private fun Header(
     DateHeader(lead = lead, rest = rest, selectState = selectState, onToggleDay = { onToggleDay(row.dayKey) })
 }
 
+// 라이브러리가 줄어든 직후(예: 비움) 지난 프레임의 개수로 키를 물을 수 있다 → 범위 밖이면 자리 키.
 private fun gridKey(rows: LazyPagingItems<TimelineRow>, layout: TimelineLayout, index: Int): Any =
-    when (val row = rows.peek(index)) {
+    when (val row = if (index < rows.itemCount) rows.peek(index) else null) {
         is TimelineRow.DayHeader -> "h_${row.dayKey}"
         is TimelineRow.Cell -> row.item.ref.id
-        null -> if (layout.isHeader(index)) "h_${layout.days[layout.dayPositionAt(index)]}" else "i_$index"
+        null -> if (index < layout.totalItems && layout.isHeader(index)) "h_${layout.days[layout.dayPositionAt(index)]}" else "i_$index"
     }
 
 private fun cellDescription(item: MediaItem): String = buildString {

@@ -99,9 +99,9 @@ fun ConfirmDialog(
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
-        icon = icon?.let { { Icon(it, null) } },
+        icon = icon?.let { { Icon(it, null, tint = if (destructive) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.secondary) } },
         title = { Text(title, textAlign = TextAlign.Center) },
-        text = text?.let { { Text(it) } },
+        text = text?.let { { Text(it, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth()) } },
         confirmButton = {
             TextButton(onClick = onConfirm) {
                 Text(confirmLabel, color = if (destructive) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary)

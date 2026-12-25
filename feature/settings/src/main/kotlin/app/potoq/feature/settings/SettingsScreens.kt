@@ -87,7 +87,7 @@ fun SettingsScreen(nav: SettingsNav, viewModel: SettingsViewModel = hiltViewMode
                     title = if (done) stringResource(R.string.st_analysis_done) else stringResource(R.string.st_analysis_progress, PotoqFormat.percent(a.fraction)),
                     value = buildString {
                         append(stringResource(R.string.st_analysis_count, PotoqFormat.number(a.analyzed), PotoqFormat.number(a.total)))
-                        a.etaMs?.takeIf { !done }?.let { append(" · ").append(stringResource(R.string.st_eta, PotoqFormat.eta(it))) }
+                        a.etaMs?.takeIf { !done }?.let { append(" · ").append(PotoqFormat.eta(it)) }
                     },
                     icon = if (a.charging) PotoqIcons.Charging else PotoqIcons.Image,
                     below = if (done) null else {
@@ -97,12 +97,14 @@ fun SettingsScreen(nav: SettingsNav, viewModel: SettingsViewModel = hiltViewMode
                 SettingsItem(
                     title = stringResource(R.string.st_policy),
                     value = stringResource(if (a.policy == AnalysisPolicy.ALL_NOW) R.string.st_policy_now else R.string.st_policy_charging),
+                    icon = PotoqIcons.Recent,
                     trailing = SettingsTrailing.Chevron,
                     onClick = { policySheet = true },
                 )
-                if (!done) SettingsItem(title = stringResource(R.string.st_analyze_now), onClick = viewModel::analyzeNow)
+                if (!done) SettingsItem(title = stringResource(R.string.st_analyze_now), icon = PotoqIcons.Play, onClick = viewModel::analyzeNow)
                 SettingsItem(
                     title = stringResource(R.string.st_pause),
+                    icon = PotoqIcons.Paused,
                     trailing = SettingsTrailing.Toggle(a.policy == AnalysisPolicy.PAUSED || a.state == AnalysisState.PAUSED && a.pauseReason?.name == "USER") { viewModel.setPaused(it) },
                 )
             }
@@ -110,21 +112,25 @@ fun SettingsScreen(nav: SettingsNav, viewModel: SettingsViewModel = hiltViewMode
             SettingsGroupTitle(stringResource(R.string.st_view))
             SettingsItem(
                 title = stringResource(R.string.st_large),
+                icon = PotoqIcons.LargeScreen,
                 trailing = SettingsTrailing.Toggle(s.largeScreen) { on -> viewModel.update { it.copy(largeScreen = on) } },
             )
             SettingsItem(
                 title = stringResource(R.string.st_start_view),
+                icon = PotoqIcons.TabPhotos,
                 value = stringResource(if (s.photosOnly) R.string.st_photos_only else R.string.st_all),
                 onClick = { viewModel.update { it.copy(photosOnly = !it.photosOnly) } },
             )
             SettingsItem(
                 title = stringResource(R.string.st_dynamic),
+                icon = PotoqIcons.Palette,
                 trailing = SettingsTrailing.Toggle(s.dynamicColor) { on -> viewModel.update { it.copy(dynamicColor = on) } },
             )
 
             SettingsGroupTitle(stringResource(R.string.st_send))
             SettingsItem(
                 title = stringResource(R.string.st_strip_location),
+                icon = PotoqIcons.LocationOff,
                 trailing = SettingsTrailing.Toggle(s.stripLocationByDefault) { on -> viewModel.update { it.copy(stripLocationByDefault = on) } },
             )
 
@@ -217,11 +223,12 @@ fun PrivacyScreen(nav: SettingsNav, viewModel: SettingsViewModel = hiltViewModel
             )
             SettingsItem(title = stringResource(R.string.pv_stats), value = stringResource(R.string.pv_not_collected), icon = PotoqIcons.NoUpload)
             SettingsGroupTitle(stringResource(R.string.pv_results))
-            SettingsItem(title = stringResource(R.string.pv_location), value = stringResource(R.string.pv_this_phone))
-            SettingsItem(title = stringResource(R.string.pv_backup), value = stringResource(R.string.pv_excluded))
+            SettingsItem(title = stringResource(R.string.pv_location), value = stringResource(R.string.pv_this_phone), icon = PotoqIcons.Storage)
+            SettingsItem(title = stringResource(R.string.pv_backup), value = stringResource(R.string.pv_excluded), icon = PotoqIcons.NoUpload)
             SettingsItem(
                 title = stringResource(R.string.pv_clear),
                 titleColor = MaterialTheme.colorScheme.error,
+                icon = PotoqIcons.DeleteForever,
                 onClick = { clearing = true },
             )
         }
@@ -266,8 +273,8 @@ fun NetworkLogScreen(nav: SettingsNav, viewModel: SettingsViewModel = hiltViewMo
         LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(bottom = 24.dp)) {
             item(key = "sum") {
                 BigNumberCard(
-                    stringResource(R.string.pv_network_log),
-                    stringResource(R.string.nl_connections, log.size),
+                    stringResource(R.string.nl_label),
+                    stringResource(R.string.nl_count, log.size),
                 ) {
                     Text(
                         stringResource(R.string.nl_legend, PotoqFormat.bytes(received), PotoqFormat.bytesExact(sent)),

@@ -1,5 +1,9 @@
 package app.potoq.feature.albums
 
+import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.Icon
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -102,11 +106,9 @@ fun AlbumDetailScreen(albumArg: String, nav: AlbumDetailNav, viewModel: AlbumDet
                 title = a?.let(AlbumNames::of) ?: "",
                 subtitle = a?.let {
                     listOfNotNull(
-                        if (it.type != AlbumType.BASIC) AlbumNames.type(it.type) else null,
                         if (it.isProtected) protectedLabel else null,
                         if (it.isArchived) archivedLabel else null,
-                        PotoqFormat.photos(it.count),
-                    ).joinToString(" · ")
+                    ).joinToString(" · ").ifEmpty { null }
                 },
                 onBack = nav.back,
                 actions = {
@@ -142,12 +144,16 @@ fun AlbumDetailScreen(albumArg: String, nav: AlbumDetailNav, viewModel: AlbumDet
                     onSelectionChange = viewModel::setSelection,
                     onStepChange = { step = it },
                     onToggleDay = viewModel::toggleDay,
+                    showDayCount = true,
                     topContent = if (selectionMode) {
                         null
                     } else {
                         {
                             ResultMetaRow(PotoqFormat.photos(l.mediaCount)) {
-                                FilledTonalButton(onClick = viewModel::addAllToBasket) { Text(stringResource(R.string.al_add_all)) }
+                                FilledTonalButton(onClick = viewModel::addAllToBasket) {
+                                    Icon(PotoqIcons.Basket, null, Modifier.size(18.dp))
+                                    Text(stringResource(R.string.al_add_all), modifier = Modifier.padding(start = 6.dp))
+                                }
                             }
                         }
                     },

@@ -78,7 +78,7 @@ fun AlbumsScreen(nav: AlbumsNav, viewModel: AlbumsViewModel = hiltViewModel()) {
         ) {
             albumCells("basics", o.basics, large, nav, onLong = null)
             if (o.categories.isNotEmpty()) {
-                header("h_cat") { SectionHeader(stringResource(R.string.al_categories)) }
+                header("h_cat") { SectionHeader(stringResource(R.string.al_categories), inset = false) }
                 albumRow("r_cat", o.categories, nav) { menuFor = it }
             }
             if (o.places.isNotEmpty() || o.placeSuggestionCount > 0) {
@@ -90,17 +90,18 @@ fun AlbumsScreen(nav: AlbumsNav, viewModel: AlbumsViewModel = hiltViewModel()) {
                         } else {
                             null
                         },
+                        inset = false,
                     )
                 }
                 if (o.places.isNotEmpty()) albumRow("r_place", o.places, nav) { menuFor = it }
             }
             val mine = o.userAlbums + o.smartAlbums
             if (mine.isNotEmpty()) {
-                header("h_mine") { SectionHeader(stringResource(R.string.al_mine)) }
+                header("h_mine") { SectionHeader(stringResource(R.string.al_mine), inset = false) }
                 albumCells("mine", mine, large, nav) { menuFor = it }
             }
             if (o.folders.isNotEmpty()) {
-                header("h_folder") { SectionHeader(stringResource(R.string.al_folders)) }
+                header("h_folder") { SectionHeader(stringResource(R.string.al_folders), inset = false) }
                 albumCells("folder", o.folders, large, nav) { menuFor = it }
             }
             header("archive") {

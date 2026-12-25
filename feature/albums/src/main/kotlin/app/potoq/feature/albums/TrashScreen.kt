@@ -110,10 +110,19 @@ fun TrashScreen(back: () -> Unit, openViewer: (MediaRef) -> Unit, viewModel: Tra
                         val prev = if (i > 0) items.peek(i - 1)?.daysLeft else null
                         val days = items.peek(i)?.daysLeft
                         if (days != null && days != prev) {
+                            // 같은 남은 날짜 묶음의 장수(아직 안 읽힌 칸이 끼어 있으면 생략).
+                            var n = 0
+                            var known = true
+                            for (j in i until items.itemCount) {
+                                val d = items.peek(j)
+                                if (d == null) { known = false; break }
+                                if (d.daysLeft != days) break
+                                n++
+                            }
                             item(key = "h_${days}_$i", span = { GridItemSpan(maxLineSpan) }, contentType = "header") {
                                 DateHeader(
                                     lead = if (days <= 0) stringResource(R.string.trash_today) else stringResource(R.string.trash_days_left, days),
-                                    rest = null,
+                                    rest = if (known) PotoqFormat.photos(n) else null,
                                 )
                             }
                         }
