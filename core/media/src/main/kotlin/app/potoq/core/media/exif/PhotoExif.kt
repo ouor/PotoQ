@@ -41,7 +41,8 @@ class ExifReader @Inject constructor(@ApplicationContext private val context: Co
         return runCatching {
             (original ?: open(uri))?.use { parse(ExifInterface(it), withLocation) }
         }.onFailure { e ->
-            MediaLog.eThrottled(MediaLog.MEDIA, "exif:${e.javaClass.simpleName}", e) { "exif read failed cause=${e.javaClass.simpleName}" }
+            // 예외 객체는 넘기지 않는다: 메시지·스택에 파일 경로가 들어 있다(ADR-0012). 종류만.
+            MediaLog.eThrottled(MediaLog.MEDIA, "exif:${e.javaClass.simpleName}") { "exif read failed cause=${e.javaClass.simpleName}" }
         }.getOrNull()
     }
 

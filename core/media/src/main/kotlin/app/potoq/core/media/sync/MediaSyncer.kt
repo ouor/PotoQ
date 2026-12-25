@@ -79,7 +79,7 @@ class MediaSyncer @Inject constructor(
                 mutex.withLock { runSync(whileVisible) { ready.complete(Unit) } }
             } catch (e: Exception) {
                 if (e is kotlinx.coroutines.CancellationException) throw e
-                PotoqLog.e(MediaLog.SYNC, e) { "sync failed" }
+                PotoqLog.e(MediaLog.SYNC) { "sync failed cause=${e.javaClass.simpleName}" }
             } finally {
                 ready.complete(Unit)
             }
