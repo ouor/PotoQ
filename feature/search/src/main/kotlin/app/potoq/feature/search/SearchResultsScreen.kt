@@ -225,29 +225,13 @@ fun SearchResultsScreen(initial: SearchQuery, nav: SearchResultsNav, viewModel: 
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Column(Modifier.weight(1f).padding(vertical = 4.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(PotoqFormat.photos(r.count), style = MaterialTheme.typography.titleSmall, softWrap = false)
-                        // 보는 동안 새로 맞는 사진이 생기면 자리를 바꾸지 않고 이 버튼만 보인다.
-                        if (hasUpdate) {
-                            IconButton(onClick = viewModel::refresh) {
-                                Icon(Icons.Rounded.Refresh, stringResource(R.string.refresh_results), tint = MaterialTheme.colorScheme.primary)
-                            }
+                Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
+                    Text(PotoqFormat.photos(r.count), style = MaterialTheme.typography.titleSmall, softWrap = false)
+                    // 보는 동안 새로 맞는 사진이 생기면 자리를 바꾸지 않고 이 버튼만 보인다.
+                    if (hasUpdate) {
+                        IconButton(onClick = viewModel::refresh) {
+                            Icon(Icons.Rounded.Refresh, stringResource(R.string.refresh_results), tint = MaterialTheme.colorScheme.primary)
                         }
-                    }
-                    // 분석 중에만 "분석한/전체장에서"(S2-06). 끝나면 사라진다. 장수 아래 자기 줄(QA B-m26).
-                    // 숫자라 줄이지 않는다: 줄이 모자라면 "/" 에서만 줄바꿈하고 숫자 안에서는 끊지 않는다.
-                    val coverage = status?.coverage ?: r.coverage
-                    if (r.semanticAvailable && !coverage.isComplete) {
-                        Text(
-                            stringResource(
-                                R.string.results_of_analyzed,
-                                PotoqFormat.number(coverage.analyzed),
-                                PotoqFormat.photos(coverage.total),
-                            ).unbroken(),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
                     }
                 }
                 SortButton(q.sort, viewModel::setSort)
@@ -262,6 +246,21 @@ fun SearchResultsScreen(initial: SearchQuery, nav: SearchResultsNav, viewModel: 
                         Text(stringResource(R.string.save_album), maxLines = 2, textAlign = TextAlign.Center)
                     }
                 }
+            }
+            // 분석 중에만 "분석한/전체장에서"(S2-06). 끝나면 사라진다. 버튼 줄 아래 화면 폭 전체를 쓴다(QA B-m26).
+            // 숫자라 줄이지 않는다: 줄이 모자라면 "/" 에서만 줄바꿈하고 숫자 안에서는 끊지 않는다.
+            val coverage = status?.coverage ?: r.coverage
+            if (r.semanticAvailable && !coverage.isComplete) {
+                Text(
+                    stringResource(
+                        R.string.results_of_analyzed,
+                        PotoqFormat.number(coverage.analyzed),
+                        PotoqFormat.photos(coverage.total),
+                    ).unbroken(),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 8.dp),
+                )
             }
         }
         Box(Modifier.weight(1f)) {
