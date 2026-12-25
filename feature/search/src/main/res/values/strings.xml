@@ -10,6 +10,9 @@
     <string name="search_delete_history">%1$s 지우기</string>
     <string name="search_saved">저장한 검색</string>
     <string name="search_see_all">모두 보기</string>
+    <string name="search_more">더보기</string>
+    <string name="search_history_off">최근 검색 끄기</string>
+    <string name="search_history_on">최근 검색 켜기</string>
     <string name="quick_receipt">영수증·서류</string>
     <string name="quick_screenshot">스크린샷</string>
     <string name="quick_video">동영상</string>

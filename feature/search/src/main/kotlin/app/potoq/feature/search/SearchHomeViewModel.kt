@@ -11,6 +11,7 @@ import app.potoq.core.domain.AnalysisRepository
 import app.potoq.core.domain.FeatureAvailability
 import app.potoq.core.domain.ModelRepository
 import app.potoq.core.domain.SearchRepository
+import app.potoq.core.domain.SettingsRepository
 import app.potoq.core.model.AlbumSummary
 import app.potoq.core.model.AnalysisStatus
 import app.potoq.core.model.FeatureState
@@ -40,6 +41,7 @@ class SearchHomeViewModel @Inject constructor(
     private val library: LibraryRepository,
     private val permissions: PermissionState,
     private val usage: UsageLog,
+    private val settings: SettingsRepository,
 ) : ViewModel() {
 
     init {
@@ -110,6 +112,15 @@ class SearchHomeViewModel @Inject constructor(
     }
 
     fun deleteHistory(id: Long?) = viewModelScope.launch { search.deleteHistory(id) }
+
+    /** 최근 검색 저장(S2-41). 끄면 Core B 가 같은 update 안에서 기록을 지운다. 설정의 스위치와 같은 값. */
+    val saveHistory: StateFlow<Boolean> = settings.settings().map { it.saveSearchHistory }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), true)
+
+    fun setSaveHistory(on: Boolean) = viewModelScope.launch {
+        settings.update { it.copy(saveSearchHistory = on) }
+        usage.action(if (on) "search_history_on" else "search_history_off")
+    }
 
     fun startDownload() = viewModelScope.launch { models.start(allowMetered = true) }
 

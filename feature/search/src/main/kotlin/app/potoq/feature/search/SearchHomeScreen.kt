@@ -75,6 +75,7 @@ fun SearchHomeScreen(nav: SearchNav, viewModel: SearchHomeViewModel = hiltViewMo
     val smart by viewModel.smartAlbums.collectAsStateWithLifecycle()
     val text by viewModel.text.collectAsStateWithLifecycle()
     val parsed by viewModel.parsed.collectAsStateWithLifecycle()
+    val saveHistory by viewModel.saveHistory.collectAsStateWithLifecycle()
     val focusManager = LocalFocusManager.current
     val keyboard = LocalSoftwareKeyboardController.current
     val focus = remember { FocusRequester() }
@@ -99,6 +100,7 @@ fun SearchHomeScreen(nav: SearchNav, viewModel: SearchHomeViewModel = hiltViewMo
         PotoqTopBar(
             // 분석 진행은 사진 탭 배너와 설정에만(S2-26).
             title = stringResource(R.string.search_title),
+            actions = { SearchHomeMenu(saveHistory, viewModel::setSaveHistory) },
         )
         if (access == app.potoq.core.model.AccessLevel.NONE) {
             NoMediaAccess(viewModel::refreshPermission)
@@ -212,6 +214,25 @@ fun SearchHomeScreen(nav: SearchNav, viewModel: SearchHomeViewModel = hiltViewMo
                     }
                 }
             }
+        }
+    }
+}
+
+/** 더보기(SC-03): 최근 검색 끄기 / 켜기. */
+@Composable
+private fun SearchHomeMenu(saveHistory: Boolean, onSet: (Boolean) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    androidx.compose.foundation.layout.Box {
+        app.potoq.core.designsystem.component.TopBarIcon(PotoqIcons.More, stringResource(R.string.search_more), { open = true })
+        androidx.compose.material3.DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            androidx.compose.material3.DropdownMenuItem(
+                text = { Text(stringResource(if (saveHistory) R.string.search_history_off else R.string.search_history_on)) },
+                leadingIcon = { Icon(PotoqIcons.History, null) },
+                onClick = {
+                    open = false
+                    onSet(!saveHistory)
+                },
+            )
         }
     }
 }
