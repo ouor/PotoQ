@@ -74,7 +74,7 @@ internal fun InstallState.toDomain(backends: Map<String, ComputeBackend> = empty
     is InstallState.Verifying -> ModelState.Verifying(filesDone, filesTotal)
     is InstallState.Installed ->
         if (backends.keys.containsAll(FAMILIES)) {
-            ModelState.Ready(installedAt, bundleId, backends)
+            ModelState.Ready(installedAt, bundleId, backends, manifestSha256)
         } else {
             ModelState.Preparing(stepsDone = backends.keys.count { it in FAMILIES }, stepsTotal = FAMILIES.size)
         }

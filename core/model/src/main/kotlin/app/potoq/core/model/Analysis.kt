@@ -104,8 +104,14 @@ sealed interface ModelState {
 
     /**
      * @property backends 모델별 실행 경로("image","text","ocr"). 하나라도 CPU 면 "느린 모드".
+     * @property manifestSha256 설치 때 확인한 manifest 의 SHA-256(소문자 16진수). 받기·adb 주입 모두 installed.json 에 남긴다.
      */
-    data class Ready(val installedAt: Long, val bundleId: String, val backends: Map<String, ComputeBackend>) : ModelState {
+    data class Ready(
+        val installedAt: Long,
+        val bundleId: String,
+        val backends: Map<String, ComputeBackend>,
+        val manifestSha256: String,
+    ) : ModelState {
         val slowMode: Boolean get() = backends.values.any { it == ComputeBackend.CPU }
     }
 

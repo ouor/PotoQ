@@ -140,6 +140,32 @@ class BundleInstallerTest {
         assertThat(installer().installed(changed)).isNull()
     }
 
+    @Test fun markerRecordsVerifiedManifestHash() = runTest {
+        installer().install(spec()) {}
+        assertThat(installer().installed(spec())?.manifestSha256).isEqualTo(spec().manifestSha256())
+    }
+
+    /** 해시를 남기기 전 설치본: 파일이 지금 manifest 와 맞으면 그대로 쓰고 해시를 채운다. */
+    @Test fun legacyMarkerWithoutHashIsAdoptedOnce() = runTest {
+        installer().install(spec()) {}
+        val marker = File(dirs.bundle("test-bundle"), InstalledMarker.FILE)
+        marker.writeText("""{"bundleId":"test-bundle","source":"download","installedAt":5}""")
+        val adopted = installer().installed(spec())
+        assertThat(adopted?.manifestSha256).isEqualTo(spec().manifestSha256())
+        assertThat(adopted?.installedAt).isEqualTo(5)
+        assertThat(marker.readText()).contains(spec().manifestSha256())
+    }
+
+    @Test fun legacyMarkerWithChangedFileIsNotInstalled() = runTest {
+        installer().install(spec()) {}
+        val root = dirs.bundle("test-bundle")
+        File(root, InstalledMarker.FILE).writeText("""{"bundleId":"test-bundle","source":"download","installedAt":5}""")
+        File(root, a.path).writeBytes(ByteArray(a.raw.size))
+        assertThat(installer().installed(spec())).isNull()
+        File(root, b.path).delete()
+        assertThat(installer().installed(spec())).isNull()
+    }
+
     private fun serve(request: RecordedRequest, gz: ByteArray): MockResponse {
         val range = request.headers["Range"]?.removePrefix("bytes=")?.removeSuffix("-")?.toIntOrNull()
         return if (range != null && request.headers["If-Range"] != null) {

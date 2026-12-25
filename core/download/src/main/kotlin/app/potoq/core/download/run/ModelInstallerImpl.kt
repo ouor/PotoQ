@@ -54,7 +54,7 @@ internal class ModelInstallerImpl @Inject constructor(
         val current = store.state.value
         if (current is InstallState.Downloading || current is InstallState.Verifying) return@withContext
         store.state.value = when {
-            marker != null -> InstallState.Installed(marker.bundleId, marker.installedAt, marker.source)
+            marker != null -> InstallState.Installed(marker.bundleId, marker.installedAt, marker.source, marker.manifestSha256)
             else -> {
                 val bytes = installer.partialBytes(spec)
                 when (val metered = scheduler.pending()) {

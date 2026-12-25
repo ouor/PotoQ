@@ -57,7 +57,7 @@ internal class DownloadRunner @Inject constructor(
         val final = when (outcome) {
             is InstallOutcome.Installed -> {
                 installedPublisher.publish()
-                InstallState.Installed(outcome.marker.bundleId, outcome.marker.installedAt, outcome.marker.source)
+                InstallState.Installed(outcome.marker.bundleId, outcome.marker.installedAt, outcome.marker.source, outcome.marker.manifestSha256)
             }
             // 연결 끊김이 재시도(2·4·8초)보다 길다: 실패로 끝내지 않고 망을 기다린다(ARCHITECTURE 12, r5).
             // 부른 쪽(UIDT·WorkManager)이 [isWaitingForNetwork] 를 보고 망 조건으로 다시 예약한다.

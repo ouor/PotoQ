@@ -54,7 +54,8 @@ sealed interface InstallState {
     /** 해시 확인·압축 풀기. */
     data class Verifying(val filesDone: Int, val filesTotal: Int) : InstallState
 
-    data class Installed(val bundleId: String, val installedAt: Long, val source: String) : InstallState
+    /** @property manifestSha256 설치 때 확인한 manifest 해시(installed.json). 받기·adb 주입 모두 남긴다. */
+    data class Installed(val bundleId: String, val installedAt: Long, val source: String, val manifestSha256: String) : InstallState
 
     data class Failed(val reason: InstallFailure, val bytesDone: Long, val totalBytes: Long) : InstallState
 }

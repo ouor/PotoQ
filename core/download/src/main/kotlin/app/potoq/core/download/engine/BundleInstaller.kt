@@ -1,5 +1,6 @@
 package app.potoq.core.download.engine
 
+import app.potoq.core.common.log.PotoqLog
 import app.potoq.core.download.BundleSpec
 import app.potoq.core.download.Compression
 import app.potoq.core.download.InstallFailure
@@ -38,10 +39,38 @@ internal class BundleInstaller(
     private val clock: () -> Long = System::currentTimeMillis,
     private val sleep: suspend (Long) -> Unit = { delay(it) },
 ) {
-    fun installed(spec: BundleSpec): InstalledMarker? =
-        InstalledMarker.read(dirs.bundle(spec.bundleId))?.takeIf {
-            it.bundleId == spec.bundleId && it.manifestSha256 == spec.manifestSha256()
+    fun installed(spec: BundleSpec): InstalledMarker? {
+        val marker = InstalledMarker.read(dirs.bundle(spec.bundleId))?.takeIf { it.bundleId == spec.bundleId } ?: return null
+        if (marker.manifestSha256 == InstalledMarker.UNKNOWN_HASH) return adoptLegacy(spec)
+        return marker.takeIf { it.manifestSha256 == spec.manifestSha256() }
+    }
+
+    /**
+     * 해시 없는 installed.json(초기 설치본)은 처음 읽을 때 한 번, 설치된 파일을 지금 manifest 의 크기·SHA-256 과 맞춰 본다.
+     * 모두 맞으면 해시를 채워 다시 쓰고(다음부터는 바로 통과), 하나라도 다르거나 읽다 실패하면 "설치 안 됨"으로 본다.
+     */
+    @Synchronized
+    private fun adoptLegacy(spec: BundleSpec): InstalledMarker? {
+        val dir = dirs.bundle(spec.bundleId)
+        val marker = InstalledMarker.read(dir) ?: return null
+        if (marker.manifestSha256 != InstalledMarker.UNKNOWN_HASH) return marker.takeIf { it.manifestSha256 == spec.manifestSha256() }
+        if (spec.files.isEmpty()) return null
+        val t0 = clock()
+        val ok = runCatching {
+            spec.files.all { f ->
+                val file = File(dir, f.path)
+                file.isFile && file.length() == f.size && sha256Blocking(file) == f.sha256.lowercase()
+            }
+        }.getOrElse { e ->
+            PotoqLog.w(TAG, e) { "legacy marker check failed" }
+            false
         }
+        PotoqLog.i(TAG) { "legacy marker without hash: files ${if (ok) "match" else "differ"} (${clock() - t0}ms)" }
+        if (!ok) return null
+        val upgraded = marker.copy(manifestSha256 = spec.manifestSha256())
+        runCatching { upgraded.write(dir) }.onFailure { e -> PotoqLog.w(TAG, e) { "legacy marker rewrite failed" } }
+        return upgraded
+    }
 
     /** 받은 바이트(압축 기준). 진행 표시·취소 후 상태에 쓴다. */
     suspend fun partialBytes(spec: BundleSpec): Long {
@@ -192,6 +221,10 @@ internal class BundleInstaller(
     private fun doneBytes(file: ModelFile, row: DownloadFileEntity?): Long = when (row?.state) {
         FileState.DOWNLOADED, FileState.EXTRACTED -> file.compressedSize
         else -> dirs.part(file).takeIf { it.exists() }?.length() ?: 0
+    }
+
+    private companion object {
+        const val TAG = "Download"
     }
 }
 

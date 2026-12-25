@@ -23,13 +23,17 @@ internal data class InstalledMarker(
         const val SOURCE_DOWNLOAD = "download"
         const val SOURCE_SIDELOAD = "adb-sideload"
 
+        /** installed.json 에 manifestSha256 이 없음(초기 설치본). */
+        const val UNKNOWN_HASH = ""
+
         fun read(dir: File): InstalledMarker? {
             val text = File(dir, FILE).takeIf { it.isFile }?.readText() ?: return null
             fun str(key: String) = Regex(""""$key"\s*:\s*"([^"]*)"""").find(text)?.groupValues?.get(1)
             val at = Regex(""""installedAt"\s*:\s*(\d+)""").find(text)?.groupValues?.get(1)?.toLongOrNull()
             return InstalledMarker(
                 bundleId = str("bundleId") ?: return null,
-                manifestSha256 = str("manifestSha256") ?: return null,
+                // 해시를 남기기 전(초기) 설치본: 지우지 않고 [UNKNOWN_HASH] 로 읽어 [BundleInstaller.installed] 가 다시 확인한다.
+                manifestSha256 = str("manifestSha256")?.takeIf { it.isNotEmpty() } ?: UNKNOWN_HASH,
                 source = str("source") ?: "unknown",
                 installedAt = at ?: 0,
             )
