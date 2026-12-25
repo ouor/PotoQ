@@ -66,15 +66,24 @@ object BenchUi {
         }
     }
 
-    /** 첫 칸을 눌러 뷰어를 열고 [settleMs] 뒤 돌아온다. */
+    /**
+     * 사진 칸 하나를 눌러 뷰어를 열고 [settleMs] 뒤 돌아온다. 그리드 맨 위에는 배너·오늘 고르기 칩 같은 눌리는 것이 있어
+     * (UI-1 이 추적에서 확인) 정사각형이고 그리드 폭 절반보다 좁은 첫 칸을 고른다. 뷰어가 안 열리면 실패한다.
+     */
     fun MacrobenchmarkScope.openViewerAndBack(settleMs: Long) {
         val grid = waitForGrid()
-        val first = grid.findObject(By.clickable(true)) ?: error("no photo cell in the grid")
+        val gridBounds = grid.visibleBounds
+        val cell = grid.findObjects(By.clickable(true)).firstOrNull {
+            val b = it.visibleBounds
+            b.width() in 1 until gridBounds.width() / 2 && kotlin.math.abs(b.width() - b.height()) <= 4
+        } ?: error("no photo cell in the grid")
         requireInFront()
-        first.click()
+        cell.click()
         device.waitForIdle()
         Thread.sleep(settleMs)
         requireInFront()
+        val gridStillShown = device.findObjects(By.pkg(PACKAGE).scrollable(true)).any { it.visibleBounds == gridBounds }
+        check(!gridStillShown) { "tap did not open the viewer" }
         device.pressBack()
         device.waitForIdle()
     }

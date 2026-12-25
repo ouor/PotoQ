@@ -23,10 +23,31 @@ $repo = Resolve-Path (Join-Path $PSScriptRoot '../..')
 $class = if ($Profile) { 'app.potoq.benchmark.BaselineProfileGenerator' } else { 'app.potoq.benchmark.PotoqBenchmarks' }
 $gradleArgs = @(':benchmark:connectedBenchmarkAndroidTest', '--no-parallel',
     "-Pandroid.testInstrumentationRunnerArguments.class=$class",
-    "-Pandroid.testInstrumentationRunnerArguments.potoq.compilation=$Compilation")
+    "-Pandroid.testInstrumentationRunnerArguments.potoq.compilation=$Compilation",
+    # 테스트 안 MediaStore 삭제는 4만 장에 25분 걸리고 파일이 남기도 했다. 끝의 폴더 삭제(rm -rf, MediaStore 도 따라 지워짐)로 대신한다.
+    '-Pandroid.testInstrumentationRunnerArguments.potoq.keepPhotos=true')
 if ($Photos -gt 0) { $gradleArgs += "-Pandroid.testInstrumentationRunnerArguments.potoq.photos=$Photos" }
 
+# 발열 상태에서 잰 숫자는 쓸 수 없다(2026-12-25: Thermal Status 3 에서 플링 79%). 1 이하가 될 때까지 기다린다(최대 40분).
+function Get-ThermalStatus {
+    $line = & adb -s $Serial shell 'dumpsys thermalservice | grep "Thermal Status"'
+    [int](($line -replace '[^0-9]', '') | Select-Object -First 1)
+}
+# 기다리는 동안 화면이 꺼지면 잠금(보안 잠금)이 걸려 측정이 시작되지 않는다(2026-12-25). 깨워 둔 채 기다린다.
 & adb -s $Serial shell svc power stayon true
+$deadline = (Get-Date).AddMinutes(40)
+while (($t = Get-ThermalStatus) -gt 1) {
+    if ((Get-Date) -gt $deadline) { throw "기기가 식지 않습니다(Thermal Status $t)" }
+    Write-Host "thermal status $t, waiting..."
+    Start-Sleep -Seconds 60
+}
+Write-Host "thermal status $t"
+& adb -s $Serial shell svc power stayon true
+& adb -s $Serial shell 'input keyevent KEYCODE_WAKEUP; wm dismiss-keyguard'
+if ((& adb -s $Serial shell 'dumpsys window | grep isKeyguardShowing') -match 'true') {
+    & adb -s $Serial shell svc power stayon false
+    throw '기기가 잠겨 있습니다. 직접 잠금을 풀고 다시 실행하세요(스크립트는 잠금을 풀지 않습니다).'
+}
 $env:ANDROID_SERIAL = $Serial
 try {
     Push-Location $repo
@@ -46,7 +67,9 @@ if (-not $ok) { throw 'benchmark 실패' }
 
 $out = Get-ChildItem (Join-Path $repo 'benchmark/build/outputs/connected_android_test_additional_output') -Recurse -File
 if ($Profile) {
-    $prof = $out | Where-Object { $_.Name -like '*startupGridViewer-baseline-prof*.txt' } | Sort-Object LastWriteTime | Select-Object -Last 1
+    # includeInStartupProfile=true 면 benchmark 1.5 는 startup-prof 만 남긴다(같은 형식, 시작 경로 포함). baseline-prof 가 있으면 그것을.
+    $prof = $out | Where-Object { $_.Name -like '*startupGridViewer-baseline-prof*.txt' -or $_.Name -like '*startupGridViewer-startup-prof*.txt' } |
+        Sort-Object @{ Expression = { $_.Name -like '*baseline-prof*' } ; Descending = $true }, LastWriteTime -Descending | Select-Object -First 1
     if (-not $prof) { throw 'baseline-prof 결과 파일이 없습니다' }
     Copy-Item $prof.FullName (Join-Path $repo 'app/src/main/baseline-prof.txt') -Force
     Write-Host "app/src/main/baseline-prof.txt <- $($prof.Name) ($((Get-Content $prof.FullName).Count) rules)"
