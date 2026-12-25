@@ -104,6 +104,7 @@ import app.potoq.core.model.FeatureState
 import app.potoq.core.model.MediaItem
 import app.potoq.core.model.ModelState
 import app.potoq.core.model.MediaKind
+import app.potoq.core.model.ForeignImage
 import app.potoq.core.model.MediaRef
 import app.potoq.core.model.MotionVideo
 import app.potoq.core.model.OcrBlocks
@@ -241,7 +242,8 @@ private fun ViewerContent(nav: ViewerNav, viewModel: ViewerViewModel, tapped: Me
             if (foreign.mime?.startsWith("video/") == true) {
                 VideoPlayerPage(foreign.uri, Uri.parse(foreign.uri), current = true, onTap = { chromeVisible = !chromeVisible }) {}
             } else {
-                ZoomablePhoto(Uri.parse(foreign.uri), placeholderKey = null, onTap = { chromeVisible = !chromeVisible })
+                // 보낸 앱의 provider 는 믿지 않는다(보안 c2 #4): 한도 있는 Fetcher(10 s / 64 MB, core:media)로만 읽는다.
+                ZoomablePhoto(ForeignImage(foreign.uri), placeholderKey = null, onTap = { chromeVisible = !chromeVisible })
             }
         } else if (start != null && pages.itemCount > 0) {
             LaunchedEffect(Unit) { ViewerOpenTrace.endPhase(ViewerOpenTrace.DATA) }
@@ -460,7 +462,8 @@ private fun ViewerContent(nav: ViewerNav, viewModel: ViewerViewModel, tapped: Me
 /** 원본 content:// 를 Coil 기본 경로로, telephoto 가 큰 사진을 타일로 나눠 그린다. 썸네일이 자리 그림. */
 @Composable
 private fun ZoomablePhoto(
-    uri: Uri,
+    /** MediaStore 사진은 content:// [Uri], 다른 앱 파일은 [ForeignImage]. */
+    uri: Any,
     placeholderKey: String?,
     onTap: () -> Unit,
     onZoomedChange: (Boolean) -> Unit = {},
