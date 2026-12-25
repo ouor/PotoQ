@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -36,6 +37,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -51,6 +53,7 @@ import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
@@ -102,6 +105,18 @@ fun ReviewScreen(kind: CleanupKind, nav: ReviewNav, viewModel: ReviewViewModel =
     val big = LocalDensity.current.fontScale >= 1.5f
     val columns = if (big || PotoqTheme.dimens.largeScreen) 3 else 4
     val s = state
+    val seen by viewModel.seenCount.collectAsStateWithLifecycle()
+    val listState = rememberLazyListState()
+    // 2B-04: 절반 이상 보인 묶음을 "봄"으로 센다.
+    LaunchedEffect(listState) {
+        snapshotFlow {
+            val info = listState.layoutInfo
+            info.visibleItemsInfo.filter { item ->
+                val mid = item.offset + item.size / 2
+                mid >= info.viewportStartOffset && mid <= info.viewportEndOffset
+            }.mapNotNull { it.key as? Long }
+        }.collect { viewModel.markSeen(it) }
+    }
 
     Column(Modifier.fillMaxSize()) {
         PotoqTopBar(
@@ -116,7 +131,7 @@ fun ReviewScreen(kind: CleanupKind, nav: ReviewNav, viewModel: ReviewViewModel =
             when {
                 s == null -> ReviewLoading(columns)
                 s.bundles.isEmpty() -> EmptyState(PotoqIcons.NothingToClean, stringResource(R.string.cleanup_nothing))
-                else -> LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 16.dp)) {
+                else -> LazyColumn(Modifier.fillMaxSize(), state = listState, contentPadding = PaddingValues(bottom = 16.dp)) {
                     items(s.bundles, key = { it.group.id }, contentType = { "bundle" }) { b ->
                         BundleBlock(
                             bundle = b,
@@ -134,17 +149,29 @@ fun ReviewScreen(kind: CleanupKind, nav: ReviewNav, viewModel: ReviewViewModel =
             }
         }
         if (s != null && s.bundles.isNotEmpty()) {
-            ReviewFooter(s.discard.size, s.discardBytes) { viewModel.apply(onNothing = nav.close) }
+            ReviewFooter(s.discard.size, s.discardBytes, seen = seen, total = s.bundles.size) { viewModel.apply(onNothing = nav.close) }
         }
     }
 }
 
-/** 하단 고정 버튼 하나: 지울 사진이 있으면 [N장 휴지통으로 · MB], 없으면 [완료]. 회색 상태 없음. */
+/**
+ * 하단 고정 버튼 하나: 지울 사진이 있으면 [N장 휴지통으로 · MB], 없으면 [완료]. 회색 상태 없음.
+ * [total] 이 있고 덜 봤으면 버튼 위에 "93묶음 중 12묶음 봄"(2B-04, 문장형 경고 없이 숫자만). 다 보면 사라진다.
+ */
 @Composable
-internal fun ReviewFooter(discardCount: Int, discardBytes: Long, onClick: () -> Unit) {
+internal fun ReviewFooter(discardCount: Int, discardBytes: Long, seen: Int = 0, total: Int = 0, onClick: () -> Unit) {
     Surface(color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.navigationBarsPadding()) {
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            if (total > 0 && seen < total) {
+                Text(
+                    stringResource(R.string.review_seen, PotoqFormat.number(total), PotoqFormat.number(seen)),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 10.dp),
+                )
+            }
             Box(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
                 PotoqBigButton(
                     if (discardCount == 0) {

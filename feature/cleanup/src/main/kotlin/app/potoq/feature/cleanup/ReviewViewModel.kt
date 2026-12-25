@@ -96,6 +96,21 @@ class ReviewViewModel @Inject constructor(
         }
     }
 
+    // 2B-04: 화면에 절반 이상 보인 묶음. 버튼 위 "93묶음 중 12묶음 봄" 숫자. 프로세스가 죽어도 남는다.
+    private val seenIds = MutableStateFlow(saved.get<LongArray>(SAVED_SEEN)?.toSet().orEmpty())
+
+    /** 본 묶음 수(지금 있는 묶음 중). 다 봤으면 화면은 줄을 숨긴다. */
+    val seenCount: StateFlow<Int> = combine(state, seenIds) { s, seen -> s?.bundles?.count { it.group.id in seen } ?: 0 }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0)
+
+    fun markSeen(ids: Collection<Long>) {
+        val now = seenIds.value
+        if (now.containsAll(ids)) return
+        val next = now + ids
+        seenIds.value = next
+        saved[SAVED_SEEN] = next.toLongArray()
+    }
+
     /** 사진 탭: 남김 ↔ 지울 사진. 지금 표지(싱글턴)를 원자적으로 뒤집으므로 빠른 연속 탭도 잃지 않는다. */
     fun toggle(bundle: ReviewBundle, ref: MediaRef) {
         val k = kind.value ?: return
@@ -178,3 +193,4 @@ class ReviewViewModel @Inject constructor(
 
 private const val SAVED_KEEP = "review.marks.keep"
 private const val SAVED_DISCARD = "review.marks.discard"
+private const val SAVED_SEEN = "review.seen"
