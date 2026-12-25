@@ -33,8 +33,11 @@ sealed interface AlbumScope {
     data object Nothing : AlbumScope
 }
 
-/** WHERE 절과 인자. 테이블 별칭은 언제나 `m`(= media). */
-class SqlWhere(val clause: String, val args: List<Any>)
+/**
+ * WHERE 절과 인자. 테이블 별칭은 언제나 `m`(= media).
+ * [tables] 는 이 조건이 읽는 테이블 전부다. 무효화 구독은 손으로 적은 목록 대신 이것을 쓴다(조각을 더하면 함께 늘어난다).
+ */
+class SqlWhere(val clause: String, val args: List<Any>, val tables: Set<String>)
 
 /**
  * [MediaFilter] → SQL 조건(ARCHITECTURE 4.2 보관·보호 판정, PRD L-15/L-16/S-05/S-12).
@@ -79,6 +82,7 @@ object MediaFilterSql {
     fun where(filter: MediaFilter, scope: AlbumScope?): SqlWhere {
         val parts = ArrayList<String>()
         val args = ArrayList<Any>()
+        val tables = HashSet<String>(VISIBLE_TABLES)
         parts += VISIBLE
 
         filter.period?.let {
@@ -92,7 +96,7 @@ object MediaFilterSql {
                     KindChip.PHOTO -> "(m.media_type = ${MediaTypes.IMAGE} AND m.source != ${SourceCodes.SCREENSHOT})"
                     KindChip.VIDEO -> "m.media_type = ${MediaTypes.VIDEO}"
                     KindChip.SCREENSHOT -> "m.source = ${SourceCodes.SCREENSHOT}"
-                    KindChip.RECEIPT_DOCUMENT -> category(Category.RECEIPT_DOCUMENT)
+                    KindChip.RECEIPT_DOCUMENT -> category(Category.RECEIPT_DOCUMENT).also { tables += CATEGORY_TABLES }
                 }
             }
         }
@@ -105,21 +109,29 @@ object MediaFilterSql {
         }
         when (filter.sent) {
             SentFilter.ANY -> Unit
-            SentFilter.SENT -> parts += SENT
-            SentFilter.NOT_SENT -> parts += "NOT $SENT"
+            SentFilter.SENT -> { parts += SENT; tables += SENT_TABLES }
+            SentFilter.NOT_SENT -> { parts += "NOT $SENT"; tables += SENT_TABLES }
         }
         if (filter.photosOnly) {
             parts += "m.source != ${SourceCodes.SCREENSHOT} AND NOT ${category(Category.RECEIPT_DOCUMENT)}"
+            tables += CATEGORY_TABLES
         }
-        if (!filter.includeArchived && scope != AlbumScope.Archive) parts += "NOT $ARCHIVED"
+        if (!filter.includeArchived && scope != AlbumScope.Archive) {
+            parts += "NOT $ARCHIVED"
+            tables += ARCHIVED_TABLES
+        }
 
         when (scope) {
             null -> Unit
             is AlbumScope.Items -> {
                 parts += "EXISTS(SELECT 1 FROM album_item ai WHERE ai.album_id = ? AND ai.media_id = m.id)"
                 args += scope.albumId
+                tables += "album_item"
             }
-            is AlbumScope.OfCategory -> parts += category(scope.category)
+            is AlbumScope.OfCategory -> {
+                parts += category(scope.category)
+                tables += CATEGORY_TABLES
+            }
             is AlbumScope.Folder -> {
                 parts += "m.bucket_id = ?"
                 args += scope.bucketId
@@ -130,11 +142,23 @@ object MediaFilterSql {
                 parts += "m.date_added >= ?"
                 args += scope.sinceEpochSec
             }
-            AlbumScope.Archive -> parts += ARCHIVED
+            AlbumScope.Archive -> {
+                parts += ARCHIVED
+                tables += ARCHIVED_TABLES
+            }
             AlbumScope.Nothing -> parts += "0"
         }
-        return SqlWhere(parts.joinToString(" AND "), args)
+        return SqlWhere(parts.joinToString(" AND "), args, tables)
     }
+
+    /** 조각별로 읽는 테이블. 아래 SQL 조각을 고치면 여기도 고친다(MediaFilterSqlTest 가 대조한다). */
+    val VISIBLE_TABLES = setOf("media")
+    val ARCHIVED_TABLES = setOf("media_flag", "folder_attr", "album_item", "album")
+    val CATEGORY_TABLES = setOf("category_override", "media_features")
+    val SENT_TABLES = setOf("sent_record")
+
+    /** [ROW_COLUMNS] 가 읽는 테이블. */
+    val ROW_TABLES = VISIBLE_TABLES + SENT_TABLES
 
     /** 그리드·뷰어가 쓰는 열(= [MediaRow]). */
     const val ROW_COLUMNS =

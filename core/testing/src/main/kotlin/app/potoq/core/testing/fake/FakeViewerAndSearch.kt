@@ -64,6 +64,15 @@ class FakeViewerRepository @Inject constructor(
     override fun pagerSource(context: ViewerContext): Flow<PagingData<MediaItem>> =
         world.both.map { (s, _) -> list(s, context) }.distinctUntilChanged().flatMapLatest { it.asPagingFlow() }
 
+    override fun item(context: ViewerContext, ref: MediaRef): Flow<MediaItem?> = world.both.map { (s, _) ->
+        val m = s.byId[ref.id]
+        when {
+            m == null -> null
+            context is ViewerContext.Trash -> m.takeIf { it.id in s.trashed }?.let { world.item(s, it) }
+            else -> m.takeIf { it.id !in s.trashed && world.accessible(s, it) }?.let { world.item(s, it) }
+        }
+    }.distinctUntilChanged()
+
     override suspend fun startIndex(context: ViewerContext): Int {
         val start = context.start ?: return 0
         return list(world.current, context).indexOfFirst { it.ref == start }.coerceAtLeast(0)

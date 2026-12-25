@@ -18,6 +18,12 @@ interface ViewerRepository {
      */
     fun pagerSource(context: ViewerContext): Flow<PagingData<MediaItem>>
 
+    /**
+     * 이 목록 안의 한 장(뷰어 막대·제목용). [ViewerContext.Trash] 면 휴지통 사진을, 그 밖에는 라이브러리에 보이는 사진을
+     * 돌려준다(`LibraryRepository.item` 과 같음). 목록에서 빠지면 null. 즐겨찾기 등 변경 시 다시 방출.
+     */
+    fun item(context: ViewerContext, ref: MediaRef): Flow<MediaItem?>
+
     /** [ViewerContext.start] 의 목록 안 위치. 없으면 0. */
     suspend fun startIndex(context: ViewerContext): Int
 

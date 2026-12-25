@@ -6,6 +6,8 @@ import androidx.paging.PagingData
 import androidx.paging.PagingSource
 import androidx.paging.PagingState
 import app.potoq.core.common.time.Clock
+import app.potoq.core.data.library.CHANGE_THROTTLE_MS
+import app.potoq.core.data.library.throttleLatest
 import app.potoq.core.data.library.toItem
 import app.potoq.core.database.PotoqDatabase
 import app.potoq.core.database.media.MediaDao
@@ -39,7 +41,7 @@ class RealTrashRepository @Inject constructor(
         var current: PagingSource<Int, TrashedItem>? = null
         val pager = Pager(PagingConfig(pageSize = 120, enablePlaceholders = true)) { TrashSource().also { current = it } }
         coroutineScope {
-            launch { db.invalidationTracker.createFlow("media", emitInitialState = false).collect { current?.invalidate() } }
+            launch { db.invalidationTracker.createFlow("media", emitInitialState = false).throttleLatest(CHANGE_THROTTLE_MS).collect { current?.invalidate() } }
             emitAll(pager.flow)
         }
     }

@@ -7,6 +7,8 @@ import app.potoq.core.database.PotoqDatabase
 import app.potoq.core.database.media.AlbumScope
 import app.potoq.core.database.media.FolderRow
 import app.potoq.core.database.media.MediaDao
+import app.potoq.core.database.media.MediaFilterSql
+import app.potoq.core.database.media.SqlWhere
 import app.potoq.core.database.media.rawQuery
 import app.potoq.core.domain.LibraryRepository
 import app.potoq.core.media.store.MediaAccess
@@ -21,6 +23,9 @@ import app.potoq.core.model.TimelineLayout
 import app.potoq.core.model.TimelineRow
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.conflate
+import kotlinx.coroutines.flow.transform
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.emitAll
@@ -32,9 +37,31 @@ import kotlinx.coroutines.withContext
 import javax.inject.Inject
 import javax.inject.Singleton
 
-/** 라이브러리 보기에 영향을 주는 테이블이 바뀔 때마다(처음 포함) 방출. */
+/** 라이브러리 보기에 영향을 주는 테이블이 바뀔 때마다(처음 포함) 방출. 연속 변화는 [CHANGE_THROTTLE_MS] 마다 한 번. */
 internal fun PotoqDatabase.libraryChanges(): Flow<Unit> =
-    invalidationTracker.createFlow(*PotoqDatabase.LIBRARY_TABLES, emitInitialState = true).map { }
+    invalidationTracker.createFlow(*PotoqDatabase.LIBRARY_TABLES, emitInitialState = true).map { }.throttleLatest(CHANGE_THROTTLE_MS)
+
+/**
+ * 이 조건의 목록이 읽는 테이블([SqlWhere.tables] + 행 열 + 앨범 범위)이 바뀔 때만 방출. 기본 사진 탭은 분석 결과
+ * (`media_features`)를 읽지 않으므로 색인 중에도 다시 읽지 않는다.
+ */
+internal fun PotoqDatabase.filterChanges(
+    filter: MediaFilter,
+    scope: suspend () -> AlbumScope?,
+    emitInitialState: Boolean = true,
+): Flow<Unit> = flow {
+    val tables = MediaFilterSql.where(filter, scope()).tables + MediaFilterSql.ROW_TABLES +
+        (if (filter.album != null) setOf("album", "album_item") else emptySet())
+    emitAll(invalidationTracker.createFlow(*tables.toTypedArray(), emitInitialState = emitInitialState).map { })
+}.throttleLatest(CHANGE_THROTTLE_MS)
+
+/** 앞 값은 바로, 그다음은 [periodMs] 마다 마지막 값 하나(분석이 사진마다 커밋해도 화면은 초당 두 번까지만 다시 읽는다). */
+internal fun <T> Flow<T>.throttleLatest(periodMs: Long): Flow<T> = conflate().transform {
+    emit(it)
+    delay(periodMs)
+}
+
+internal const val CHANGE_THROTTLE_MS = 500L
 
 /**
  * 타임라인 Paging: Pager 하나 + DB 가 바뀌면 현재 소스 무효화(앵커 = 화면 중앙 인덱스로 위치 유지).
@@ -50,7 +77,7 @@ internal fun timelinePager(
     val pager = Pager(TIMELINE_PAGING, initialKey = 0) { TimelinePagingSource(queries, filter, scope).also { current = it } }
     coroutineScope {
         launch {
-            db.invalidationTracker.createFlow(*PotoqDatabase.LIBRARY_TABLES, emitInitialState = false).collect { current?.invalidate() }
+            db.filterChanges(filter, scope, emitInitialState = false).collect { current?.invalidate() }
         }
         emitAll(pager.flow)
     }
@@ -71,7 +98,8 @@ class RealLibraryRepository @Inject constructor(
     private val queries = TimelineQueries(dao)
 
     override fun layout(filter: MediaFilter): Flow<TimelineLayout> =
-        db.libraryChanges().map { queries.layout(filter, scopes.of(filter.album)) }.distinctUntilChanged().flowOn(Dispatchers.IO)
+        db.filterChanges(filter, { scopes.of(filter.album) }).map { queries.layout(filter, scopes.of(filter.album)) }
+            .distinctUntilChanged().flowOn(Dispatchers.IO)
 
     override fun timeline(filter: MediaFilter): Flow<PagingData<TimelineRow>> =
         timelinePager(db, queries, filter) { scopes.of(filter.album) }

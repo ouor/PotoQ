@@ -11,10 +11,14 @@ import androidx.paging.PagingSource
 import androidx.paging.PagingState
 import app.potoq.core.common.time.Clock
 import app.potoq.core.data.library.AlbumScopes
+import app.potoq.core.data.library.CHANGE_THROTTLE_MS
 import app.potoq.core.data.library.TimelineQueries
+import app.potoq.core.data.library.filterChanges
+import app.potoq.core.data.library.throttleLatest
 import app.potoq.core.data.library.toItem
 import app.potoq.core.database.PotoqDatabase
 import app.potoq.core.database.media.MediaDao
+import app.potoq.core.database.media.rawQuery
 import app.potoq.core.database.user.MediaFlagDao
 import app.potoq.core.database.user.MediaFlagEntity
 import app.potoq.core.database.user.SentRecordDao
@@ -82,10 +86,11 @@ class RealViewerRepository @Inject constructor(
         suspend fun indexOf(ref: MediaRef): Int?
     }
 
-    private suspend fun listingOf(ctx: ViewerContext): Listing = when (ctx) {
+    /** [searchRefs] 를 받으면 검색을 다시 돌리지 않는다(뷰어를 넘기는 동안 결과 순서가 바뀌지 않게). */
+    private suspend fun listingOf(ctx: ViewerContext, searchRefs: List<MediaRef>? = null): Listing = when (ctx) {
         is ViewerContext.Timeline -> filterListing(ctx.filter)
         is ViewerContext.Refs -> refsListing(ctx.refs)
-        is ViewerContext.Search -> refsListing(searchRefs(ctx))
+        is ViewerContext.Search -> refsListing(searchRefs ?: searchRefs(ctx))
         is ViewerContext.Trash -> trashListing()
         is ViewerContext.Foreign -> refsListing(emptyList())
     }
@@ -133,14 +138,29 @@ class RealViewerRepository @Inject constructor(
 
     override fun pagerSource(context: ViewerContext): Flow<PagingData<MediaItem>> = flow {
         var current: PagingSource<Int, MediaItem>? = null
-        val pager = Pager(PagingConfig(pageSize = 30, initialLoadSize = 30, enablePlaceholders = true, prefetchDistance = 5), initialKey = startIndex(context)) {
-            ListingSource { listingOf(context) }.also { current = it }
+        // 검색 문맥은 열 때 한 번만 검색한다. 이후 무효화(지움 등)는 이 목록에서 빠진 것만 걸러 낸다.
+        val fixedSearch = (context as? ViewerContext.Search)?.let { withContext(Dispatchers.IO) { searchRefs(it) } }
+        val start = withContext(Dispatchers.IO) { context.start?.let { listingOf(context, fixedSearch).indexOf(it) } ?: 0 }
+        val pager = Pager(PagingConfig(pageSize = 30, initialLoadSize = 30, enablePlaceholders = true, prefetchDistance = 5), initialKey = start) {
+            ListingSource { listingOf(context, fixedSearch) }.also { current = it }
+        }
+        val changes = when (context) {
+            is ViewerContext.Timeline -> db.filterChanges(context.filter, { scopes.of(context.filter.album) }, emitInitialState = false)
+            else -> db.invalidationTracker.createFlow("media", emitInitialState = false).throttleLatest(CHANGE_THROTTLE_MS)
         }
         coroutineScope {
-            launch { db.invalidationTracker.createFlow("media", emitInitialState = false).collect { current?.invalidate() } }
+            launch { changes.collect { current?.invalidate() } }
             emitAll(pager.flow)
         }
     }
+
+    override fun item(context: ViewerContext, ref: MediaRef): Flow<MediaItem?> =
+        db.invalidationTracker.createFlow("media", "sent_record", emitInitialState = true).map {
+            val m = dao.byId(ref.id)?.takeIf { it.volumePresent } ?: return@map null
+            val inList = if (context is ViewerContext.Trash) m.isTrashed else !m.isTrashed
+            if (!inList) null
+            else m.toItem(isSent = dao.countOf(rawQuery("SELECT COUNT(*) FROM sent_record WHERE media_id = ?", listOf(m.id))) > 0)
+        }.distinctUntilChanged().flowOn(Dispatchers.IO)
 
     override suspend fun startIndex(context: ViewerContext): Int = withContext(Dispatchers.IO) {
         val start = context.start ?: return@withContext 0

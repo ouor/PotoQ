@@ -4,6 +4,7 @@ import androidx.paging.PagingData
 import app.potoq.core.common.time.Clock
 import app.potoq.core.data.library.AlbumScopes
 import app.potoq.core.data.library.TimelineQueries
+import app.potoq.core.data.library.filterChanges
 import app.potoq.core.data.library.libraryChanges
 import app.potoq.core.data.library.refOf
 import app.potoq.core.data.library.timelinePager
@@ -133,7 +134,7 @@ class RealAlbumRepository @Inject constructor(
 
     override fun layout(id: AlbumId, filter: MediaFilter): Flow<TimelineLayout> {
         val f = inAlbum(id, filter)
-        return db.libraryChanges().map { queries.layout(f, scopes.of(id)) }.distinctUntilChanged().flowOn(Dispatchers.IO)
+        return db.filterChanges(f, { scopes.of(id) }).map { queries.layout(f, scopes.of(id)) }.distinctUntilChanged().flowOn(Dispatchers.IO)
     }
 
     override fun items(id: AlbumId, filter: MediaFilter): Flow<PagingData<TimelineRow>> =
