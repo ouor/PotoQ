@@ -1,5 +1,6 @@
 package app.potoq.core.testing
 
+import kotlinx.coroutines.flow.first
 import app.potoq.core.model.MediaFilter
 import app.potoq.core.model.MediaRef
 import app.potoq.core.testing.contract.AlbumRepositoryContract
@@ -58,4 +59,17 @@ class FakeSearchContractTest : SearchRepositoryContract() {
 
 class FakeSettingsContractTest : SettingsRepositoryContract() {
     override fun subject() = fakes().settings
+}
+
+/** 앨범 탭 Fake 가 큰 라이브러리에서도 곧바로 뜬다(예전엔 앨범 구성원을 사진마다 다시 계산해 수 초). */
+class FakeAlbumOverviewSpeedTest {
+    @org.junit.Test
+    fun overviewIsQuickOnLargeLibrary() = kotlinx.coroutines.runBlocking {
+        val f = FakeDomain(FakeScenario(library = LibrarySize.entries.last()))
+        val start = System.nanoTime()
+        val overview = f.albums.albums().first()
+        val ms = (System.nanoTime() - start) / 1_000_000
+        println("fake album overview: ${ms}ms folders=${overview.folders.size} categories=${overview.categories.size} (${LibrarySize.entries.last()})")
+        org.junit.Assert.assertTrue("overview took ${ms}ms", ms < 1_500)
+    }
 }

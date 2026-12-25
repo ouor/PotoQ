@@ -176,8 +176,25 @@ class FakeWorld(
         m.bucketId in s.protectedFolders || Category.RECEIPT_DOCUMENT in categoriesOf(s, m) ||
             s.albums.values.any { it.isProtected && m.id in albumMembers(s, it) }
 
-    /** 앨범 구성원 id(최신순). 자동 앨범은 조건에서 계산하고 제외 목록을 뺀다. */
-    fun albumMembers(s: State, a: FakeAlbum): Set<Long> = when (a.type) {
+    /**
+     * 앨범 구성원 id(최신순). 자동 앨범은 조건에서 계산하고 제외 목록을 뺀다.
+     * matches()·isArchived() 가 사진마다 부르므로 상태(같은 객체)별로 기억한다 — 안 하면 앨범 탭이 O(사진²).
+     */
+    fun albumMembers(s: State, a: FakeAlbum): Set<Long> {
+        val cache = synchronized(this) {
+            if (memberCacheState !== s) {
+                memberCacheState = s
+                memberCache = java.util.concurrent.ConcurrentHashMap()
+            }
+            memberCache
+        }
+        return cache.getOrPut(a.id) { computeAlbumMembers(s, a) }
+    }
+
+    @Volatile private var memberCacheState: State? = null
+    @Volatile private var memberCache = java.util.concurrent.ConcurrentHashMap<Long, Set<Long>>()
+
+    private fun computeAlbumMembers(s: State, a: FakeAlbum): Set<Long> = when (a.type) {
         AlbumType.CATEGORY -> s.visible.filter { a.category in categoriesOf(s, it) }.map { it.id }.toSet()
         AlbumType.PLACE -> (s.visible.filter { it.place == a.place }.map { it.id } + a.members).toSet() - a.excluded
         AlbumType.SMART -> (s.visible.filter { m -> a.query?.let { FakeSearch.textMatches(m, it.text) } ?: false }.map { it.id }).toSet() - a.excluded

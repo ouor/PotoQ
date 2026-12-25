@@ -61,6 +61,15 @@ class FakeAlbumRepository @Inject constructor(private val world: FakeWorld) : Al
         }
     }
 
+    /** 폴더 전부를 한 번 훑어 묶는다(폴더마다 전체를 훑지 않음). 순서는 사진 순서 그대로(첫 장 = 대표). */
+    private fun folderSummaries(s: FakeWorld.State): List<AlbumSummary> {
+        val all = MediaFilter(includeArchived = true)
+        return s.media.filter { world.matches(s, it, all) }.groupBy { it.bucketId }.map { (bucket, items) ->
+            AlbumSummary(AlbumId.Folder(bucket), AlbumType.FOLDER, items.first().bucketName, items.size, items.first().item.ref,
+                bucket in s.protectedFolders, bucket in s.archivedFolders)
+        }
+    }
+
     override fun albums(): Flow<AlbumOverview> = world.both.map { (s, _) ->
         fun stored(type: AlbumType) = s.albums.values.filter { it.type == type }.sortedBy { it.id }.mapNotNull { summary(s, AlbumId.Stored(it.id)) }
         val trash = s.trashed.keys.mapNotNull { s.byId[it] }
@@ -68,10 +77,10 @@ class FakeAlbumRepository @Inject constructor(private val world: FakeWorld) : Al
             basics = listOf(BasicAlbum.FAVORITES, BasicAlbum.VIDEOS, BasicAlbum.RECENT).mapNotNull { summary(s, AlbumId.Basic(it)) },
             categories = stored(AlbumType.CATEGORY),
             places = stored(AlbumType.PLACE),
-            placeSuggestionCount = placeSuggestions(world, s).size,
+            placeSuggestionCount = placeSuggestionGroups(s).size,
             userAlbums = stored(AlbumType.USER),
             smartAlbums = stored(AlbumType.SMART),
-            folders = s.media.map { it.bucketId }.distinct().mapNotNull { summary(s, AlbumId.Folder(it)) }.filter { it.count > 0 },
+            folders = folderSummaries(s),
             archive = summary(s, AlbumId.Basic(BasicAlbum.ARCHIVE))!!,
             trash = TrashSummary(trash.size, trash.sumOf { it.item.sizeBytes }),
         )
@@ -167,16 +176,25 @@ class FakeAlbumRepository @Inject constructor(private val world: FakeWorld) : Al
     override suspend fun updateSmartQuery(albumId: Long, query: SearchQuery) = edit(albumId) { it.copy(query = query) }
 }
 
-internal fun placeSuggestions(world: FakeWorld, s: FakeWorld.State): List<PlaceSuggestion> {
+/** 제안 대상 장소 묶음(사진 목록만, 후보 계산 없음) — 앨범 탭 [제안 N] 은 이것만 센다. */
+internal fun placeSuggestionGroups(s: FakeWorld.State): Map<Int, List<FakeMedia>> {
     val accepted = s.albums.values.mapNotNull { it.place }.toSet()
     return s.visible.filter { it.place != null && it.place !in accepted && it.place.toLong() !in s.dismissedPlaces }
         .groupBy { it.place!! }
         .filter { it.value.size >= 50 || (s.media.size < 1000 && it.value.size >= 5) }
-        .map { (place, list) ->
-            val near = s.visible.filter { m -> !m.hasLocation && list.any { it.item.dayKey == m.item.dayKey && kotlin.math.abs(it.item.takenAt - m.item.takenAt) < 30 * 60_000 } }
-            PlaceSuggestion(place.toLong(), list.size, list.minOf { it.item.takenAt }, list.maxOf { it.item.takenAt },
-                list.take(6).map { it.item.ref }, near.take(12).map { world.item(s, it) })
-        }
+}
+
+internal fun placeSuggestions(world: FakeWorld, s: FakeWorld.State): List<PlaceSuggestion> {
+    val groups = placeSuggestionGroups(s)
+    if (groups.isEmpty()) return emptyList()
+    val noLocationByDay = s.visible.filter { !it.hasLocation }.groupBy { it.item.dayKey }
+    return groups.map { (place, list) ->
+        val near = list.groupBy { it.item.dayKey }.flatMap { (day, shots) ->
+            noLocationByDay[day].orEmpty().filter { m -> shots.any { kotlin.math.abs(it.item.takenAt - m.item.takenAt) < 30 * 60_000 } }
+        }.distinctBy { it.id }
+        PlaceSuggestion(place.toLong(), list.size, list.minOf { it.item.takenAt }, list.maxOf { it.item.takenAt },
+            list.take(6).map { it.item.ref }, near.take(12).map { world.item(s, it) })
+    }
 }
 
 @Singleton
