@@ -68,7 +68,7 @@ private fun OnboardingHost(installers: Set<EntryProviderInstaller>, onDone: () -
             override fun goBack() = Unit
         }
     }
-    val provider = entryProvider<NavKey> { installers.forEach { with(it) { install(navigator) } } }
+    val provider = remember(installers, navigator) { entryProvider<NavKey> { installers.forEach { with(it) { install(navigator) } } } }
     NavDisplay(backStack = listOf<NavKey>(OnboardingKey), onBack = {}, entryProvider = provider)
 }
 
@@ -85,8 +85,9 @@ private fun MainHost(installers: Set<EntryProviderInstaller>, viewModel: AppView
     val state = rememberNavigationState(PhotosKey, TopLevelKeys)
     val navigator = remember(state) { PotoqNavigator(state) }
     val chrome = remember { AppChrome() }
-    val provider = entryProvider<NavKey> {
-        installers.forEach { with(it) { install(navigator) } }
+    // 한 번만 만든다: 설치 코드 안의 Flow(탭 신호 등)가 재구성마다 새로 생기지 않게.
+    val provider = remember(installers, navigator) {
+        entryProvider<NavKey> { installers.forEach { with(it) { install(navigator) } } }
     }
     val basket by viewModel.basket.collectAsStateWithLifecycle()
     val showTabs = state.isAtTopLevel && !chrome.bottomBarHidden
