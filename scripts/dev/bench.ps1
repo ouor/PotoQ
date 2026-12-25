@@ -72,6 +72,12 @@ try {
 if (-not $ok) { throw 'benchmark 실패' }
 
 $out = Get-ChildItem (Join-Path $repo 'benchmark/build/outputs/connected_android_test_additional_output') -Recurse -File
+# AGP 는 실행마다 출력 폴더를 비운다. 추적·JSON 을 실행별 폴더(build/bench-runs, git 무시)에 남겨 다음 실행에 지워지지 않게 한다.
+$mode = if ($Profile) { 'profile' } else { $Compilation }
+$keep = Join-Path $repo ("build/bench-runs/{0}-{1}" -f (Get-Date -Format 'yyyyMMdd-HHmmss'), $mode)
+New-Item -ItemType Directory -Force $keep | Out-Null
+$out | Where-Object { $_.Name -like '*.perfetto-trace' -or $_.Name -like '*benchmarkData.json' } | Copy-Item -Destination $keep
+Write-Host "kept: $keep"
 if ($Profile) {
     # includeInStartupProfile=true 면 benchmark 1.5 는 startup-prof 만 남긴다(같은 형식, 시작 경로 포함). baseline-prof 가 있으면 그것을.
     $prof = $out | Where-Object { $_.Name -like '*startupGridViewer-baseline-prof*.txt' -or $_.Name -like '*startupGridViewer-startup-prof*.txt' } |
