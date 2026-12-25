@@ -136,13 +136,30 @@ class RealViewerRepository @Inject constructor(
         return result.groups.flatMap { g -> g.hits.map { it.item.ref } } + result.others.map { it.item.ref }
     }
 
+    /** 연 문맥 하나의 목록과 시작 위치. 검색 문맥은 결과 순서를 [searchRefs] 로 고정한다. */
+    private class Opened(val listing: Listing, val start: Int, val searchRefs: List<MediaRef>?)
+
+    /**
+     * 뷰어를 열면 화면이 [startIndex] 와 [pagerSource] 를 거의 동시에 부른다. 목록(정해진 목록의 행 읽기, 검색)은
+     * 한 번만 만들어 시작 위치와 첫 페이지가 같이 쓴다. 이후 무효화는 새 목록을 만든다.
+     */
+    private val opening = RecentOnce<ViewerContext, Opened>(OPEN_REUSE_MS) { clock.nowMs() }
+
+    private suspend fun open(ctx: ViewerContext): Opened = withContext(Dispatchers.IO) {
+        opening.get(ctx) {
+            val fixedSearch = (ctx as? ViewerContext.Search)?.let { searchRefs(it) }
+            val listing = listingOf(ctx, fixedSearch)
+            Opened(listing, ctx.start?.let { listing.indexOf(it) } ?: 0, fixedSearch)
+        }
+    }
+
     override fun pagerSource(context: ViewerContext): Flow<PagingData<MediaItem>> = flow {
         var current: PagingSource<Int, MediaItem>? = null
         // 검색 문맥은 열 때 한 번만 검색한다. 이후 무효화(지움 등)는 이 목록에서 빠진 것만 걸러 낸다.
-        val fixedSearch = (context as? ViewerContext.Search)?.let { withContext(Dispatchers.IO) { searchRefs(it) } }
-        val start = withContext(Dispatchers.IO) { context.start?.let { listingOf(context, fixedSearch).indexOf(it) } ?: 0 }
-        val pager = Pager(PagingConfig(pageSize = 30, initialLoadSize = 30, enablePlaceholders = true, prefetchDistance = 5), initialKey = start) {
-            ListingSource { listingOf(context, fixedSearch) }.also { current = it }
+        val opened = open(context)
+        var first: Listing? = opened.listing
+        val pager = Pager(PagingConfig(pageSize = 30, initialLoadSize = 30, enablePlaceholders = true, prefetchDistance = 5), initialKey = opened.start) {
+            ListingSource { first?.also { first = null } ?: listingOf(context, opened.searchRefs) }.also { current = it }
         }
         val changes = when (context) {
             is ViewerContext.Timeline -> db.filterChanges(context.filter, { scopes.of(context.filter.album) }, emitInitialState = false)
@@ -162,10 +179,7 @@ class RealViewerRepository @Inject constructor(
             else m.toItem(isSent = dao.countOf(rawQuery("SELECT COUNT(*) FROM sent_record WHERE media_id = ?", listOf(m.id))) > 0)
         }.distinctUntilChanged().flowOn(Dispatchers.IO)
 
-    override suspend fun startIndex(context: ViewerContext): Int = withContext(Dispatchers.IO) {
-        val start = context.start ?: return@withContext 0
-        listingOf(context).indexOf(start) ?: 0
-    }
+    override suspend fun startIndex(context: ViewerContext): Int = if (context.start == null) 0 else open(context).start
 
     private class ListingSource(private val make: suspend () -> Listing) : PagingSource<Int, MediaItem>() {
         private var listing: Listing? = null
@@ -250,5 +264,7 @@ class RealViewerRepository @Inject constructor(
 
     private companion object {
         const val MEMO_MAX = 200
+        /** 시작 위치와 첫 페이지가 같은 목록을 쓰는 시간. 그 뒤 다시 열면 새로 만든다. */
+        const val OPEN_REUSE_MS = 3_000L
     }
 }
