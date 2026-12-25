@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -39,6 +40,7 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
@@ -230,37 +232,24 @@ fun SearchResultsScreen(initial: SearchQuery, nav: SearchResultsNav, viewModel: 
             }
         }
 
-        // "81장 · 756장 분석 전" ··· 정렬 · 앨범으로 저장. 목록 밖에 고정(선택을 끝낸 뒤에도 스크롤에 밀려 사라지지 않게).
+        // "81장 · 756장 분석 전"은 늘 자기 줄(화면 폭 전체), 그 아래 줄에 정렬 · 앨범으로 저장(B-m26 회귀, 2B-12).
+        // 목록 밖에 고정(선택을 끝낸 뒤에도 스크롤에 밀려 사라지지 않게).
         if (!selectionMode && r != null && !r.isEmpty) {
+            val coverage = status?.coverage ?: r.coverage
+            val unanalyzed = if (r.semanticAvailable) (coverage.total - coverage.analyzed).coerceAtLeast(0) else 0
+            ResultCountLine(r.count, unanalyzed, Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 8.dp))
             Row(
-                Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(start = 16.dp, end = 8.dp),
+                Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(start = 8.dp, end = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
-                    // 2B-12(SC-04 #3, DS 9.3): "2장 · 756장 분석 전". 둘째 조각은 전체 − 분석한 수, 0이면 통째로 없다.
-                    // 두 조각 모두 줄바꿈 없음 → 큰 글씨에서는 점 앞에서만 다음 줄로 간다(숫자 안에서 끊기지 않음).
-                    val coverage = status?.coverage ?: r.coverage
-                    val unanalyzed = if (r.semanticAvailable) (coverage.total - coverage.analyzed).coerceAtLeast(0) else 0
-                    FlowRow(Modifier.weight(1f, fill = false), itemVerticalAlignment = Alignment.CenterVertically) {
-                        Text(PotoqFormat.photos(r.count), style = MaterialTheme.typography.titleSmall, softWrap = false)
-                        if (unanalyzed > 0) {
-                            Text(
-                                stringResource(R.string.results_unanalyzed, PotoqFormat.photos(unanalyzed)),
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                softWrap = false,
-                                modifier = Modifier.padding(start = 4.dp),
-                            )
-                        }
-                    }
-                    // 보는 동안 새로 맞는 사진이 생기면 자리를 바꾸지 않고 이 버튼만 보인다.
-                    if (hasUpdate) {
-                        IconButton(onClick = viewModel::refresh) {
-                            Icon(Icons.Rounded.Refresh, stringResource(R.string.refresh_results), tint = MaterialTheme.colorScheme.primary)
-                        }
+                // 보는 동안 새로 맞는 사진이 생기면 자리를 바꾸지 않고 이 버튼만 보인다.
+                if (hasUpdate) {
+                    IconButton(onClick = viewModel::refresh) {
+                        Icon(Icons.Rounded.Refresh, stringResource(R.string.refresh_results), tint = MaterialTheme.colorScheme.primary)
                     }
                 }
+                Spacer(Modifier.weight(1f))
                 SortButton(q.sort, viewModel::setSort)
                 // 큰 글씨(2B-13)에서도 글자를 남긴다: 아이콘을 빼고 두 줄까지 줄바꿈.
                 TextButton(onClick = { sheet = Sheet.SAVE }) {
@@ -502,3 +491,25 @@ private fun SaveSheet(
     )
 }
 
+internal const val COUNT_TAG = "results.count"
+internal const val UNANALYZED_TAG = "results.unanalyzed"
+
+/**
+ * 2B-12(SC-04 #3, DS 9.3): "2장 · 756장 분석 전". 둘째 조각은 전체 − 분석한 수, 0이면 통째로 없다.
+ * 두 조각 모두 줄바꿈 없음 → 큰 글씨에서는 점 앞에서만 다음 줄로 간다(숫자 안에서 끊기지 않음). 자리는 늘 화면 폭 전체.
+ */
+@Composable
+internal fun ResultCountLine(count: Int, unanalyzed: Int, modifier: Modifier = Modifier) {
+    FlowRow(modifier, itemVerticalAlignment = Alignment.CenterVertically) {
+        Text(PotoqFormat.photos(count), style = MaterialTheme.typography.titleSmall, softWrap = false, modifier = Modifier.testTag(COUNT_TAG))
+        if (unanalyzed > 0) {
+            Text(
+                stringResource(R.string.results_unanalyzed, PotoqFormat.photos(unanalyzed)),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                softWrap = false,
+                modifier = Modifier.padding(start = 4.dp).testTag(UNANALYZED_TAG),
+            )
+        }
+    }
+}
