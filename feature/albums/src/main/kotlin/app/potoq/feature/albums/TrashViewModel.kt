@@ -1,5 +1,6 @@
 package app.potoq.feature.albums
 
+import app.potoq.core.common.diag.UsageLog
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.paging.PagingData
@@ -32,9 +33,12 @@ class TrashViewModel @Inject constructor(
     private val actions: MediaActions,
     /** 시스템 확인·실패 문구 공통 흐름. 성공은 Done 하나뿐. */
     val actionsFlow: SelectionActions,
+    /** 사용 기록(ADR-0012, 디버그만). 휴지통 비우기·되돌리기 확인 취소는 SelectionActions 가 남긴다. */
+    private val usageLog: UsageLog,
 ) : ViewModel() {
     init {
         actionsFlow.attach(viewModelScope)
+        usageLog.screen("trash")
     }
 
     val items: Flow<PagingData<TrashedItem>> = trash.trash().cachedIn(viewModelScope)
@@ -64,10 +68,13 @@ class TrashViewModel @Inject constructor(
     // 끝나면(Done) 화면의 SelectionEffects onDone 이 선택을 푼다.
     fun restoreSelected() = viewModelScope.launch {
         val refs = _selected.value.toList().ifEmpty { return@launch }
-        actionsFlow.handleResult(actions.restore(refs), null) { events.send(TrashEvent.Restored(refs.size)) }
+        actionsFlow.handleResult(actions.restore(refs), null) {
+            usageLog.action("restore", refs.size)
+            events.send(TrashEvent.Restored(refs.size))
+        }
     }
 
     fun deleteForever(refs: List<MediaRef>) = viewModelScope.launch {
-        actionsFlow.handleResult(actions.deleteForever(refs), null)
+        actionsFlow.handleResult(actions.deleteForever(refs), null) { usageLog.action("delete_forever", refs.size) }
     }
 }

@@ -1,5 +1,6 @@
 package app.potoq.feature.photos
 
+import app.potoq.core.common.diag.UsageLog
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.paging.PagingData
@@ -50,6 +51,8 @@ class PhotosViewModel @Inject constructor(
     private val cleanup: CleanupRepository,
     /** 선택 동작 공통 흐름(지우기 전 경고·시스템 확인·되돌리기·앨범에). 성공은 Done 하나뿐. */
     val actionsFlow: SelectionActions,
+    /** 사용 기록(ADR-0012, 디버그만). SelectionActions 가 남기는 공통 동작은 여기서 다시 남기지 않는다. */
+    private val usageLog: UsageLog,
 ) : ViewModel() {
 
     val photosOnly: StateFlow<Boolean> = settings.settings().map { it.photosOnly }.distinctUntilChanged()
@@ -87,10 +90,14 @@ class PhotosViewModel @Inject constructor(
     private val _selectionMode = MutableStateFlow(false)
     val selectionMode: StateFlow<Boolean> = _selectionMode
 
-    fun setPhotosOnly(value: Boolean) = viewModelScope.launch { settings.update { it.copy(photosOnly = value) } }
+    fun setPhotosOnly(value: Boolean) = viewModelScope.launch {
+        settings.update { it.copy(photosOnly = value) }
+        usageLog.action(if (value) "photos_only_on" else "photos_only_off")
+    }
 
     fun setStep(step: GridStep) = viewModelScope.launch {
         settings.update { it.copy(gridColumns = step.columns.coerceAtMost(6), monthlyGrid = step.monthly) }
+        usageLog.action(if (step.monthly) "grid_step_monthly" else "grid_step_${step.columns}")
     }
 
     /** "오늘 찍은 사진 고르기": 오늘 사진이 2장 이상일 때만 (묶음 id, 장수). 없으면 null → 칩을 그리지 않는다. */
@@ -110,6 +117,7 @@ class PhotosViewModel @Inject constructor(
 
     init {
         actionsFlow.attach(viewModelScope)
+        usageLog.screen("photos")
         viewModelScope.launch { downloadBytes.value = models.requirements().downloadBytes }
     }
 
@@ -135,6 +143,7 @@ class PhotosViewModel @Inject constructor(
         val removed = current.refs - next
         val added = next - current.refs
         _selection.value = current.minus(removed).plusRefs(dayKey, added)
+        usageLog.action(if (added.isEmpty()) "select_day_off" else "select_day", (added.size + removed.size))
     }
 
     fun selectAll() = viewModelScope.launch {
@@ -143,19 +152,23 @@ class PhotosViewModel @Inject constructor(
         var sel = _selection.value
         layout.days.forEach { day -> sel = sel.plusRefs(day, library.refsInDay(f, day)) }
         _selection.value = sel
+        usageLog.action("select_all", sel.refs.size)
     }
 
     fun dismissBanner(kind: StatusBannerKind) {
         if (kind is StatusBannerKind.JustCompleted) viewModelScope.launch { analysis.acknowledgeCompletion() }
         dismissedBanner.value = kind::class.java
+        usageLog.action("banner_dismiss_${kind::class.java.simpleName}")
     }
 
     fun startDownload(allowMetered: Boolean = true) = viewModelScope.launch {
+        // 사진 탭 배너에서 받기 = 처음 받기를 미뤘거나 실패한 뒤 다시 받기.
+        usageLog.action(if (allowMetered) "model_download_retry_metered" else "model_download_retry")
         actionsFlow.handleResult(models.start(allowMetered), null)
     }
 
-    fun resumeAnalysis() = viewModelScope.launch { analysis.resume() }
-    fun analyzeNow() = viewModelScope.launch { analysis.analyzeAllNow() }
+    fun resumeAnalysis() = viewModelScope.launch { analysis.resume(); usageLog.action("analysis_resume") }
+    fun analyzeNow() = viewModelScope.launch { analysis.analyzeAllNow(); usageLog.action("analysis_now") }
     fun refreshPermission() = viewModelScope.launch { permissions.refresh(); library.refresh() }
 
     // ---- 선택 동작
@@ -173,7 +186,7 @@ class PhotosViewModel @Inject constructor(
 
     fun archive() = viewModelScope.launch {
         val refs = selected().ifEmpty { return@launch }
-        actionsFlow.handleResult(actions.setArchived(refs, true), null)
+        actionsFlow.handleResult(actions.setArchived(refs, true), null) { usageLog.action("archive", refs.size) }
     }
 
     fun pickAlbum() = actionsFlow.pickAlbum(selected())

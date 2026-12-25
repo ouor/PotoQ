@@ -1,5 +1,6 @@
 package app.potoq.feature.viewer
 
+import app.potoq.core.common.diag.UsageLog
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -86,6 +87,8 @@ class ViewerViewModel @Inject constructor(
     models: ModelRepository,
     /** 시스템 확인·휴지통 되돌리기·실패 문구 공통 흐름. 성공은 Done 하나뿐. */
     val actionsFlow: SelectionActions,
+    /** 사용 기록(ADR-0012, 디버그만). SelectionActions 가 남기는 공통 동작은 여기서 다시 남기지 않는다. */
+    private val usageLog: UsageLog,
 ) : ViewModel() {
     init {
         actionsFlow.attach(viewModelScope)
@@ -144,6 +147,7 @@ class ViewerViewModel @Inject constructor(
         viewerContext = ctx
         context.value = ctx
         current.value = ctx.start
+        usageLog.screen("viewer")
         viewModelScope.launch { _startIndex.value = viewer.startIndex(ctx) }
     }
 
@@ -155,6 +159,7 @@ class ViewerViewModel @Inject constructor(
 
     fun toggleFavorite() = viewModelScope.launch {
         val it = item.value ?: return@launch
+        usageLog.action(if (it.isFavorite) "unfavorite" else "favorite")
         actionsFlow.handleResult(actions.setFavorite(listOf(it.ref), !it.isFavorite), null)
     }
 
@@ -164,32 +169,52 @@ class ViewerViewModel @Inject constructor(
     }
 
     fun restore(ref: MediaRef) = viewModelScope.launch {
-        actionsFlow.handleResult(actions.restore(listOf(ref)), null) { events.send(ViewerEvent.Restored) }
+        actionsFlow.handleResult(actions.restore(listOf(ref)), null) {
+            usageLog.action("restore")
+            events.send(ViewerEvent.Restored)
+        }
     }
 
-    fun deleteForever(ref: MediaRef) = viewModelScope.launch { actionsFlow.handleResult(actions.deleteForever(listOf(ref)), null) }
+    fun deleteForever(ref: MediaRef) = viewModelScope.launch {
+        actionsFlow.handleResult(actions.deleteForever(listOf(ref)), null) { usageLog.action("delete_forever") }
+    }
 
-    fun setArchived(ref: MediaRef, archived: Boolean) = viewModelScope.launch { actionsFlow.handleResult(actions.setArchived(listOf(ref), archived), null) }
+    fun setArchived(ref: MediaRef, archived: Boolean) = viewModelScope.launch {
+        actionsFlow.handleResult(actions.setArchived(listOf(ref), archived), null) { usageLog.action(if (archived) "archive" else "unarchive") }
+    }
 
     fun addToBasket(ref: MediaRef) = viewModelScope.launch {
         basket.add(listOf(ref))
+        usageLog.action("basket_add")
         events.send(ViewerEvent.AddedToBasket)
     }
 
     fun addToAlbum(ref: MediaRef, album: AlbumSummary) = viewModelScope.launch {
-        (album.id as? AlbumId.Stored)?.let { albums.add(it.id, listOf(ref)) }
+        (album.id as? AlbumId.Stored)?.let { albums.add(it.id, listOf(ref)); usageLog.action("album_add") }
     }
 
-    fun createAlbum(ref: MediaRef, name: String) = viewModelScope.launch { albums.create(name, listOf(ref)) }
+    fun createAlbum(ref: MediaRef, name: String) = viewModelScope.launch {
+        albums.create(name, listOf(ref))
+        usageLog.action("album_create")
+    }
 
     fun share(ref: MediaRef, stripLocation: Boolean? = null) = viewModelScope.launch {
+        usageLog.action(if (stripLocation == true) "share_strip_location" else "share")
         events.send(ViewerEvent.Launch(share.invoke(listOf(ref), stripLocation).request))
     }
 
     fun saveMemo(ref: MediaRef, text: String) = viewModelScope.launch {
         val r = viewer.setMemo(ref, text.ifBlank { null })
-        if (r is ActionResult.Failed) events.send(ViewerEvent.Message(r.reason.message()))
+        if (r is ActionResult.Failed) {
+            usageLog.error("viewer", "memo_${r.reason.name}")
+            events.send(ViewerEvent.Message(r.reason.message()))
+        } else {
+            usageLog.action(if (text.isBlank()) "memo_clear" else "memo_save") // 메모 글자는 남기지 않는다
+        }
     }
 
-    fun deleteSentRecord(id: Long) = viewModelScope.launch { viewer.deleteSentRecord(id) }
+    fun deleteSentRecord(id: Long) = viewModelScope.launch {
+        viewer.deleteSentRecord(id)
+        usageLog.action("sent_record_delete")
+    }
 }

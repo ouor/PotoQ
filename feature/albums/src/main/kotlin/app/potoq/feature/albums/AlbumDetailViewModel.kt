@@ -1,5 +1,6 @@
 package app.potoq.feature.albums
 
+import app.potoq.core.common.diag.UsageLog
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.combine
@@ -56,6 +57,8 @@ class AlbumDetailViewModel @Inject constructor(
     private val search: SearchRepository,
     /** 선택 동작 공통 흐름(지우기 전 경고·시스템 확인·되돌리기). 성공은 Done 하나뿐. */
     val actionsFlow: SelectionActions,
+    /** 사용 기록(ADR-0012, 디버그만). SelectionActions 가 남기는 공통 동작은 여기서 다시 남기지 않는다. */
+    private val usageLog: UsageLog,
 ) : ViewModel() {
     init {
         actionsFlow.attach(viewModelScope)
@@ -116,7 +119,10 @@ class AlbumDetailViewModel @Inject constructor(
 
     fun addSuggestions(refs: Collection<MediaRef>) = viewModelScope.launch {
         val stored = album.value?.storedId() ?: return@launch
-        if (refs.isNotEmpty()) albums.add(stored, refs.toList())
+        if (refs.isNotEmpty()) {
+            albums.add(stored, refs.toList())
+            usageLog.action("album_suggest_add", refs.size)
+        }
     }
 
     /** 자동 앨범(검색 저장)의 질의(A-05). 자동 앨범이 아니면 null. */
@@ -128,6 +134,7 @@ class AlbumDetailViewModel @Inject constructor(
         val stored = album.value?.storedId() ?: return@launch
         val q = smartQuery.value ?: return@launch
         albums.updateSmartQuery(stored, q.copy(text = text.trim()))
+        usageLog.action("album_smart_edit")
     }
 
     private val _selection = MutableStateFlow(MediaSelection.EMPTY)
@@ -141,7 +148,10 @@ class AlbumDetailViewModel @Inject constructor(
     val eventFlow: Flow<AlbumEvent> = events.receiveAsFlow()
 
     fun init(encoded: String) {
-        if (id.value == null) id.value = AlbumId.decode(encoded)
+        if (id.value == null) {
+            id.value = AlbumId.decode(encoded)
+            usageLog.screen("album_detail")
+        }
     }
 
     fun setSelection(s: MediaSelection) {
@@ -171,6 +181,7 @@ class AlbumDetailViewModel @Inject constructor(
         } else {
             basket.add(albums.refs(id.value ?: return@launch, _filter.value))
         }
+        usageLog.action("basket_add_all")
     }
 
     // 끝나면(Done) 화면의 SelectionEffects onDone 이 선택을 푼다.
@@ -188,6 +199,7 @@ class AlbumDetailViewModel @Inject constructor(
             else -> return@launch
         }
         clearSelection()
+        usageLog.action("album_remove", refs.size)
         events.send(AlbumEvent.Removed(refs))
     }
 
@@ -197,6 +209,7 @@ class AlbumDetailViewModel @Inject constructor(
             a.type == AlbumType.CATEGORY && a.category != null -> albums.includeInCategory(a.category!!, refs)
             a.storedId() != null -> albums.add(a.storedId()!!, refs)
         }
+        usageLog.action("album_remove_undo", refs.size)
     }
 
     /** 보호·즐겨찾기·앨범 사진이 섞이면 지우기 전 경고 시트부터. */
@@ -204,13 +217,22 @@ class AlbumDetailViewModel @Inject constructor(
 
     fun unarchiveSelection() = viewModelScope.launch {
         val refs = _selection.value.refs.toList().ifEmpty { return@launch }
-        actionsFlow.handleResult(actions.setArchived(refs, false), null)
+        actionsFlow.handleResult(actions.setArchived(refs, false), null) { usageLog.action("unarchive", refs.size) }
     }
 
-    fun rename(name: String) = viewModelScope.launch { album.value?.storedId()?.let { albums.rename(it, name) } }
-    fun setProtected(on: Boolean) = viewModelScope.launch { id.value?.let { albums.setProtected(it, on) } }
-    fun setArchived(on: Boolean) = viewModelScope.launch { id.value?.let { albums.setArchived(it, on) } }
-    fun delete(then: () -> Unit) = viewModelScope.launch { album.value?.storedId()?.let { albums.delete(it); then() } }
+    // 앨범 이름은 남기지 않는다(ADR-0012).
+    fun rename(name: String) = viewModelScope.launch {
+        album.value?.storedId()?.let { albums.rename(it, name); usageLog.action("album_rename") }
+    }
+    fun setProtected(on: Boolean) = viewModelScope.launch {
+        id.value?.let { albums.setProtected(it, on); usageLog.action(if (on) "album_protect_on" else "album_protect_off") }
+    }
+    fun setArchived(on: Boolean) = viewModelScope.launch {
+        id.value?.let { albums.setArchived(it, on); usageLog.action(if (on) "album_archive_on" else "album_archive_off") }
+    }
+    fun delete(then: () -> Unit) = viewModelScope.launch {
+        album.value?.storedId()?.let { albums.delete(it); usageLog.action("album_delete"); then() }
+    }
 }
 
 /** 앨범 안 기간 칩. 고를 때 지금 시각 기준으로 범위를 푼다. */

@@ -1,5 +1,6 @@
 package app.potoq.feature.settings
 
+import app.potoq.core.common.diag.UsageLog
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.potoq.core.domain.AnalysisRepository
@@ -9,6 +10,7 @@ import app.potoq.core.domain.PermissionState
 import app.potoq.core.domain.SettingsRepository
 import app.potoq.core.domain.StorageRepository
 import app.potoq.core.model.AccessLevel
+import app.potoq.core.model.ActionResult
 import app.potoq.core.model.AnalysisPolicy
 import app.potoq.core.model.AnalysisStatus
 import app.potoq.core.model.ModelState
@@ -31,6 +33,8 @@ class SettingsViewModel @Inject constructor(
     networkLog: NetworkLogRepository,
     private val storage: StorageRepository,
     permissions: PermissionState,
+    /** 사용 기록(ADR-0012, 디버그만). [usage] 는 저장 공간 사용량이라 이름을 달리 한다. */
+    private val usageLog: UsageLog,
 ) : ViewModel() {
     val settings: StateFlow<Settings> = settingsRepo.settings().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), Settings())
     val status: StateFlow<AnalysisStatus?> = analysis.status().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
@@ -40,12 +44,45 @@ class SettingsViewModel @Inject constructor(
     val usage: StateFlow<StorageUsage?> = storage.usage().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
     val access: StateFlow<AccessLevel?> = permissions.media().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
-    fun update(transform: (Settings) -> Settings) = viewModelScope.launch { settingsRepo.update(transform) }
-    fun setPolicy(policy: AnalysisPolicy) = viewModelScope.launch { analysis.setPolicy(policy) }
-    fun analyzeNow() = viewModelScope.launch { analysis.analyzeAllNow() }
-    fun setPaused(paused: Boolean) = viewModelScope.launch { if (paused) analysis.pause() else analysis.resume() }
-    fun clearAnalysis() = viewModelScope.launch { analysis.clearAll() }
-    fun downloadModel() = viewModelScope.launch { models.start(allowMetered = false) }
-    fun redownloadModel() = viewModelScope.launch { models.redownload(allowMetered = false) }
-    fun clearPreviews() = viewModelScope.launch { storage.clearThumbnailCache() }
+    init {
+        usageLog.screen("settings")
+    }
+
+    /** 바뀐 설정 항목 이름만 남긴다(값은 남기지 않는다). */
+    fun update(transform: (Settings) -> Settings) = viewModelScope.launch {
+        var changed = emptyList<String>()
+        settingsRepo.update { old -> transform(old).also { changed = changedFields(old, it) } }
+        changed.forEach { usageLog.action("setting_$it") }
+    }
+    fun setPolicy(policy: AnalysisPolicy) = viewModelScope.launch { analysis.setPolicy(policy); usageLog.action("analysis_policy") }
+    fun analyzeNow() = viewModelScope.launch { analysis.analyzeAllNow(); usageLog.action("analysis_now") }
+    fun setPaused(paused: Boolean) = viewModelScope.launch {
+        if (paused) analysis.pause() else analysis.resume()
+        usageLog.action(if (paused) "analysis_pause" else "analysis_resume")
+    }
+    fun clearAnalysis() = viewModelScope.launch { analysis.clearAll(); usageLog.action("analysis_clear") }
+    fun downloadModel() = viewModelScope.launch {
+        usageLog.action(if (model.value is ModelState.Failed) "model_download_retry" else "model_download_start")
+        logFailure(models.start(allowMetered = false))
+    }
+    fun redownloadModel() = viewModelScope.launch {
+        usageLog.action("model_redownload")
+        logFailure(models.redownload(allowMetered = false))
+    }
+    fun clearPreviews() = viewModelScope.launch { storage.clearThumbnailCache(); usageLog.action("thumbnail_cache_clear") }
+
+    private fun logFailure(r: ActionResult) {
+        if (r is ActionResult.Failed) usageLog.error("model_download", r.reason.name)
+    }
+
+    /** 디버그 기록용: 값이 바뀐 필드 이름. 설정 화면에서 드물게 불리므로 리플렉션 비용은 무시할 만하다. */
+    private fun changedFields(old: Settings, new: Settings): List<String> =
+        if (old == new) {
+            emptyList()
+        } else {
+            Settings::class.java.declaredFields
+                .filter { !java.lang.reflect.Modifier.isStatic(it.modifiers) }
+                .filter { f -> f.isAccessible = true; f.get(old) != f.get(new) }
+                .map { it.name }
+        }
 }
