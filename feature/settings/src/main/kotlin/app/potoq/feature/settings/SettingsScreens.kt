@@ -516,7 +516,7 @@ private fun ModelSourceRow(name: String, detail: String) {
     }
 }
 
-/** 찾기 기능 상세의 한 줄: 이름(왼쪽) / 값(오른쪽, 가운데 말줄임). */
+/** 찾기 기능·네트워크 기록 상세의 한 줄: 이름(왼쪽) / 값(오른쪽, 길면 줄바꿈). */
 @Composable
 private fun ModelFactRow(label: String, value: String) {
     androidx.compose.foundation.layout.Row(
@@ -528,8 +528,7 @@ private fun ModelFactRow(label: String, value: String) {
         Text(
             value,
             style = MaterialTheme.typography.bodyLarge,
-            maxLines = 1,
-            overflow = androidx.compose.ui.text.style.TextOverflow.MiddleEllipsis,
+            // 바이트·버전·해시 앞자리: 숫자 줄은 줄이지 않고 줄바꿈(DESIGN_SYSTEM 3.5 예외 4).
             textAlign = androidx.compose.ui.text.style.TextAlign.End,
             modifier = Modifier.weight(1f),
         )

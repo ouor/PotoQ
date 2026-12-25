@@ -124,6 +124,8 @@ import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 import me.saket.telephoto.zoomable.ZoomSpec
+import kotlinx.coroutines.flow.collectLatest
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.foundation.layout.statusBarsPadding
 import kotlin.math.roundToInt
 import androidx.compose.ui.geometry.Offset
@@ -184,6 +186,10 @@ private fun ViewerContent(nav: ViewerNav, viewModel: ViewerViewModel, tapped: Me
     var pickAlbum by rememberSaveable { mutableStateOf(false) }
     var confirmForever by rememberSaveable { mutableStateOf(false) }
     var zoomed by remember { mutableStateOf(false) }
+    // 페이저가 지금 보여 주는 사진과 넘기는 중인지(리뷰 6): 넘기는 동안이나 item(DB 왕복)이 아직 앞 사진이면
+    // 지우기·표지 같은 동작을 받지 않는다(화면엔 새 사진인데 앞 사진에 걸리지 않게).
+    var pagerRef by remember { mutableStateOf<MediaRef?>(null) }
+    var pagerMoving by remember { mutableStateOf(false) }
 
     val launcher = rememberPlatformRequestLauncher { }
     // 시스템 확인·휴지통 되돌리기 스낵바·실패 문구.
@@ -247,6 +253,10 @@ private fun ViewerContent(nav: ViewerNav, viewModel: ViewerViewModel, tapped: Me
                     .distinctUntilChanged()
                     .collect { ref -> if (ref != null) viewModel.onPage(ref) }
             }
+            LaunchedEffect(pager, pages) {
+                snapshotFlow { pager.isScrollInProgress to pages.itemSnapshotList.getOrNull(pager.currentPage)?.ref }
+                    .collect { (moving, ref) -> pagerMoving = moving; pagerRef = ref }
+            }
             LaunchedEffect(trashedRef) {
                 val gone = trashedRef ?: return@LaunchedEffect
                 val stillThere = withTimeoutOrNull(600) {
@@ -282,6 +292,7 @@ private fun ViewerContent(nav: ViewerNav, viewModel: ViewerViewModel, tapped: Me
                         onTap = { chromeVisible = !chromeVisible },
                         onZoomedChange = { if (pager.settledPage == index) zoomed = it },
                         current = pager.currentPage == index,
+                        originalLongPx = maxOf(page.width, page.height).takeIf { it > 0 },
                     )
                 }
             }
@@ -295,6 +306,8 @@ private fun ViewerContent(nav: ViewerNav, viewModel: ViewerViewModel, tapped: Me
                     MediaImages.contentUri(tapped),
                     placeholderKey = MediaImages.thumbnailKey(tapped),
                     onTap = { chromeVisible = !chromeVisible },
+                    // 목록 준비 전에 확대해도 아래로 밀어 닫히지 않게(리뷰 14).
+                    onZoomedChange = { zoomed = it },
                 )
             }
         }
@@ -345,6 +358,8 @@ private fun ViewerContent(nav: ViewerNav, viewModel: ViewerViewModel, tapped: Me
         AnimatedVisibility(chromeVisible && !showInfo && current != null, enter = fadeIn(), exit = fadeOut(), modifier = Modifier.align(Alignment.BottomCenter)) {
             val shown = current ?: return@AnimatedVisibility
             val ref = shown.ref
+            // 페이저가 없으면(다른 앱 파일·목록 준비 전) pagerRef 는 null: 그때는 그대로.
+            val ready = !pagerMoving && (pagerRef == null || pagerRef == ref)
             val keepSet = reviewKeep
             if (keepSet != null) {
                 // 정리 검토에서 연 뷰어: 동작 막대 대신 이 사진의 표지만(남기기 | 지우기). 바꾸면 검토 화면 표지에 그대로.
@@ -355,7 +370,7 @@ private fun ViewerContent(nav: ViewerNav, viewModel: ViewerViewModel, tapped: Me
                     SegmentedToggle(
                         options = listOf(stringResource(R.string.v_review_keep), stringResource(R.string.v_review_discard)),
                         selectedIndex = if (ref in keepSet) 0 else 1,
-                        onSelect = { viewModel.setReviewKeep(ref, keep = it == 0) },
+                        onSelect = { if (ready) viewModel.setReviewKeep(ref, keep = it == 0) },
                     )
                 }
                 return@AnimatedVisibility
@@ -366,8 +381,8 @@ private fun ViewerContent(nav: ViewerNav, viewModel: ViewerViewModel, tapped: Me
                 modifier = Modifier.navigationBarsPadding(),
                 actions = if (trashContext) {
                     listOf(
-                        BarAction(stringResource(R.string.v_restore), PotoqIcons.Restore, { viewModel.restore(ref) }),
-                        BarAction(stringResource(R.string.v_delete_forever), PotoqIcons.DeleteForever, { confirmForever = true }, danger = true),
+                        BarAction(stringResource(R.string.v_restore), PotoqIcons.Restore, { if (ready) viewModel.restore(ref) }),
+                        BarAction(stringResource(R.string.v_delete_forever), PotoqIcons.DeleteForever, { if (ready) confirmForever = true }, danger = true),
                     )
                 } else {
                     listOf(
@@ -391,7 +406,7 @@ private fun ViewerContent(nav: ViewerNav, viewModel: ViewerViewModel, tapped: Me
                                 }
                             },
                         ),
-                        BarAction(stringResource(R.string.v_delete), PotoqIcons.Delete, { viewModel.trash(ref) }),
+                        BarAction(stringResource(R.string.v_delete), PotoqIcons.Delete, { if (ready) viewModel.trash(ref) }),
                     )
                 },
             )
@@ -444,7 +459,15 @@ private fun ViewerContent(nav: ViewerNav, viewModel: ViewerViewModel, tapped: Me
 
 /** 원본 content:// 를 Coil 기본 경로로, telephoto 가 큰 사진을 타일로 나눠 그린다. 썸네일이 자리 그림. */
 @Composable
-private fun ZoomablePhoto(uri: Uri, placeholderKey: String?, onTap: () -> Unit, onZoomedChange: (Boolean) -> Unit = {}, current: Boolean = true) {
+private fun ZoomablePhoto(
+    uri: Uri,
+    placeholderKey: String?,
+    onTap: () -> Unit,
+    onZoomedChange: (Boolean) -> Unit = {},
+    current: Boolean = true,
+    /** 원본 긴 변(px). 모르면 null: 1:1 단계와 % 표지 없음. */
+    originalLongPx: Int? = null,
+) {
     val context = LocalContext.current
     val zoomState = rememberZoomableState(zoomSpec = ZoomSpec(maxZoomFactor = 8f))
     val currentOnZoomedChange by rememberUpdatedState(onZoomedChange)
@@ -474,9 +497,9 @@ private fun ZoomablePhoto(uri: Uri, placeholderKey: String?, onTap: () -> Unit, 
         modifier = Modifier.fillMaxSize(),
         state = imageState,
         onClick = { onTap() },
-        onDoubleClick = FitOrActualSize,
+        onDoubleClick = remember(originalLongPx) { FitOrActualSize(originalLongPx) },
     )
-    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) { ZoomPercent(zoomState) }
+    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) { ZoomPercent(zoomState, originalLongPx) }
     if (failed) {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             Icon(PotoqIcons.BrokenImage, null, tint = Color.White, modifier = Modifier.size(56.dp))
@@ -485,33 +508,54 @@ private fun ZoomablePhoto(uri: Uri, placeholderKey: String?, onTap: () -> Unit, 
 }
 
 /**
- * 두 번 탭(S2-52): 맞춤 ↔ 원본 크기(100%, 사진 1픽셀 = 화면 1픽셀). 이미 맞춤이 100% 이상인 작은 사진은 2배.
- * 확대 중이면 맞춤으로 돌아간다. 최대 확대(8배)를 넘는 아주 큰 사진은 8배까지.
+ * 원본 픽셀 대비 배율(리뷰 9). telephoto 의 콘텐츠 크기는 서브샘플링이 되면 원본, 안 되면(DNG·GIF 등) Coil 이 줄여 읽은
+ * 비트맵이라, 원본 긴 변([originalLongPx], MediaItem 폭·높이)으로 고쳐 계산한다. 원본을 모르면 null.
  */
-private object FitOrActualSize : DoubleClickToZoomListener {
+private fun ZoomableState.originalScale(originalLongPx: Int?): Float? {
+    val t = contentTransformation
+    if (!t.isSpecified || originalLongPx == null || originalLongPx <= 0) return null
+    val contentLong = maxOf(t.contentSize.width, t.contentSize.height)
+    if (contentLong <= 0f) return null
+    return t.scale.scaleX * contentLong / originalLongPx
+}
+
+/**
+ * 두 번 탭(S2-52): 맞춤 ↔ 원본 크기(100%, 원본 1픽셀 = 화면 1픽셀). 맞춤이 이미 100% 이상인 작은 사진, 또는 원본 크기를
+ * 모르면(다른 앱 파일) 2배. 확대 중이면 맞춤으로. 최대 확대(8배)를 넘는 아주 큰 사진은 8배까지.
+ */
+private class FitOrActualSize(private val originalLongPx: Int?) : DoubleClickToZoomListener {
     override suspend fun onDoubleClick(state: ZoomableState, centroid: Offset) {
         if ((state.zoomFraction ?: 0f) > 0.01f) {
             state.resetZoom()
             return
         }
-        val fit = state.contentTransformation.scaleMetadata.initialScale.scaleX
-        val actual = if (fit > 0f) 1f / fit else 2f
-        val target = (if (actual <= 1.05f) 2f else actual).coerceAtMost(state.zoomSpec.maxZoomFactor)
+        val atFit = state.originalScale(originalLongPx) // 지금(맞춤) 원본 대비 배율
+        val actual = if (atFit != null && atFit > 0f) 1f / atFit else null
+        val target = (if (actual == null || actual <= 1.05f) 2f else actual).coerceAtMost(state.zoomSpec.maxZoomFactor)
         state.zoomTo(zoomFactor = target, centroid = centroid)
     }
 }
 
-/** 확대 비율 표지: 확대가 바뀌는 동안과 그 뒤 1초만. 숫자는 원본 픽셀 대비(100% = 원본 크기). */
+/**
+ * 확대 비율 표지: 확대가 바뀌는 동안과 그 뒤 1초만. 숫자는 원본 픽셀 대비(100% = 원본 크기). 원본을 모르면 그리지 않는다.
+ * 핀치 중 매 프레임 다시 그리지 않게(리뷰 15): 효과 하나가 값의 흐름을 모으고, 숫자는 바뀔 때만 이 작은 범위가 다시 그린다.
+ */
 @Composable
-private fun ZoomPercent(state: ZoomableState, modifier: Modifier = Modifier) {
-    val zoomed = (state.zoomFraction ?: 0f) > 0.01f
-    val percent = (state.contentTransformation.scale.scaleX * 100f).roundToInt()
+private fun ZoomPercent(state: ZoomableState, originalLongPx: Int?, modifier: Modifier = Modifier) {
+    if (originalLongPx == null) return
+    val percent by remember(state, originalLongPx) {
+        derivedStateOf {
+            if ((state.zoomFraction ?: 0f) <= 0.01f) null else state.originalScale(originalLongPx)?.let { (it * 100f).roundToInt() }
+        }
+    }
     var visible by remember { mutableStateOf(false) }
-    LaunchedEffect(percent, zoomed) {
-        if (!zoomed || !state.contentTransformation.isSpecified) { visible = false; return@LaunchedEffect }
-        visible = true
-        kotlinx.coroutines.delay(1_000)
-        visible = false
+    LaunchedEffect(state, originalLongPx) {
+        snapshotFlow { percent }.collectLatest { p ->
+            if (p == null) { visible = false; return@collectLatest }
+            visible = true
+            kotlinx.coroutines.delay(1_000)
+            visible = false
+        }
     }
     androidx.compose.animation.AnimatedVisibility(
         visible = visible,
@@ -520,7 +564,7 @@ private fun ZoomPercent(state: ZoomableState, modifier: Modifier = Modifier) {
         modifier = modifier.statusBarsPadding().padding(top = 72.dp),
     ) {
         Text(
-            "$percent%",
+            "${percent ?: 100}%",
             color = Color.White,
             style = MaterialTheme.typography.labelLarge,
             modifier = Modifier
@@ -708,7 +752,7 @@ private fun InfoPanel(
                 val size = "${PotoqFormat.resolution(item.width, item.height)} · ${PotoqFormat.bytes(item.sizeBytes)}" +
                     (item.durationMs?.let { " · ${PotoqFormat.duration(it)}" } ?: "")
                 val d = info.details
-                InfoRow(PotoqIcons.Image, d?.displayName ?: size, if (d != null) size else null, fileName = d != null)
+                InfoRow(PotoqIcons.Image, d?.displayName ?: size, if (d != null) size else null, fileName = d != null, numeric = d == null)
                 d?.let {
                     InfoRow(PotoqIcons.Folder, stringResource(R.string.v_folder, it.folderName))
                     // 촬영 정보(S2-50): 값이 없으면 줄도 없다.
@@ -716,7 +760,7 @@ private fun InfoPanel(
                     val lens = it.lensModel?.trim()?.ifEmpty { null }
                     (camera ?: lens)?.let { title -> InfoRow(PotoqIcons.Camera, title, if (camera != null) lens else null) }
                     PotoqFormat.exposure(it.fNumber, it.exposureTimeS, it.focalLengthMm, it.focalLength35mm, it.iso)
-                        ?.let { line -> InfoRow(PotoqIcons.Exposure, line) }
+                        ?.let { line -> InfoRow(PotoqIcons.Exposure, line, numeric = true) }
                     val lat = it.latitude
                     val lon = it.longitude
                     when {
@@ -762,23 +806,31 @@ private fun LocationRow(latitude: Double, longitude: Double) {
     Row(Modifier.fillMaxWidth().heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically) {
         Icon(PotoqIcons.Place, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
         Spacer(Modifier.size(16.dp))
-        Text(
-            PotoqFormat.coordinates(latitude, longitude),
-            style = MaterialTheme.typography.bodyLarge,
-            maxLines = 1,
-            overflow = TextOverflow.MiddleEllipsis,
+        // 좌표는 줄이지 않는다(3.5 예외 4). 글꼴이 커서 한 줄에 안 들어가면 버튼이 아래 줄로.
+        androidx.compose.foundation.layout.FlowRow(
             modifier = Modifier.weight(1f),
-        )
-        if (hasMapApp) {
-            TextButton(onClick = { runCatching { context.startActivity(intent) } }) {
-                Text(stringResource(R.string.v_open_map))
+            horizontalArrangement = Arrangement.SpaceBetween,
+            itemVerticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(PotoqFormat.coordinates(latitude, longitude), style = MaterialTheme.typography.bodyLarge)
+            if (hasMapApp) {
+                TextButton(onClick = { runCatching { context.startActivity(intent) } }) {
+                    Text(stringResource(R.string.v_open_map))
+                }
             }
         }
     }
 }
 
 @Composable
-private fun InfoRow(icon: androidx.compose.ui.graphics.vector.ImageVector, title: String, subtitle: String? = null, fileName: Boolean = false) {
+private fun InfoRow(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    title: String,
+    subtitle: String? = null,
+    fileName: Boolean = false,
+    /** 숫자만 있는 줄(촬영 값·해상도·용량): 줄이지 않고 줄바꿈(DESIGN_SYSTEM 3.5 예외 4). */
+    numeric: Boolean = false,
+) {
     Row(Modifier.fillMaxWidth().heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically) {
         Icon(icon, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
         Spacer(Modifier.size(16.dp))
@@ -786,6 +838,8 @@ private fun InfoRow(icon: androidx.compose.ui.graphics.vector.ImageVector, title
             // 길면 앞과 끝을 남긴다(DESIGN_SYSTEM 3.5). 파일 이름은 확장자와 뒤 10자를 고정.
             if (fileName) {
                 PotoqFileNameText(title, style = MaterialTheme.typography.bodyLarge)
+            } else if (numeric) {
+                Text(title, style = MaterialTheme.typography.bodyLarge)
             } else {
                 Text(title, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.MiddleEllipsis)
             }
