@@ -137,8 +137,10 @@ class SearchCore @Inject constructor(
         if (text.isBlank() || allow.isEmpty()) return emptyList()
         // 실행 중 ORT 오류: 런타임이 세션을 다시 만든다. 이 질의는 글자 근거만으로(의미 검색 없음 표시).
         val t0 = System.nanoTime()
+        // 질의 문장 틀(S2-04): 한글 질의는 "a photo of {q}". 틀이 여럿이면 벡터 평균.
         val q = try {
-            embedder.embedText(text.trim())
+            val vs = config.prompts(text).map { embedder.embedText(it) ?: return null }
+            if (vs.size == 1) vs[0] else app.potoq.core.ml.util.Vectors.meanNormalized(vs)
         } catch (e: OrtNativeException) {
             PotoqLog.w(TAG, e) { "text encoder failed (${e.code}), text-only results" }
             null

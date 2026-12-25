@@ -51,6 +51,14 @@ class RankTest {
         assertThat(ranker.rank(listOf(Candidate(5, 20261201, 1, cosine = 0.05f)), byDate = false).groups).isEmpty()
     }
 
+    @Test fun koreanQueriesUseTheEnglishPhotoTemplate() {
+        assertThat(cfg.prompts(" 고양이 ")).containsExactly("a photo of 고양이")
+        assertThat(cfg.prompts("빨간 우산 umbrella")).containsExactly("a photo of 빨간 우산 umbrella")
+        assertThat(cfg.prompts("cat")).containsExactly("cat")
+        assertThat(cfg.prompts("ㅋㅋ")).containsExactly("a photo of ㅋㅋ")
+        assertThat(cfg.prompts("ラーメン")).containsExactly("ラーメン")
+    }
+
     @Test fun textBoost() {
         assertThat(ranker.textBoost(true, 1f, memo = false)).isEqualTo(0.9f)
         assertThat(ranker.textBoost(false, 0.4f, memo = false)).isEqualTo(0f)
