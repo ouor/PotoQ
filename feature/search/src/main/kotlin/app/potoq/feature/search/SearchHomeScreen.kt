@@ -170,7 +170,7 @@ fun SearchHomeScreen(nav: SearchNav, viewModel: SearchHomeViewModel = hiltViewMo
                     val label = describe(entry.query, viewModel.search)
                     ListItem(
                         modifier = Modifier.clickable { run(entry.query) },
-                        headlineContent = { Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                        headlineContent = { Text(label, maxLines = 1, overflow = TextOverflow.MiddleEllipsis) },
                         leadingContent = { Icon(PotoqIcons.History, null) },
                         trailingContent = {
                             IconButton(onClick = { viewModel.deleteHistory(entry.id) }) {

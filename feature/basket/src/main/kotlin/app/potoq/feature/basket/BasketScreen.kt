@@ -43,6 +43,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -372,8 +373,17 @@ private fun PdfSheet(stage: PdfStage, pages: Int, viewModel: BasketViewModel) {
         )
         is PdfStage.Ready -> ConfirmSheet(
             title = stringResource(R.string.basket_pdf),
-            subtitle = stringResource(R.string.pdf_done, stage.pdf.displayName, stage.pdf.pageCount, PotoqFormat.bytes(stage.pdf.sizeBytes)),
+            // 파일 이름만 가운데를 줄이고(확장자·뒤 숫자 보존), 쪽수·용량은 따로 둬서 줄지 않게(§3.5).
+            subtitle = stringResource(R.string.pdf_done, stage.pdf.pageCount, PotoqFormat.bytes(stage.pdf.sizeBytes)),
             onDismissRequest = viewModel::closePdf,
+            body = {
+                Text(
+                    stage.pdf.displayName,
+                    style = MaterialTheme.typography.bodyLarge,
+                    maxLines = 1,
+                    overflow = TextOverflow.MiddleEllipsis,
+                )
+            },
             actions = {
                 SheetPrimaryButton(stringResource(R.string.pdf_save), { viewModel.savePdf(stage.pdf) })
                 SheetSecondaryButton(stringResource(R.string.pdf_share), { viewModel.sharePdf(stage.pdf) })

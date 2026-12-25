@@ -27,5 +27,5 @@
     <string name="pdf_share">공유</string>
     <string name="pdf_saved">Download에 저장됨</string>
     <string name="pdf_open">열기</string>
-    <string name="pdf_done">%1$s · %2$d쪽 · %3$s</string>
+    <string name="pdf_done">%1$d쪽 · %2$s</string>
 </resources>

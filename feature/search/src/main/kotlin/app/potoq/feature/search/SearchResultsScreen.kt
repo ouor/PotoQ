@@ -31,6 +31,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -202,7 +203,7 @@ fun SearchResultsScreen(initial: SearchQuery, nav: SearchResultsNav, viewModel: 
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Text(PotoqFormat.photos(r.count), style = MaterialTheme.typography.titleSmall, maxLines = 1, softWrap = false)
+                Text(PotoqFormat.photos(r.count), style = MaterialTheme.typography.titleSmall, softWrap = false)
                 if (banner == null) AnalysisProgressChip(status, nav.openAnalysisSettings, compact = true)
                 // 보는 동안 새로 맞는 사진이 생기면 자리를 바꾸지 않고 이 버튼만 보인다.
                 if (hasUpdate) {
@@ -220,7 +221,7 @@ fun SearchResultsScreen(initial: SearchQuery, nav: SearchResultsNav, viewModel: 
                 } else {
                     TextButton(onClick = { sheet = Sheet.SAVE }) {
                         Icon(PotoqIcons.SaveSearch, null, Modifier.padding(end = 4.dp))
-                        Text(stringResource(R.string.save_album), maxLines = 1, softWrap = false)
+                        Text(stringResource(R.string.save_album), maxLines = 2, textAlign = TextAlign.Center)
                     }
                 }
             }
@@ -371,7 +372,9 @@ private fun multiLabel(labels: List<String>, empty: String): String = when (labe
 @Composable
 private fun Snippet(hit: SearchHit?) {
     val s = hit?.snippet
-    TextSnippet(s?.text, s?.highlights.orEmpty(), Modifier.fillMaxWidth())
+    // 일치 글자가 칸 밖으로 밀리지 않게 앞을 줄여 "…앞 일치 뒤…" 로 보인다(§3.5 예외 2).
+    val w = remember(s) { s?.let { snippetWindow(it.text, it.highlights) } }
+    TextSnippet(w?.text, w?.highlights.orEmpty(), Modifier.fillMaxWidth())
 }
 
 @Composable
@@ -390,7 +393,7 @@ private fun SortButton(sort: SearchSort, onSort: (SearchSort) -> Unit) {
     Box {
         TextButton(onClick = { open = true }) {
             Icon(PotoqIcons.Sort, null, Modifier.padding(end = 4.dp))
-            Text(stringResource(if (sort == SearchSort.RELEVANCE) R.string.sort_relevance else R.string.sort_date), maxLines = 1, softWrap = false)
+            Text(stringResource(if (sort == SearchSort.RELEVANCE) R.string.sort_relevance else R.string.sort_date), maxLines = 2, textAlign = TextAlign.Center)
         }
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
             SearchSort.entries.forEach { s ->
