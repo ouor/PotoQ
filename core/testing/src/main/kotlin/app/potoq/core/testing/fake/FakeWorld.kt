@@ -341,7 +341,9 @@ internal class FakeLibraryGenerator(private val clock: Clock, private val zone: 
             Category.entries.forEachIndexed { i, c -> put(i + 1L, FakeAlbum(i + 1L, AlbumType.CATEGORY, null, category = c, isProtected = c == Category.RECEIPT_DOCUMENT)) }
             if (media.isNotEmpty()) {
                 val pool = media.filter { it.topic == 6 }.take(80).map { it.id }
-                val site = media.filter { it.topic == 7 }.take(120).map { it.id }
+                // 보호 앨범에 오늘 사진은 넣지 않는다: 사진 탭 "오늘 N장 고르기"(하루 고르기)가 가짜 데이터에서도 보이게.
+                val todayKey = today.year * 10000 + today.monthValue * 100 + today.dayOfMonth
+                val site = media.filter { it.topic == 7 && it.item.dayKey != todayKey }.take(120).map { it.id }
                 val sea = media.filter { it.topic == 3 }.take(60).map { it.id }
                 put(10L, FakeAlbum(10L, AlbumType.USER, "첫째 수영장", members = pool))
                 put(11L, FakeAlbum(11L, AlbumType.USER, "OO아파트 현장", members = site, isProtected = true))
