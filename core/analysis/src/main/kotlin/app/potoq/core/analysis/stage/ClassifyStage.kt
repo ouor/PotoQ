@@ -8,6 +8,7 @@ import app.potoq.core.analysis.api.StageInput
 import app.potoq.core.analysis.api.StageOutcome
 import app.potoq.core.analysis.api.StageReadiness
 import app.potoq.core.database.CategoryCodes
+import app.potoq.core.database.index.CategoryValues
 import app.potoq.core.database.index.IndexDao
 import app.potoq.core.index.classify.CategoryRules
 import app.potoq.core.index.classify.ClassifyInput
@@ -29,6 +30,7 @@ class ClassifyStage @Inject constructor(
     private val index: VectorIndex,
     private val prompts: PromptBank,
     private val model: ModelStatus,
+    private val buffer: FeatureBuffer,
 ) : AnalysisStage {
     override val id = StageId.CLASSIFY
     override val version get() = StageVersions.classify(model.bundleKey)
@@ -51,11 +53,14 @@ class ClassifyStage @Inject constructor(
         val bank = prompts.get() ?: return@stageCatching StageOutcome.Failed(true, "MODEL")
         val chars = dao.ocr(m.ref.id)?.norm?.length ?: 0
         val r = rules.classify(ClassifyInput(m.isScreenshot, m.screenshotApp, chars, bank.categoryProbs(v, cfg)))
-        dao.setCategory(m.ref.id, r.category?.let(CategoryCodes::of), r.score)
+        buffer.put(CategoryValues(m.ref.id, r.category?.let(CategoryCodes::of), r.score))
         StageOutcome.Done(ComputeBackend.CPU)
     }
 
     override suspend fun forget(mediaIds: List<Long>) = Unit // media_features 는 QualityStage.forget 이 비운다
+
+    /** 배치의 품질·분류 값을 한 트랜잭션으로(두 단계가 같은 버퍼라 두 번째 호출은 빈 쓰기). */
+    override suspend fun endBatch() = buffer.endBatch()
 
     override suspend fun close() = Unit
 }

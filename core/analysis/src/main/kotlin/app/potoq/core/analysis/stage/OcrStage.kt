@@ -29,6 +29,7 @@ class OcrStage @Inject constructor(
     private val recognizer: TextRecognizer,
     private val model: ModelStatus,
     private val dao: IndexDao,
+    private val buffer: FeatureBuffer,
 ) : AnalysisStage {
     override val id = StageId.OCR
     override val version get() = StageVersions.ocr(model.bundleKey)
@@ -61,7 +62,8 @@ class OcrStage @Inject constructor(
     override suspend fun process(input: StageInput): StageOutcome = stageCatching {
         val media = input.media
         if (media.ref.kind == MediaKind.VIDEO) return@stageCatching StageOutcome.NotApplicable
-        val textScore = dao.features(listOf(media.ref.id)).firstOrNull()?.textScore
+        val pending = buffer.textScore(media.ref.id)
+        val textScore = if (pending !== FeatureBuffer.Unknown) pending as Float? else dao.features(listOf(media.ref.id)).firstOrNull()?.textScore
         if (!media.isScreenshot && (textScore ?: 0f) < TEXT_TARGET_P) return@stageCatching StageOutcome.NotApplicable
         val bmp = input.image?.detail ?: return@stageCatching StageOutcome.Failed(false, "NO_BITMAP")
         val lines = recognizer.recognize(bmp, mode) ?: return@stageCatching StageOutcome.Failed(true, "MODEL")

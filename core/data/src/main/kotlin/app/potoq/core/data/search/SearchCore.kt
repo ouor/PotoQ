@@ -57,6 +57,10 @@ class SearchCore @Inject constructor(
 
     private fun where(q: SearchQuery) = MediaFilterSql.where(effectiveFilter(q), null)
 
+    /** 이 질의의 결과가 읽는 테이블: 조건([app.potoq.core.database.media.SqlWhere.tables]) + 결과 행 + 메모 + 색인. */
+    fun watchedTables(q: SearchQuery): Set<String> =
+        where(q).tables + MediaFilterSql.ROW_TABLES + "media_flag" + setOf("vector_slot", "ocr_text", "search_fts")
+
     /**
      * 글자 근거: OCR, 메모, 파일명(리뷰 M3·M4, ARCHITECTURE 2.5·12.2-7).
      * - 조건 필터는 SQL 안(LIMIT 앞), 최근순. [allow] 는 날짜 열쇠를 얻는 데만 쓴다.

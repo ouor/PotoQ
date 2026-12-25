@@ -64,6 +64,13 @@ interface IndexDao {
         setCategoryRaw(mediaId, category, score)
     }
 
+    /** 한 배치의 품질·분류 값을 한 트랜잭션으로(변경 알림 한 번). */
+    @Transaction
+    suspend fun applyFeatures(quality: List<QualityValues>, categories: List<CategoryValues>) {
+        for (q in quality) setQuality(q.mediaId, q.dhash, q.sharpness, q.lumaMean, q.lumaStd, q.textScore)
+        for (c in categories) setCategory(c.mediaId, c.category, c.score)
+    }
+
     @Query("SELECT * FROM media_features WHERE media_id IN (:mediaIds)")
     suspend fun features(mediaIds: List<Long>): List<MediaFeaturesEntity>
 
@@ -240,6 +247,10 @@ interface IndexDao {
         const val BACKEND_CPU = 2
     }
 }
+
+data class QualityValues(val mediaId: Long, val dhash: Long?, val sharpness: Float?, val lumaMean: Float?, val lumaStd: Float?, val textScore: Float?)
+
+data class CategoryValues(val mediaId: Long, val category: Int?, val score: Float?)
 
 data class IdText(@ColumnInfo(name = "media_id") val mediaId: Long, val norm: String)
 

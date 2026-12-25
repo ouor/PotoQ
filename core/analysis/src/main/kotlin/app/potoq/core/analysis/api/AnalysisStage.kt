@@ -126,6 +126,12 @@ interface AnalysisStage {
      */
     suspend fun forget(mediaIds: List<Long>)
 
+    /**
+     * 배치 끝: 모아 둔 결과를 한 번에 쓴다(변경 알림을 배치당 한 번으로). 엔진이 장부 기록 **직전에**, 멈춤 요청으로
+     * 일찍 끝난 배치에서도 부른다. 예외를 던지면 엔진은 그 배치를 장부에 기록하지 않는다(다음 배치가 다시 한다).
+     */
+    suspend fun endBatch() = Unit
+
     /** 세션 해제(앱이 백그라운드로 가고 일정 시간 지남, 워커 종료). 다시 [open] 할 수 있어야 한다. */
     suspend fun close()
 }

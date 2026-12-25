@@ -1,5 +1,7 @@
 package app.potoq.core.data.cleanup
 
+import app.potoq.core.data.search.indexAwareChanges
+
 import android.os.Environment
 import android.os.StatFs
 import androidx.paging.PagingData
@@ -62,7 +64,7 @@ class RealCleanupRepository @Inject constructor(
     private val clock: Clock,
 ) : CleanupRepository {
 
-    private fun changes() = db.invalidationTracker.createFlow(*WATCHED, emitInitialState = true).conflate()
+    private fun changes() = db.indexAwareChanges(WATCHED).conflate()
 
     override fun summary(params: CandidateParams): Flow<CleanupSummary> = changes().map {
         val cov = queries.coverageNow().let { AnalysisCoverage(it.analyzed, it.total) }
@@ -236,7 +238,12 @@ class RealCleanupRepository @Inject constructor(
     }
 
     companion object {
-        private val WATCHED = arrayOf("media", "media_features", "similar_group", "similar_member", "media_flag", "album", "album_item", "folder_attr", "category_override", "vector_slot")
+        /**
+         * 정리 화면이 읽는 테이블: 결과 행([MediaFilterSql.ROW_TABLES]) + 대상 조건(보호 = 폴더·앨범·분류 표, [MediaFilterSql.CATEGORY_TABLES])
+         * + 내 앨범 표시 + 묶음·품질·분석 범위.
+         */
+        private val WATCHED = MediaFilterSql.ROW_TABLES + MediaFilterSql.CATEGORY_TABLES + setOf("folder_attr", "album", "album_item") +
+            setOf("media_features", "similar_group", "similar_member", "vector_slot")
         private val ELIGIBLE = "${MediaFilterSql.VISIBLE} AND m.is_favorite = 0 AND NOT ${MediaFilterSql.PROTECTED}"
         const val DAY_MS = 86_400_000L
         const val LARGE_VIDEO_BYTES = 100_000_000L

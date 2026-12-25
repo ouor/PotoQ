@@ -75,20 +75,24 @@ class AnalysisEngine @Inject constructor(
         val decoded = Channel<Pair<LedgerItem, Decoded>>(capacity = CHANNEL_BUFFER)
         val permits = Semaphore(DECODE_PARALLELISM)
         val producer = launch {
-            coroutineScope {
-                for (item in items) {
-                    val plan = plan(item, ready.keys)
-                    permits.acquire()
-                    launch {
-                        try {
-                            decoded.send(item to decode(item, plan))
-                        } finally {
-                            permits.release()
+            try {
+                coroutineScope {
+                    for (item in items) {
+                        val plan = plan(item, ready.keys)
+                        permits.acquire()
+                        launch {
+                            try {
+                                decoded.send(item to decode(item, plan))
+                            } finally {
+                                permits.release()
+                            }
                         }
                     }
                 }
+            } finally {
+                // 멈춤(producer.cancel)에서도 닫아야 아래 소비 루프가 끝난다.
+                decoded.close()
             }
-            decoded.close()
         }
 
         val records = ArrayList<StageRecord>()
@@ -151,6 +155,14 @@ class AnalysisEngine @Inject constructor(
                 if (retriedHere) retryableOnly++
                 processed++
             }
+        }
+        // 단계가 모아 둔 결과를 먼저 쓴다. 실패하면 장부에 "끝남" 을 남기지 않는다(데이터 없이 Done 이 되지 않게).
+        val flushed = runCatching { ready.keys.forEach { it.endBatch() } }
+        if (flushed.isFailure) {
+            val e = flushed.exceptionOrNull()
+            if (e is kotlinx.coroutines.CancellationException) throw e
+            PotoqLog.w(TAG, e) { "endBatch failed, batch not recorded" }
+            return@coroutineScope BatchResult(processed, exhausted = false, stopped = stopped, backoff = !stopped, modelReady = modelReady, backend = lastBackend, changedDayKeys = emptySet())
         }
         ledger.commit(records)
         // 세션 오류(ORT_*): 그 단계를 닫는다. 다음 배치의 open() 이 세션을 다시 만들고, NPU 가 안 되면 CPU 로 연다(2.1).

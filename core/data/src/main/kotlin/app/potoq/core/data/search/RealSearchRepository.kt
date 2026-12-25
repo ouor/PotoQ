@@ -28,8 +28,6 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.flow.merge
-import kotlinx.coroutines.flow.sample
 import kotlinx.coroutines.withContext
 
 /**
@@ -49,16 +47,13 @@ class RealSearchRepository @Inject constructor(
 
     override fun parse(text: String): ParsedQuery = core.parser.parse(text)
 
-    @OptIn(kotlinx.coroutines.FlowPreview::class)
     override fun search(query: SearchQuery): Flow<SearchResult> {
         val blank = query.text.isBlank()
         if (query.isEmpty && query.relativePeriod == null) {
             return flow { emit(empty(query, queries.coverageNow().let { AnalysisCoverage(it.analyzed, it.total) })) }
         }
-        // 사용자 변경(사진·표시)은 바로, 분석이 채우는 색인(벡터·OCR)은 많아야 INDEX_REFRESH_MS 마다 한 번 다시 계산한다.
-        val user = db.invalidationTracker.createFlow("media", "media_flag", emitInitialState = true)
-        val index = db.invalidationTracker.createFlow("vector_slot", "ocr_text", emitInitialState = false).sample(INDEX_REFRESH_MS)
-        return merge(user, index)
+        // 조건이 읽는 테이블(SqlWhere.tables) + 결과 행 + 메모 + 색인. 사용자 변경은 바로, 색인은 많아야 3초마다 다시 계산한다.
+        return db.indexAwareChanges(core.watchedTables(query))
             .conflate()
             .let { changes ->
                 flow {
@@ -143,6 +138,3 @@ suspend fun SearchCore.matchingIds(q: SearchQuery): List<Long> {
 }
 
 
-
-/** 분석 중 검색 결과 다시 계산 간격(ms). */
-private const val INDEX_REFRESH_MS = 3_000L

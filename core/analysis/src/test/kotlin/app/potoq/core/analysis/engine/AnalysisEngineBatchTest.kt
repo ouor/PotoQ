@@ -31,7 +31,9 @@ class AnalysisEngineBatchTest {
             asked += versions
             return items
         }
+        val events = mutableListOf<String>()
         override suspend fun commit(records: List<StageRecord>) {
+            events += "commit"
             committed += records
         }
         override suspend fun reset(mediaIds: Collection<Long>) = Unit
@@ -45,6 +47,12 @@ class AnalysisEngineBatchTest {
         val outcome: () -> StageOutcome = { StageOutcome.Done(ComputeBackend.CPU) },
     ) : AnalysisStage {
         var closes = 0
+        var events: MutableList<String>? = null
+        var failFlush = false
+        override suspend fun endBatch() {
+            events?.add("endBatch $id")
+            if (failFlush) error("flush failed")
+        }
         override val version = 7
         override val order = id.ordinal
         override fun decodeNeeds(media: PendingMedia): DecodeRequest? = null
@@ -118,5 +126,34 @@ class AnalysisEngineBatchTest {
         engine(Ledger(listOf(item(1))), embed, oom).batch()
         assertEquals(1, embed.closes)
         assertEquals(0, oom.closes)
+    }
+
+    @Test
+    fun endBatchRunsBeforeTheLedgerCommit() = runBlocking<Unit> {
+        val ledger = Ledger(listOf(item(1)))
+        val st = Stage(StageId.EMBED).apply { events = ledger.events }
+        engine(ledger, st).batch()
+        assertEquals(listOf("endBatch EMBED", "commit"), ledger.events)
+    }
+
+    @Test
+    fun failedEndBatchLeavesTheBatchUnrecorded() = runBlocking<Unit> {
+        val ledger = Ledger(listOf(item(1)))
+        val st = Stage(StageId.EMBED).apply { events = ledger.events; failFlush = true }
+        val r = engine(ledger, st).batch()
+        assertEquals(listOf("endBatch EMBED"), ledger.events)
+        assertTrue(ledger.committed.isEmpty())
+        assertTrue(r.backoff)
+    }
+
+    @Test
+    fun stoppedBatchStillFlushesBeforePartialCommit() = runBlocking<Unit> {
+        val ledger = Ledger(listOf(item(1), item(2)))
+        val st = Stage(StageId.EMBED).apply { events = ledger.events }
+        var n = 0
+        val r = engine(ledger, st).runBatch(PerformanceProfile.values().first(), 0L, beforeItem = { n++ < 1 })
+        assertTrue(r.stopped)
+        assertEquals(listOf("endBatch EMBED", "commit"), ledger.events)
+        assertEquals(1, ledger.committed.size)
     }
 }

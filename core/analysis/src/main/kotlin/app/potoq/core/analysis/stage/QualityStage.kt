@@ -9,6 +9,7 @@ import app.potoq.core.analysis.api.StageInput
 import app.potoq.core.analysis.api.StageOutcome
 import app.potoq.core.analysis.api.StageReadiness
 import app.potoq.core.database.index.IndexDao
+import app.potoq.core.database.index.QualityValues
 import app.potoq.core.index.classify.PromptBank
 import app.potoq.core.ml.api.ModelStatus
 import app.potoq.core.index.quality.ImageQuality
@@ -27,6 +28,7 @@ class QualityStage @Inject constructor(
     private val index: VectorIndex,
     private val prompts: PromptBank,
     private val model: ModelStatus,
+    private val buffer: FeatureBuffer,
 ) : AnalysisStage {
     override val id = StageId.QUALITY
     /** 글자성 프롬프트·모델 묶음·EMBED 가 바뀌면 다시 계산한다. */
@@ -62,13 +64,17 @@ class QualityStage @Inject constructor(
         } else {
             null
         }
-        dao.setQuality(input.media.ref.id, q.dHash, q.sharpness, q.lumaMean, q.lumaStd, textScore)
+        buffer.put(QualityValues(input.media.ref.id, q.dHash, q.sharpness, q.lumaMean, q.lumaStd, textScore))
         StageOutcome.Done(ComputeBackend.CPU)
     }
 
     override suspend fun forget(mediaIds: List<Long>) {
+        buffer.drop(mediaIds)
         mediaIds.chunked(900).forEach { dao.clearFeatures(it) }
     }
+
+    /** 배치의 품질·분류 값을 한 트랜잭션으로(두 단계가 같은 버퍼라 두 번째 호출은 빈 쓰기). */
+    override suspend fun endBatch() = buffer.endBatch()
 
     override suspend fun close() = Unit
 
