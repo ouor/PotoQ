@@ -75,7 +75,20 @@ class AndroidMediaDecoder @Inject constructor(
     override suspend fun decodeExternal(uri: String, request: DecodeRequest): DecodeResult<DecodedImage> {
         val t = System.nanoTime()
         // 외부 uri 는 경로가 들어 있을 수 있어 로그에 쓰지 않는다.
-        return onPool { guarded { decodeImage(ImageDecoder.createSource(resolver, Uri.parse(uri)), request) } }
+        // provider 스트림이 끝나지 않으면 디코딩 풀 스레드가 영영 묶이므로, 먼저 풀 밖에서 시간·크기 한도 안에 읽는다.
+        val bytes = try {
+            BoundedRead.read(EXTERNAL_TIMEOUT_MS, EXTERNAL_MAX_BYTES) {
+                resolver.openInputStream(Uri.parse(uri)) ?: throw FileNotFoundException("no stream")
+            }
+        } catch (e: ReadTimeoutException) {
+            return DecodeResult.Failed(DecodeFailure.IO, retryable = false, detail = "Timeout").logged("external", null, t) { "" }
+        } catch (e: ReadTooLargeException) {
+            return DecodeResult.Failed(DecodeFailure.OUT_OF_MEMORY, retryable = false, detail = "TooLarge").logged("external", null, t) { "" }
+        } catch (e: Exception) {
+            if (e is kotlinx.coroutines.CancellationException) throw e
+            return guarded<DecodedImage> { throw e }.logged("external", null, t) { "" }
+        }
+        return onPool { guarded { decodeImage(ImageDecoder.createSource(java.nio.ByteBuffer.wrap(bytes)), request) } }
             .logged("external", null, t) { "${it.sourceWidth}x${it.sourceHeight}" }
     }
 
@@ -207,6 +220,12 @@ class AndroidMediaDecoder @Inject constructor(
         const val EMBED_SIDE = 224
         private const val EMBED_FRAME_SIDE = 448
         private const val THUMB_FALLBACK = 512
+
+        /** 외부(공유로 받은) 사진: 이 시간 안에 스트림이 끝나지 않으면 실패(B-M6 리뷰). */
+        const val EXTERNAL_TIMEOUT_MS = 10_000L
+
+        /** 외부 사진을 메모리로 읽는 한도. */
+        const val EXTERNAL_MAX_BYTES = 64L shl 20
         private val threadId = AtomicInteger()
         private val POOL = Executors.newFixedThreadPool(4) { r ->
             Thread(r, "potoq-decode-${threadId.incrementAndGet()}").apply { priority = Thread.NORM_PRIORITY - 1 }
