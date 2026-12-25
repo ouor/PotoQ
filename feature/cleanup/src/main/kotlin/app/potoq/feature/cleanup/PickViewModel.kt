@@ -217,7 +217,8 @@ class PickViewModel @Inject constructor(
         }
         when (val plan = trashWithWarnings.check(rest)) {
             is TrashPlan.Ready -> run(g, keep, rest)
-            is TrashPlan.NeedsChoice -> _warning.value = plan
+            // RAW 짝만 걸린 경우는 묻지 않는다(묶음 적용은 묶음 사진만 보낸다, 2B-18).
+            is TrashPlan.NeedsChoice -> if (plan.warnings.hasWarnings) _warning.value = plan else run(g, keep, rest)
         }
     }
 

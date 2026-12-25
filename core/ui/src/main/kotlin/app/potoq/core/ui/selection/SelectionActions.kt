@@ -2,6 +2,9 @@ package app.potoq.core.ui.selection
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.ui.draw.clip
@@ -10,6 +13,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -123,15 +127,20 @@ class SelectionActions @Inject constructor(
         }
     }
 
-    fun resolveWarning(choice: TrashChoice?) = scope.launch {
+    /** [withPairs]: 시트의 [짝도 같이 휴지통으로](2B-18) — 선택 밖 RAW+JPEG 짝을 더해 지운다. */
+    fun resolveWarning(choice: TrashChoice?, withPairs: Boolean = false) = scope.launch {
         val plan = _warning.value ?: return@launch
         _warning.value = null
-        if (choice != null) trash(plan.refs, choice, plan) else pendingSuccess = null
+        if (choice != null) trash(plan.refs, choice, plan, withPairs) else pendingSuccess = null
     }
 
-    private suspend fun trash(refs: List<MediaRef>, choice: TrashChoice, plan: TrashPlan.NeedsChoice?) {
-        pendingTrash = if (choice == TrashChoice.SKIP_FLAGGED && plan != null) refs.filterNot { it in plan.warnings.flagged } else refs
-        handle(trashWithWarnings.execute(refs, choice, plan?.warnings))
+    private suspend fun trash(refs: List<MediaRef>, choice: TrashChoice, plan: TrashPlan.NeedsChoice?, withPairs: Boolean = false) {
+        val base = if (choice == TrashChoice.SKIP_FLAGGED && plan != null) refs.filterNot { it in plan.warnings.flagged } else refs
+        val pairs = if (withPairs && plan != null) plan.warnings.rawPairs.map { it.pair } else emptyList()
+        // 되돌리기 대상 = 실제로 보내는 사진(짝 포함). execute 와 같은 규칙(중복 없이).
+        pendingTrash = (base + pairs).distinct()
+        if (withPairs) usage.action("trash_with_raw_pairs", pairs.size)
+        handle(trashWithWarnings.execute(refs, choice, plan?.warnings, withPairs))
     }
 
     fun favorite(refs: List<MediaRef>, on: Boolean = true) = scope.launch {
@@ -259,7 +268,7 @@ fun SelectionEffects(
         }
     }
 
-    warning?.let { plan -> TrashWarningSheet(plan, controller::resolveWarning) }
+    warning?.let { plan -> TrashWarningSheet(plan, allowPairs = true) { choice, withPairs -> controller.resolveWarning(choice, withPairs) } }
 
     albumTarget?.let { refs ->
         val albums by controller.userAlbums.collectAsState(emptyList())
@@ -278,13 +287,34 @@ fun SelectionEffects(
  * 정리 고르기도 같은 시트를 쓴다.
  */
 @Composable
-fun TrashWarningSheet(plan: TrashPlan.NeedsChoice, onChoice: (TrashChoice?) -> Unit) {
+fun TrashWarningSheet(plan: TrashPlan.NeedsChoice, onChoice: (TrashChoice?) -> Unit) =
+    TrashWarningSheet(plan, allowPairs = false) { choice, _ -> onChoice(choice) }
+
+/**
+ * [allowPairs] 면 RAW+JPEG 짝(2B-18)을 보여 준다: "RAW 짝 1장 포함" + [짝도 같이 휴지통으로].
+ * 걸린 사진이 없고 짝만 있으면 짝이 제목이 되고, 고르는 버튼이 두 개([N장 휴지통으로] / [짝도 같이 휴지통으로]).
+ */
+@Composable
+fun TrashWarningSheet(plan: TrashPlan.NeedsChoice, allowPairs: Boolean, onChoice: (TrashChoice?, withPairs: Boolean) -> Unit) {
     val w = plan.warnings
     val flagged = w.flagged.size
     val rest = plan.refs.size - flagged
+    val pairs = if (allowPairs) w.rawPairs.map { it.pair }.distinct().size else 0
+    var withPairs by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(false) }
+    if (flagged == 0 && pairs > 0) {
+        ConfirmSheet(
+            title = stringResource(R.string.sel_raw_pairs, PotoqFormat.photos(pairs)),
+            onDismissRequest = { onChoice(null, false) },
+        ) {
+            SheetPrimaryButton(stringResource(R.string.sel_trash_n, PotoqFormat.photos(plan.refs.size)), { onChoice(TrashChoice.ALL, false) })
+            SheetSecondaryButton(stringResource(R.string.sel_raw_with_pairs), { onChoice(TrashChoice.ALL, true) })
+            SheetTextButton(stringResource(R.string.sel_cancel), { onChoice(null, false) })
+        }
+        return
+    }
     ConfirmSheet(
         title = stringResource(R.string.sel_warn_title, PotoqFormat.photos(flagged)),
-        onDismissRequest = { onChoice(null) },
+        onDismissRequest = { onChoice(null, false) },
         body = {
             Column(Modifier.padding(bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 if (w.photos.isNotEmpty()) {
@@ -309,17 +339,31 @@ fun TrashWarningSheet(plan: TrashPlan.NeedsChoice, onChoice: (TrashChoice?) -> U
                     }
                     lines.forEach { Text(it, style = MaterialTheme.typography.bodyLarge) }
                 }
+                if (pairs > 0) {
+                    // 2B-18: 짝 줄 + 선택(체크하면 아래 어느 버튼이든 짝도 함께).
+                    Text(stringResource(R.string.sel_raw_pairs, PotoqFormat.photos(pairs)), style = MaterialTheme.typography.bodyLarge)
+                    androidx.compose.foundation.layout.Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .toggleable(value = withPairs, role = androidx.compose.ui.semantics.Role.Checkbox) { withPairs = it }
+                            .heightIn(min = 48.dp),
+                        verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+                    ) {
+                        androidx.compose.material3.Checkbox(checked = withPairs, onCheckedChange = null)
+                        Text(stringResource(R.string.sel_raw_with_pairs), style = MaterialTheme.typography.bodyLarge)
+                    }
+                }
             }
         },
     ) {
         if (rest > 0) {
             SheetPrimaryButton(
                 stringResource(R.string.sel_warn_skip, PotoqFormat.photos(flagged), PotoqFormat.photos(rest)),
-                { onChoice(TrashChoice.SKIP_FLAGGED) },
+                { onChoice(TrashChoice.SKIP_FLAGGED, withPairs) },
             )
         }
-        SheetSecondaryButton(stringResource(R.string.sel_warn_all, PotoqFormat.photos(plan.refs.size)), { onChoice(TrashChoice.ALL) })
-        SheetTextButton(stringResource(R.string.sel_cancel), { onChoice(null) })
+        SheetSecondaryButton(stringResource(R.string.sel_warn_all, PotoqFormat.photos(plan.refs.size)), { onChoice(TrashChoice.ALL, withPairs) })
+        SheetTextButton(stringResource(R.string.sel_cancel), { onChoice(null, false) })
     }
 }
 

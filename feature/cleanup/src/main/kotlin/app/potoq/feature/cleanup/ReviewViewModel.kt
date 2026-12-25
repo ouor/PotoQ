@@ -157,7 +157,8 @@ class ReviewViewModel @Inject constructor(
         viewModelScope.launch {
             val albumPhotos = s.bundles.any { b -> b.group.members.any { it.inUserAlbum && it.item.ref !in b.keep } }
             val plan = if (albumPhotos) trashWithWarnings.check(discard) else null
-            if (plan is TrashPlan.NeedsChoice) _warning.value = plan else run(s.kind, discard)
+            // RAW 짝만 걸린 경우는 묻지 않는다: 검토 실행(trashReview)은 묶음 사진만 보낸다(짝 함께 지우기는 선택 막대에서, 2B-18).
+            if (plan is TrashPlan.NeedsChoice && plan.warnings.hasWarnings) _warning.value = plan else run(s.kind, discard)
         }
     }
 

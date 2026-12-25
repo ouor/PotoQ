@@ -22,6 +22,9 @@
     <string name="sel_warn_protected_named">보호 앨범 \'%1$s\'</string>
     <string name="sel_warn_more_albums">그 밖의 앨범 %1$d곳</string>
     <string name="sel_cancel">취소</string>
+    <string name="sel_raw_pairs">RAW 짝 %1$s 포함</string>
+    <string name="sel_raw_with_pairs">짝도 같이 휴지통으로</string>
+    <string name="sel_trash_n">%1$s 휴지통으로</string>
     <string name="sel_albums_to">%1$s 앨범에</string>
     <string name="sel_added_album">%1$s 담음</string>
 </resources>
