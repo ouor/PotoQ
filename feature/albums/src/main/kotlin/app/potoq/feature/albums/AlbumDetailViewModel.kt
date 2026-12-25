@@ -17,20 +17,14 @@ import app.potoq.core.domain.AlbumRepository
 import app.potoq.core.domain.BasketRepository
 import app.potoq.core.domain.LibraryRepository
 import app.potoq.core.domain.MediaActions
-import app.potoq.core.domain.usecase.ShareUseCase
-import app.potoq.core.domain.usecase.TrashChoice
-import app.potoq.core.domain.usecase.TrashWithWarningsUseCase
-import app.potoq.core.model.ActionResult
 import app.potoq.core.model.AlbumId
 import app.potoq.core.model.AlbumSummary
 import app.potoq.core.model.AlbumType
-import app.potoq.core.model.FailReason
 import app.potoq.core.model.MediaFilter
 import app.potoq.core.model.MediaRef
-import app.potoq.core.model.PlatformRequest
 import app.potoq.core.model.TimelineLayout
 import app.potoq.core.model.TimelineRow
-import app.potoq.core.ui.common.message
+import app.potoq.core.ui.selection.SelectionActions
 import app.potoq.core.ui.grid.MediaSelection
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.channels.Channel
@@ -48,9 +42,6 @@ import javax.inject.Inject
 
 sealed interface AlbumEvent {
     data class Removed(val refs: List<MediaRef>) : AlbumEvent
-    data class Trashed(val refs: List<MediaRef>) : AlbumEvent
-    data class Message(val text: String) : AlbumEvent
-    data class Launch(val request: PlatformRequest) : AlbumEvent
 }
 
 /** SC-08 앨범 상세. 화면 키의 [AlbumId] 문자열로 [init]. */
@@ -59,11 +50,15 @@ class AlbumDetailViewModel @Inject constructor(
     private val albums: AlbumRepository,
     private val basket: BasketRepository,
     private val actions: MediaActions,
-    private val share: ShareUseCase,
-    private val trashUseCase: TrashWithWarningsUseCase,
     private val library: LibraryRepository,
     private val search: SearchRepository,
+    /** 선택 동작 공통 흐름(지우기 전 경고·시스템 확인·되돌리기). 성공은 Done 하나뿐. */
+    val actionsFlow: SelectionActions,
 ) : ViewModel() {
+    init {
+        actionsFlow.attach(viewModelScope)
+    }
+
     private val id = MutableStateFlow<AlbumId?>(null)
 
     /** 조건 칩(기간·보냄·출처). 앨범 자체는 [id] 로 따로 준다. */
@@ -109,10 +104,6 @@ class AlbumDetailViewModel @Inject constructor(
     private val _selectionMode = MutableStateFlow(false)
     val selectionMode: StateFlow<Boolean> = _selectionMode
 
-    private val _pending = MutableStateFlow<ActionResult.NeedsUserConfirmation?>(null)
-    val pending: StateFlow<ActionResult.NeedsUserConfirmation?> = _pending
-    private var pendingTrash: List<MediaRef>? = null
-
     private val events = Channel<AlbumEvent>(Channel.BUFFERED)
     val eventFlow: Flow<AlbumEvent> = events.receiveAsFlow()
 
@@ -149,15 +140,10 @@ class AlbumDetailViewModel @Inject constructor(
         }
     }
 
-    fun addSelectionToBasket() = viewModelScope.launch {
-        basket.add(_selection.value.refs.toList())
-        clearSelection()
-    }
+    // 끝나면(Done) 화면의 SelectionEffects onDone 이 선택을 푼다.
+    fun addSelectionToBasket() = actionsFlow.addToBasket(_selection.value.refs.toList())
 
-    fun shareSelection() = viewModelScope.launch {
-        val refs = _selection.value.refs.toList().ifEmpty { return@launch }
-        events.send(AlbumEvent.Launch(share.invoke(refs).request))
-    }
+    fun shareSelection() = actionsFlow.share(_selection.value.refs.toList())
 
     /** 내 앨범·장소: 앨범에서 빼기. 자동 분류: 분류에서 빼기. */
     fun removeSelection() = viewModelScope.launch {
@@ -180,44 +166,18 @@ class AlbumDetailViewModel @Inject constructor(
         }
     }
 
-    fun trashSelection() = viewModelScope.launch {
-        val refs = _selection.value.refs.toList()
-        pendingTrash = refs
-        handle(trashUseCase.execute(refs, TrashChoice.ALL))
-    }
-
-    fun undoTrash(refs: List<MediaRef>) = viewModelScope.launch { pendingTrash = null; handle(actions.restore(refs)) }
+    /** 보호·즐겨찾기·앨범 사진이 섞이면 지우기 전 경고 시트부터. */
+    fun trashSelection() = actionsFlow.delete(_selection.value.refs.toList())
 
     fun unarchiveSelection() = viewModelScope.launch {
-        pendingTrash = null
-        handle(actions.setArchived(_selection.value.refs.toList(), false))
-        clearSelection()
+        val refs = _selection.value.refs.toList().ifEmpty { return@launch }
+        actionsFlow.handleResult(actions.setArchived(refs, false), null)
     }
 
     fun rename(name: String) = viewModelScope.launch { album.value?.storedId()?.let { albums.rename(it, name) } }
     fun setProtected(on: Boolean) = viewModelScope.launch { id.value?.let { albums.setProtected(it, on) } }
     fun setArchived(on: Boolean) = viewModelScope.launch { id.value?.let { albums.setArchived(it, on) } }
     fun delete(then: () -> Unit) = viewModelScope.launch { album.value?.storedId()?.let { albums.delete(it); then() } }
-
-    fun onConfirmed(granted: Boolean) = viewModelScope.launch {
-        val p = _pending.value ?: return@launch
-        _pending.value = null
-        handle(actions.complete(p.token, granted))
-    }
-
-    private suspend fun handle(result: ActionResult) {
-        when (result) {
-            ActionResult.Done -> {
-                pendingTrash?.let { events.send(AlbumEvent.Trashed(it)); clearSelection() }
-                pendingTrash = null
-            }
-            is ActionResult.NeedsUserConfirmation -> _pending.value = result
-            is ActionResult.Failed -> {
-                pendingTrash = null
-                if (result.reason != FailReason.USER_CANCELLED) events.send(AlbumEvent.Message(result.reason.message()))
-            }
-        }
-    }
 }
 
 /** 앨범 안 기간 칩. 고를 때 지금 시각 기준으로 범위를 푼다. */

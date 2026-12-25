@@ -10,9 +10,6 @@ import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -21,7 +18,6 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.paging.compose.collectAsLazyPagingItems
 import app.potoq.core.designsystem.component.BarAction
-import app.potoq.core.designsystem.component.ConfirmSheet
 import app.potoq.core.designsystem.component.EmptyState
 import app.potoq.core.designsystem.component.MenuAction
 import app.potoq.core.designsystem.component.OverflowMenu
@@ -31,29 +27,21 @@ import app.potoq.core.designsystem.component.PotoqTopBar
 import app.potoq.core.designsystem.component.SegmentedToggle
 import app.potoq.core.designsystem.component.SelectionActionBar
 import app.potoq.core.designsystem.component.SelectionTopBar
-import app.potoq.core.designsystem.component.SheetPrimaryButton
-import app.potoq.core.designsystem.component.SheetSecondaryButton
-import app.potoq.core.designsystem.component.SheetTextButton
 import app.potoq.core.designsystem.component.TopBarIcon
-import app.potoq.core.designsystem.component.showUndo
 import app.potoq.core.designsystem.icon.PotoqIcons
-import app.potoq.core.domain.usecase.TrashChoice
 import app.potoq.core.model.AccessLevel
 import app.potoq.core.model.MediaFilter
 import app.potoq.core.model.MediaItem
 import app.potoq.core.model.MediaRef
 import app.potoq.core.ui.R as UiR
-import app.potoq.core.ui.album.AlbumPickerSheet
+import app.potoq.core.ui.selection.SelectionEffects
 import app.potoq.core.ui.common.HideAppBottomBar
-import app.potoq.core.ui.common.LocalAppChrome
-import app.potoq.core.ui.common.PlatformConfirmationEffect
 import app.potoq.core.ui.common.rememberToday
 import app.potoq.core.ui.format.PotoqFormat
 import app.potoq.core.ui.grid.MediaGrid
 import app.potoq.core.ui.permission.MediaLocationAccessEffect
 import app.potoq.core.ui.permission.rememberMediaPermissionRequester
 import app.potoq.core.ui.permission.storageSettingsIntent
-import app.potoq.core.ui.rememberPlatformRequestLauncher
 import app.potoq.core.ui.status.StatusBanner
 import app.potoq.core.ui.status.StatusBannerActions
 import kotlinx.coroutines.flow.Flow
@@ -91,38 +79,18 @@ fun PhotosScreen(nav: PhotosNav, viewModel: PhotosViewModel = hiltViewModel()) {
     val todayPick by viewModel.todayPick.collectAsStateWithLifecycle()
     val today by rememberToday()
     LaunchedEffect(today) { viewModel.setToday(today) }
-    val warning by viewModel.warning.collectAsStateWithLifecycle()
-    val pending by viewModel.pending.collectAsStateWithLifecycle()
-    val albums by viewModel.userAlbums.collectAsStateWithLifecycle()
     val rows = viewModel.timeline.collectAsLazyPagingItems()
     val gridState = rememberLazyGridState()
-    val chrome = LocalAppChrome.current
     val context = LocalContext.current
-    var pickingAlbum by rememberSaveable { mutableStateOf(false) }
 
     val permission = rememberMediaPermissionRequester { viewModel.refreshPermission() }
     MediaLocationAccessEffect(hasPhotoAccess = access != null && access != AccessLevel.NONE) { viewModel.refreshPermission() }
-    val launcher = rememberPlatformRequestLauncher { }
-    PlatformConfirmationEffect(pending) { viewModel.onConfirmed(it) }
+    // 지우기 전 경고·시스템 확인·되돌리기·앨범 고르기·공유. 끝나면 선택을 푼다.
+    SelectionEffects(viewModel.actionsFlow, onDone = viewModel::clearSelection)
     HideAppBottomBar(selectionMode)
     BackHandler(enabled = selectionMode) { viewModel.clearSelection() }
 
-    val trashedFmt = stringResource(R.string.trashed, "%s")
-    val undoLabel = stringResource(R.string.undo)
     LaunchedEffect(nav.scrollToTop) { nav.scrollToTop.collect { gridState.animateScrollToItem(0) } }
-    LaunchedEffect(Unit) {
-        viewModel.eventFlow.collect { event ->
-            when (event) {
-                is PhotosEvent.Trashed -> {
-                    val undo = chrome.snackbar.showUndo(trashedFmt.format(PotoqFormat.photos(event.refs.size)), undoLabel)
-                    if (undo) viewModel.undoTrash(event.refs)
-                }
-                is PhotosEvent.Message -> chrome.snackbar.showSnackbar(event.text)
-                is PhotosEvent.Launch -> launcher.launch(event.request)
-            }
-        }
-    }
-
     Column(Modifier.fillMaxSize()) {
         if (selectionMode) {
             SelectionTopBar(
@@ -207,7 +175,7 @@ fun PhotosScreen(nav: PhotosNav, viewModel: PhotosViewModel = hiltViewModel()) {
                 actions = listOf(
                     BarAction(stringResource(R.string.action_share), PotoqIcons.Share, { viewModel.share() }, enabled = n > 0),
                     BarAction(stringResource(R.string.action_basket), PotoqIcons.Basket, viewModel::addToBasket, enabled = n > 0),
-                    BarAction(stringResource(R.string.action_add_album), PotoqIcons.AddToAlbum, { pickingAlbum = true }, enabled = n > 0),
+                    BarAction(stringResource(R.string.action_add_album), PotoqIcons.AddToAlbum, viewModel::pickAlbum, enabled = n > 0),
                     BarAction(stringResource(R.string.action_delete), PotoqIcons.Delete, viewModel::delete, enabled = n > 0),
                 ),
                 overflow = listOf(
@@ -219,34 +187,6 @@ fun PhotosScreen(nav: PhotosNav, viewModel: PhotosViewModel = hiltViewModel()) {
                 ),
             )
         }
-    }
-
-    warning?.let { plan ->
-        val flagged = plan.warnings.flagged.size
-        val rest = plan.refs.size - flagged
-        ConfirmSheet(
-            title = stringResource(R.string.warn_title, PotoqFormat.photos(flagged)),
-            onDismissRequest = { viewModel.resolveWarning(null) },
-        ) {
-            if (rest > 0) {
-                SheetPrimaryButton(
-                    stringResource(R.string.warn_skip, PotoqFormat.photos(flagged), PotoqFormat.photos(rest)),
-                    { viewModel.resolveWarning(TrashChoice.SKIP_FLAGGED) },
-                )
-            }
-            SheetSecondaryButton(stringResource(R.string.warn_all, PotoqFormat.photos(plan.refs.size)), { viewModel.resolveWarning(TrashChoice.ALL) })
-            SheetTextButton(stringResource(R.string.cancel), { viewModel.resolveWarning(null) })
-        }
-    }
-
-    if (pickingAlbum) {
-        AlbumPickerSheet(
-            title = stringResource(R.string.albums_to, PotoqFormat.photos(selection.count)),
-            albums = albums,
-            onPick = { pickingAlbum = false; viewModel.addToAlbum(it) },
-            onCreate = { pickingAlbum = false; viewModel.createAlbum(it) },
-            onDismiss = { pickingAlbum = false },
-        )
     }
 }
 

@@ -61,12 +61,11 @@ import app.potoq.core.model.BasicAlbum
 import app.potoq.core.model.MediaRef
 import app.potoq.core.ui.album.AlbumNameSheet
 import app.potoq.core.ui.common.LocalAppChrome
-import app.potoq.core.ui.common.PlatformConfirmationEffect
 import app.potoq.core.ui.format.AlbumNames
 import app.potoq.core.ui.format.PotoqFormat
 import app.potoq.core.ui.grid.GridStep
 import app.potoq.core.ui.grid.MediaGrid
-import app.potoq.core.ui.rememberPlatformRequestLauncher
+import app.potoq.core.ui.selection.SelectionEffects
 import kotlinx.coroutines.launch
 
 data class AlbumDetailNav(
@@ -83,7 +82,6 @@ fun AlbumDetailScreen(albumArg: String, nav: AlbumDetailNav, viewModel: AlbumDet
     val selection by viewModel.selection.collectAsStateWithLifecycle()
     val selectionMode by viewModel.selectionMode.collectAsStateWithLifecycle()
     val selectionBytes by viewModel.selectionBytes.collectAsStateWithLifecycle()
-    val pending by viewModel.pending.collectAsStateWithLifecycle()
     val rows = viewModel.rows.collectAsLazyPagingItems()
     val query by viewModel.query.collectAsStateWithLifecycle()
     val filter by viewModel.filter.collectAsStateWithLifecycle()
@@ -93,12 +91,11 @@ fun AlbumDetailScreen(albumArg: String, nav: AlbumDetailNav, viewModel: AlbumDet
     var step by rememberSaveable { mutableStateOf(GridStep.DEFAULT) }
     var renaming by rememberSaveable { mutableStateOf(false) }
     var deleting by rememberSaveable { mutableStateOf(false) }
-    val launcher = rememberPlatformRequestLauncher { }
-    PlatformConfirmationEffect(pending) { viewModel.onConfirmed(it) }
+    // 지우기 전 경고·시스템 확인·휴지통 되돌리기·공유. 끝나면 선택을 푼다.
+    SelectionEffects(viewModel.actionsFlow, onDone = viewModel::clearSelection)
     BackHandler(selectionMode) { viewModel.clearSelection() }
 
     val removedFmt = stringResource(R.string.al_removed, "%s")
-    val trashedFmt = stringResource(R.string.al_trashed, "%s")
     val undo = stringResource(R.string.al_undo)
     LaunchedEffect(Unit) {
         viewModel.eventFlow.collect { e ->
@@ -106,11 +103,6 @@ fun AlbumDetailScreen(albumArg: String, nav: AlbumDetailNav, viewModel: AlbumDet
                 is AlbumEvent.Removed -> launch {
                     if (chrome.snackbar.showUndo(removedFmt.format(PotoqFormat.photos(e.refs.size)), undo)) viewModel.undoRemove(e.refs)
                 }
-                is AlbumEvent.Trashed -> launch {
-                    if (chrome.snackbar.showUndo(trashedFmt.format(PotoqFormat.photos(e.refs.size)), undo)) viewModel.undoTrash(e.refs)
-                }
-                is AlbumEvent.Message -> launch { chrome.snackbar.showSnackbar(e.text) }
-                is AlbumEvent.Launch -> launcher.launch(e.request)
             }
         }
     }

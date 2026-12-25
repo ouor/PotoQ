@@ -21,7 +21,7 @@ import app.potoq.core.model.ActionResult
 import app.potoq.core.model.AlbumId
 import app.potoq.core.model.AlbumSummary
 import app.potoq.core.model.AnalysisStatus
-import app.potoq.core.model.FailReason
+import app.potoq.core.ui.selection.SelectionActions
 import app.potoq.core.model.FeatureState
 import app.potoq.core.model.Features
 import app.potoq.core.model.MediaDetails
@@ -54,7 +54,6 @@ import kotlinx.coroutines.launch
 import javax.inject.Inject
 
 sealed interface ViewerEvent {
-    data class Trashed(val ref: MediaRef) : ViewerEvent
     data object Restored : ViewerEvent
     data object AddedToBasket : ViewerEvent
     data class Message(val text: String) : ViewerEvent
@@ -84,7 +83,13 @@ class ViewerViewModel @Inject constructor(
     features: FeatureAvailability,
     analysis: AnalysisRepository,
     models: ModelRepository,
+    /** 시스템 확인·휴지통 되돌리기·실패 문구 공통 흐름. 성공은 Done 하나뿐. */
+    val actionsFlow: SelectionActions,
 ) : ViewModel() {
+    init {
+        actionsFlow.attach(viewModelScope)
+    }
+
     private val context = MutableStateFlow<ViewerContext?>(null)
 
     val pages: Flow<PagingData<MediaItem>> = context.filterNotNull().flatMapLatest { viewer.pagerSource(it) }.cachedIn(viewModelScope)
@@ -124,10 +129,6 @@ class ViewerViewModel @Inject constructor(
     val userAlbums: StateFlow<List<AlbumSummary>> = albums.albums().map { it.userAlbums }.flowOn(Dispatchers.Default)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
-    private val _pending = MutableStateFlow<ActionResult.NeedsUserConfirmation?>(null)
-    val pending: StateFlow<ActionResult.NeedsUserConfirmation?> = _pending
-    private var pendingEvent: ViewerEvent? = null
-
     private val events = Channel<ViewerEvent>(Channel.BUFFERED)
     val eventFlow: Flow<ViewerEvent> = events.receiveAsFlow()
 
@@ -151,21 +152,21 @@ class ViewerViewModel @Inject constructor(
 
     fun toggleFavorite() = viewModelScope.launch {
         val it = item.value ?: return@launch
-        run(actions.setFavorite(listOf(it.ref), !it.isFavorite), null)
+        actionsFlow.handleResult(actions.setFavorite(listOf(it.ref), !it.isFavorite), null)
     }
 
     fun trash(ref: MediaRef) = viewModelScope.launch {
         // 한 장 뷰어 삭제: 경고는 지우기 전 경고 표에 걸릴 때만(즐겨찾기·앨범·보호). 뷰어에서는 바로 휴지통 + 되돌리기.
-        run(trashWithWarnings.execute(listOf(ref), TrashChoice.ALL), ViewerEvent.Trashed(ref))
+        actionsFlow.handleResult(trashWithWarnings.execute(listOf(ref), TrashChoice.ALL), trashed = listOf(ref))
     }
 
-    fun undoTrash(ref: MediaRef) = viewModelScope.launch { run(actions.restore(listOf(ref)), null) }
+    fun restore(ref: MediaRef) = viewModelScope.launch {
+        actionsFlow.handleResult(actions.restore(listOf(ref)), null) { events.send(ViewerEvent.Restored) }
+    }
 
-    fun restore(ref: MediaRef) = viewModelScope.launch { run(actions.restore(listOf(ref)), ViewerEvent.Restored) }
+    fun deleteForever(ref: MediaRef) = viewModelScope.launch { actionsFlow.handleResult(actions.deleteForever(listOf(ref)), null) }
 
-    fun deleteForever(ref: MediaRef) = viewModelScope.launch { run(actions.deleteForever(listOf(ref)), null) }
-
-    fun setArchived(ref: MediaRef, archived: Boolean) = viewModelScope.launch { run(actions.setArchived(listOf(ref), archived), null) }
+    fun setArchived(ref: MediaRef, archived: Boolean) = viewModelScope.launch { actionsFlow.handleResult(actions.setArchived(listOf(ref), archived), null) }
 
     fun addToBasket(ref: MediaRef) = viewModelScope.launch {
         basket.add(listOf(ref))
@@ -188,21 +189,4 @@ class ViewerViewModel @Inject constructor(
     }
 
     fun deleteSentRecord(id: Long) = viewModelScope.launch { viewer.deleteSentRecord(id) }
-
-    fun onConfirmed(granted: Boolean) = viewModelScope.launch {
-        val p = _pending.value ?: return@launch
-        _pending.value = null
-        run(actions.complete(p.token, granted), pendingEvent)
-    }
-
-    private suspend fun run(result: ActionResult, onDone: ViewerEvent?) {
-        when (result) {
-            ActionResult.Done -> onDone?.let { events.send(it) }
-            is ActionResult.NeedsUserConfirmation -> {
-                pendingEvent = onDone
-                _pending.value = result
-            }
-            is ActionResult.Failed -> if (result.reason != FailReason.USER_CANCELLED) events.send(ViewerEvent.Message(result.reason.message()))
-        }
-    }
 }

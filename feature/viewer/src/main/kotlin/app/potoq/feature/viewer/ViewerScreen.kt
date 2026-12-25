@@ -94,7 +94,6 @@ import app.potoq.core.designsystem.component.PotoqTopBar
 import app.potoq.core.designsystem.component.SectionHeader
 import app.potoq.core.designsystem.component.SelectionActionBar
 import app.potoq.core.designsystem.component.TopBarIcon
-import app.potoq.core.designsystem.component.showUndo
 import app.potoq.core.designsystem.icon.PotoqIcons
 import app.potoq.core.model.FeatureState
 import app.potoq.core.model.MediaItem
@@ -105,7 +104,7 @@ import app.potoq.core.model.OcrBlocks
 import app.potoq.core.model.ViewerContext
 import app.potoq.core.ui.album.AlbumPickerSheet
 import app.potoq.core.ui.common.LocalAppChrome
-import app.potoq.core.ui.common.PlatformConfirmationEffect
+import app.potoq.core.ui.selection.SelectionEffects
 import app.potoq.core.ui.format.PotoqFormat
 import app.potoq.core.ui.image.MediaImages
 import app.potoq.core.ui.image.MediaThumbnail
@@ -142,7 +141,6 @@ private fun ViewerContent(nav: ViewerNav, viewModel: ViewerViewModel) {
     val pages = viewModel.pages.collectAsLazyPagingItems()
     val startIndex by viewModel.startIndex.collectAsStateWithLifecycle()
     val item by viewModel.item.collectAsStateWithLifecycle()
-    val pending by viewModel.pending.collectAsStateWithLifecycle()
     val features by viewModel.features.collectAsStateWithLifecycle()
     val textBlocks by viewModel.textBlocks.collectAsStateWithLifecycle()
     val motion by viewModel.motion.collectAsStateWithLifecycle()
@@ -162,18 +160,14 @@ private fun ViewerContent(nav: ViewerNav, viewModel: ViewerViewModel) {
     var zoomed by remember { mutableStateOf(false) }
 
     val launcher = rememberPlatformRequestLauncher { }
-    PlatformConfirmationEffect(pending) { viewModel.onConfirmed(it) }
+    // 시스템 확인·휴지통 되돌리기 스낵바·실패 문구.
+    SelectionEffects(viewModel.actionsFlow, onDone = {})
 
-    val trashedMsg = stringResource(R.string.v_trashed)
-    val undoLabel = stringResource(R.string.v_undo)
     val restoredMsg = stringResource(R.string.v_restored)
     val basketMsg = stringResource(R.string.v_added_basket)
     LaunchedEffect(Unit) {
         viewModel.eventFlow.collect { e ->
             when (e) {
-                is ViewerEvent.Trashed -> launch {
-                    if (chrome.snackbar.showUndo(trashedMsg, undoLabel)) viewModel.undoTrash(e.ref)
-                }
                 ViewerEvent.Restored -> launch { chrome.snackbar.showSnackbar(restoredMsg) }
                 ViewerEvent.AddedToBasket -> launch { chrome.snackbar.showSnackbar(basketMsg) }
                 is ViewerEvent.Message -> launch { chrome.snackbar.showSnackbar(e.text) }

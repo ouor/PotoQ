@@ -43,7 +43,7 @@ import app.potoq.core.designsystem.icon.PotoqIcons
 import app.potoq.core.model.MediaKind
 import app.potoq.core.model.MediaRef
 import app.potoq.core.ui.common.LocalAppChrome
-import app.potoq.core.ui.common.PlatformConfirmationEffect
+import app.potoq.core.ui.selection.SelectionEffects
 import app.potoq.core.ui.format.PotoqFormat
 import app.potoq.core.ui.image.MediaImages
 import app.potoq.core.ui.image.MediaThumbnail
@@ -57,10 +57,9 @@ fun TrashScreen(back: () -> Unit, openViewer: (MediaRef) -> Unit, viewModel: Tra
     val summary by viewModel.summary.collectAsStateWithLifecycle()
     val selected by viewModel.selected.collectAsStateWithLifecycle()
     val selectionMode by viewModel.selectionMode.collectAsStateWithLifecycle()
-    val pending by viewModel.pending.collectAsStateWithLifecycle()
     val chrome = LocalAppChrome.current
     var confirm by remember { mutableStateOf<List<MediaRef>?>(null) }
-    PlatformConfirmationEffect(pending) { viewModel.onConfirmed(it) }
+    SelectionEffects(viewModel.actionsFlow, onDone = viewModel::clearSelection)
     BackHandler(selectionMode) { viewModel.clearSelection() }
 
     val restoredFmt = stringResource(R.string.trash_restored, "%s")
@@ -68,7 +67,6 @@ fun TrashScreen(back: () -> Unit, openViewer: (MediaRef) -> Unit, viewModel: Tra
         viewModel.eventFlow.collect { e ->
             when (e) {
                 is TrashEvent.Restored -> launch { chrome.snackbar.showSnackbar(restoredFmt.format(PotoqFormat.photos(e.count))) }
-                is TrashEvent.Message -> launch { chrome.snackbar.showSnackbar(e.text) }
             }
         }
     }
