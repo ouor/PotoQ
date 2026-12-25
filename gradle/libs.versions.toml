@@ -173,3 +173,4 @@ potoq-hilt = { id = "potoq.hilt" }
 potoq-lint = { id = "potoq.lint" }
 potoq-module-rules = { id = "potoq.module.rules" }
 potoq-network-isolation = { id = "potoq.network.isolation" }
+potoq-qnn-packaging = { id = "potoq.qnn.packaging" }
