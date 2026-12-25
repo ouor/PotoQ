@@ -58,6 +58,10 @@ interface PickProgressDao {
 
     @Query("DELETE FROM pick_progress WHERE group_id = :groupId")
     suspend fun delete(groupId: Long)
+
+    /** 묶음이 사라진(지우기가 끝나 다시 만들어진) 진행 기록. */
+    @Query("DELETE FROM pick_progress WHERE group_id NOT IN (SELECT id FROM similar_group)")
+    suspend fun deleteOrphans()
 }
 
 /** 검색·정리 조회(코어 A). SQL 조건은 호출 쪽이 MediaFilterSql 로 만든다(보이는 사진 조건 포함). */
@@ -68,6 +72,10 @@ interface IndexQueryDao {
 
     @RawQuery(observedEntities = [MediaEntity::class, MediaFlagEntity::class])
     suspend fun texts(query: RoomRawQuery): List<IdText>
+
+    /** [OcrHit] 모양(media_id·norm·raw). 조건·순서·LIMIT 은 호출 쪽 SQL(리뷰 M3). */
+    @RawQuery(observedEntities = [MediaEntity::class, OcrTextEntity::class])
+    suspend fun ocrHits(query: RoomRawQuery): List<OcrHit>
 
     @RawQuery(observedEntities = [MediaEntity::class])
     suspend fun count(query: RoomRawQuery): Int
@@ -94,6 +102,12 @@ interface IndexQueryDao {
     )
     suspend fun coverageNow(): CoverageRow
 }
+
+data class OcrHit(
+    @ColumnInfo(name = "media_id") val mediaId: Long,
+    val norm: String,
+    val raw: String,
+)
 
 data class KeyRow(
     @ColumnInfo(name = "media_id") val mediaId: Long,

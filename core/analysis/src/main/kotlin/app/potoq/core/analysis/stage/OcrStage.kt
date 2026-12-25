@@ -12,9 +12,10 @@ import app.potoq.core.database.index.OcrTextEntity
 import app.potoq.core.index.text.TextNormalizer
 import app.potoq.core.media.boundary.DecodeRequest
 import app.potoq.core.ml.ocr.OcrLine
-import app.potoq.core.ml.runtime.HtpPerfMode
+import app.potoq.core.ml.api.HtpPerfMode
+import app.potoq.core.ml.api.ModelStatus
+import app.potoq.core.ml.api.TextRecognizer
 import app.potoq.core.ml.ocr.OcrTiling
-import app.potoq.core.ml.runtime.ModelRuntime
 import app.potoq.core.model.MediaKind
 import javax.inject.Inject
 import org.json.JSONArray
@@ -25,11 +26,12 @@ import org.json.JSONObject
  * + 정규화 문자열 + 2글자 조각 FTS. 대상이 아니면 NotApplicable(엔진이 버전을 기록해 다시 묻지 않는다).
  */
 class OcrStage @Inject constructor(
-    private val runtime: ModelRuntime,
+    private val recognizer: TextRecognizer,
+    private val model: ModelStatus,
     private val dao: IndexDao,
 ) : AnalysisStage {
     override val id = StageId.OCR
-    override val version = ENGINE_VERSION
+    override val version get() = StageVersions.ocr(model.bundleKey)
     override val order = 30
     override val dependsOn = setOf(StageId.QUALITY)
 
@@ -52,8 +54,8 @@ class OcrStage @Inject constructor(
 
     override suspend fun open(profile: PerformanceProfile): StageReadiness {
         mode = profile.perfMode()
-        val ocr = runtime.ocr() ?: return StageReadiness.Unavailable("ocr model not ready")
-        return StageReadiness.Ready(ocr.backend)
+        val backend = recognizer.openOcr() ?: return StageReadiness.Unavailable("ocr model not ready")
+        return StageReadiness.Ready(backend)
     }
 
     override suspend fun process(input: StageInput): StageOutcome = stageCatching {
@@ -62,23 +64,22 @@ class OcrStage @Inject constructor(
         val textScore = dao.features(listOf(media.ref.id)).firstOrNull()?.textScore
         if (!media.isScreenshot && (textScore ?: 0f) < TEXT_TARGET_P) return@stageCatching StageOutcome.NotApplicable
         val bmp = input.image?.detail ?: return@stageCatching StageOutcome.Failed(false, "NO_BITMAP")
-        val ocr = runtime.ocr() ?: return@stageCatching StageOutcome.Failed(true, "MODEL")
-        val cfg = runtime.runConfig(mode)
-        val lines = runtime.run { ocr.read(bmp, cfg) }
+        val lines = recognizer.recognize(bmp, mode) ?: return@stageCatching StageOutcome.Failed(true, "MODEL")
+        val backend = recognizer.openOcr() ?: return@stageCatching StageOutcome.Failed(true, "MODEL")
         val raw = lines.joinToString("\n") { it.text }
         val norm = TextNormalizer.normalize(raw)
         dao.putOcr(
             OcrTextEntity(media.ref.id, raw, norm, linesJson(lines, bmp.width, bmp.height), ENGINE_VERSION),
             TextNormalizer.gramsColumn(norm),
         )
-        StageOutcome.Done(ocr.backend)
+        StageOutcome.Done(backend)
     }
 
     override suspend fun forget(mediaIds: List<Long>) {
         mediaIds.chunked(450).forEach { dao.forgetText(it) }
     }
 
-    override suspend fun close() = runtime.close(setOf(ModelRuntime.FAMILY_OCR))
+    override suspend fun close() = recognizer.closeOcr()
 
     companion object {
         const val ENGINE_VERSION = 1

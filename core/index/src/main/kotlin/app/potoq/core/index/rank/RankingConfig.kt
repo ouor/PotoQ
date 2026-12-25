@@ -17,6 +17,8 @@ data class RankingConfig(
     val contiguousBoost: Float = 0.9f,
     val partialBoost: Float = 0.6f,
     val memoBoost: Float = 0.9f,
+    /** 파일명 일치(기본 카메라·캡처 이름의 숫자를 뺀 나머지에서). 글자·의미 근거보다 약하게(리뷰 M4). */
+    val filenameBoost: Float = 0.5f,
     val minPartialRatio: Float = 0.5f,
     val foldBelow: Float = 0.05f,
     val semanticTopK: Int = 500,

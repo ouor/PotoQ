@@ -12,7 +12,7 @@ import app.potoq.core.model.ModelRequirements
 import app.potoq.core.model.ModelState
 import app.potoq.core.common.di.ApplicationScope
 import app.potoq.core.common.log.PotoqLog
-import app.potoq.core.ml.runtime.ModelRuntime
+import app.potoq.core.ml.api.ModelStatus
 import app.potoq.core.model.ComputeBackend
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.Flow
@@ -35,7 +35,7 @@ import javax.inject.Singleton
 @Singleton
 internal class RealModelRepository @Inject constructor(
     private val installer: ModelInstaller,
-    private val runtime: ModelRuntime,
+    private val runtime: ModelStatus,
     @ApplicationScope private val scope: CoroutineScope,
 ) : ModelRepository {
     private val preparedFor = AtomicReference<String?>(null)
@@ -51,9 +51,7 @@ internal class RealModelRepository @Inject constructor(
         if (preparedFor.getAndSet(id) == id) return
         scope.launch {
             runCatching {
-                runtime.image()
-                runtime.text()
-                runtime.ocr()
+                runtime.warmUp()
             }.onFailure { e -> PotoqLog.w("Model", e) { "prepare failed" } }
         }
     }
@@ -101,5 +99,5 @@ private fun StartResult.toAction(): ActionResult = when (this) {
     StartResult.SYSTEM_REJECTED -> ActionResult.Failed(FailReason.UNKNOWN)
 }
 
-/** ModelRuntime.backends 키. */
+/** ModelStatus.backends 키. */
 private val FAMILIES = setOf("image", "text", "ocr")

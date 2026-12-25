@@ -16,12 +16,13 @@ import javax.inject.Inject
 /**
  * 배치 뒤 정리 묶음 갱신(ARCHITECTURE 2.5 "정리용 묶음").
  * - 비슷한 컷: 바뀐 날짜만 지우고 다시 만든다(같은 날 안의 시간순 연쇄).
- * - 중복: 날짜를 넘나든다. 바뀐 날짜 사진 + 그 사진이 든 기존 중복 묶음 구성원을 씨앗으로, 씨앗마다 벡터 검색(cos ≥ 0.97)
- *   해 짝을 모으고, 씨앗이 든 기존 묶음을 지운 뒤 새 묶음으로 바꾼다.
+ * - 중복: 날짜를 넘나든다. 씨앗 = 이번에 새로 벡터가 생긴 사진([EmbedJournal]) + 그 사진이 든 기존 중복 묶음 구성원.
+ *   씨앗 벡터들을 한 번에 검색(cos ≥ 0.97, 보이는 사진 비트셋 한 번)해 짝을 모으고, 씨앗이 든 기존 묶음을 지운 뒤 새 묶음으로 바꾼다(리뷰 M8).
  */
 class CleanupGroupsStage @Inject constructor(
     private val dao: IndexDao,
     private val index: VectorIndex,
+    private val journal: EmbedJournal,
 ) : PostBatchStage {
     override val name = "cleanup-groups"
     private val config = GroupingConfig()
@@ -40,14 +41,16 @@ class CleanupGroupsStage @Inject constructor(
         dao.replaceGroups(IndexDao.GROUP_BURST, days, bursts.map { entity(IndexDao.GROUP_BURST, it) })
 
         // 중복
-        val seedIds = items.map { it.mediaId }.toMutableSet()
+        val seedIds = journal.drain().toMutableSet()
+        if (seedIds.isEmpty()) return
         val old = seedIds.toList().chunked(900).flatMap { dao.groupIdsContaining(IndexDao.GROUP_DUPLICATE, it) }.distinct()
         if (old.isNotEmpty()) seedIds += old.chunked(900).flatMap { dao.memberIdsOf(it) }
         val visible = dao.visibleImageIds()
         val pairs = ArrayList<Triple<Long, Long, Float>>()
-        val seedVecs = index.firstVectors(seedIds)
-        for ((id, v) in seedVecs) {
-            for (hit in index.search(v, visible, DUP_NEIGHBORS, config.dupCosine)) {
+        val seedVecs = index.firstVectors(seedIds).entries.toList()
+        val hits = index.searchMany(seedVecs.map { it.value }, visible, DUP_NEIGHBORS, config.dupCosine)
+        seedVecs.forEachIndexed { i, (id, _) ->
+            for (hit in hits[i]) {
                 if (hit.mediaId != id) pairs += Triple(minOf(id, hit.mediaId), maxOf(id, hit.mediaId), hit.cosine)
             }
         }

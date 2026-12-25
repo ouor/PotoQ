@@ -10,7 +10,7 @@ import app.potoq.core.analysis.api.StageOutcome
 import app.potoq.core.analysis.api.StageReadiness
 import app.potoq.core.database.index.IndexDao
 import app.potoq.core.index.classify.PromptBank
-import app.potoq.core.index.classify.Prompts
+import app.potoq.core.ml.api.ModelStatus
 import app.potoq.core.index.quality.ImageQuality
 import app.potoq.core.index.rank.RankingConfig
 import app.potoq.core.index.vector.VectorIndex
@@ -26,10 +26,11 @@ class QualityStage @Inject constructor(
     private val dao: IndexDao,
     private val index: VectorIndex,
     private val prompts: PromptBank,
+    private val model: ModelStatus,
 ) : AnalysisStage {
     override val id = StageId.QUALITY
-    /** 글자성 프롬프트가 바뀌면 다시 계산한다. */
-    override val version = Prompts.VERSION
+    /** 글자성 프롬프트·모델 묶음·EMBED 가 바뀌면 다시 계산한다. */
+    override val version get() = StageVersions.quality(model.bundleKey)
     override val order = 20
     override val dependsOn = setOf(StageId.EMBED)
     private val cfg = RankingConfig()

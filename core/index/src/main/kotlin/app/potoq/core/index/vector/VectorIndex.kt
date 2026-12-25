@@ -3,7 +3,6 @@ package app.potoq.core.index.vector
 import android.content.Context
 import app.potoq.core.database.index.IndexDao
 import app.potoq.core.database.index.VectorSlotEntity
-import app.potoq.core.ml.vector.NativeVectorKernel
 import app.potoq.core.ml.vector.QuantizedVector
 import app.potoq.core.ml.vector.VectorKernel
 import app.potoq.core.model.ComputeBackend
@@ -32,8 +31,8 @@ class VectorIndex(
     private val dao: IndexDao,
     kernel: VectorKernel,
 ) {
-    @Inject constructor(@ApplicationContext context: Context, dao: IndexDao) :
-        this(File(context.noBackupFilesDir, "index"), dao, NativeVectorKernel)
+    @Inject constructor(@ApplicationContext context: Context, dao: IndexDao, kernel: VectorKernel) :
+        this(File(context.noBackupFilesDir, "index"), dao, kernel)
 
     private val store = VectorStore(dir, kernel)
     private val lock = Mutex()
@@ -104,21 +103,29 @@ class VectorIndex(
      * [query] 와 가까운 사진. [allow] = 후보 사진 id(보이는 사진·조건). 장면이 여럿이면 최댓값.
      * [k] 는 사진 수 기준(장면 중복을 감안해 넉넉히 뽑은 뒤 합친다).
      */
-    suspend fun search(query: FloatArray, allow: Collection<Long>, k: Int, minCosine: Float = -1f): List<VectorHit> = locked {
-        if (allow.isEmpty()) return@locked emptyList()
+    suspend fun search(query: FloatArray, allow: Collection<Long>, k: Int, minCosine: Float = -1f): List<VectorHit> =
+        searchMany(listOf(query), allow, k, minCosine).single()
+
+    /** 여러 질의를 같은 [allow] 로(비트셋은 한 번만 만든다, 리뷰 M8). 결과는 질의 순서. */
+    suspend fun searchMany(queries: List<FloatArray>, allow: Collection<Long>, k: Int, minCosine: Float = -1f): List<List<VectorHit>> = locked {
+        if (queries.isEmpty()) return@locked emptyList()
+        if (allow.isEmpty()) return@locked queries.map { emptyList() }
         val sm = slotMedia
         val bits = LongArray((sm.size + 63) / 64)
         var any = false
         for (id in allow) mediaSlots[id]?.forEach { s -> bits[s ushr 6] = bits[s ushr 6] or (1L shl (s and 63)); any = true }
-        if (!any) return@locked emptyList()
-        val raw = store.search(QuantizedVector.of(query), bits, k * 3, minCosine)
+        if (!any) return@locked queries.map { emptyList() }
+        queries.map { q -> merge(sm, store.search(QuantizedVector.of(q), bits, k * 3, minCosine), k) }
+    }
+
+    private fun merge(sm: LongArray, raw: List<Pair<Int, Float>>, k: Int): List<VectorHit> {
         val best = LinkedHashMap<Long, Float>()
         for ((slot, score) in raw) {
             val id = sm.getOrElse(slot) { -1L }
             if (id < 0) continue
             if (score > (best[id] ?: -2f)) best[id] = score
         }
-        best.entries.sortedByDescending { it.value }.take(k).map { VectorHit(it.key, it.value) }
+        return best.entries.sortedByDescending { it.value }.take(k).map { VectorHit(it.key, it.value) }
     }
 
     /** 사진들의 벡터(장면 평균 아님: 첫 장면 = 대표). 묶음 계산용. */

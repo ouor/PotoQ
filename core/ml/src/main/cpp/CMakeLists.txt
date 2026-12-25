@@ -2,9 +2,9 @@ cmake_minimum_required(VERSION 3.22.1)
 project(potoq_ml CXX)
 set(CMAKE_CXX_STANDARD 17)
 
-# int8 벡터 브루트포스(ADR-0005). armv8.2 dotprod(vdotq_s32) — v73 이상 전 기기 지원.
+# int8 벡터 브루트포스(ADR-0005). 기본 armv8-a, dotprod 는 함수 단위 target 속성 + 실행 시 HWCAP 확인(리뷰 B1).
 add_library(potoq_vec SHARED potoq_vec.cpp)
-target_compile_options(potoq_vec PRIVATE -O3 -march=armv8.2-a+dotprod -fvisibility=hidden -Wall -Werror)
+target_compile_options(potoq_vec PRIVATE -O3 -march=armv8-a -fvisibility=hidden -Wall -Werror)
 target_link_options(potoq_vec PRIVATE -Wl,-z,max-page-size=16384)
 
 # ORT 세션 JNI. ORT_DIR = onnxruntime-android-qnn AAR 를 푼 폴더(Gradle extractOrtAar).

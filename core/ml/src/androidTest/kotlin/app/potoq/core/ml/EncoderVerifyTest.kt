@@ -95,7 +95,7 @@ class EncoderVerifyTest {
         val text = rt.text()!!
         measure("runtime.backends", rt.backends.value)
         val min = if (image.backend == ComputeBackend.NPU && text.backend == ComputeBackend.NPU) 0.99 else CPU_FLOOR
-        rt.run { check("runtime", { image.embed(it) }, { text.embed(it) }, min) }
+        check("runtime", { b -> runBlocking { rt.embedImages(listOf(b), app.potoq.core.ml.api.HtpPerfMode.BURST)!!.single() } }, { q -> runBlocking { rt.embedText(q)!! } }, min)
         rt.close()
     }
 
@@ -124,7 +124,7 @@ class EncoderVerifyTest {
         val ocr = rt.ocr()!!
         val bmp = BitmapFactory.decodeFile(File(root, "selftest/ocr_det.png").path)
         val t0 = System.nanoTime()
-        val lines = rt.run { ocr.read(bmp) }
+        val lines = rt.recognize(bmp, app.potoq.core.ml.api.HtpPerfMode.BURST)!!
         measure("ocr.ms", (System.nanoTime() - t0) / 1_000_000)
         measure("ocr.backend", ocr.backend)
         lines.forEach { measure("ocr.line", "${it.text} (%.2f)".format(it.confidence)) }

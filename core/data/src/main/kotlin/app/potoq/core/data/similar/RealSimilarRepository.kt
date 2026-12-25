@@ -14,8 +14,10 @@ import app.potoq.core.index.vector.VectorIndex
 import app.potoq.core.media.boundary.DecodeRequest
 import app.potoq.core.media.boundary.DecodeResult
 import app.potoq.core.media.boundary.MediaDecoder
-import app.potoq.core.ml.runtime.HtpPerfMode
-import app.potoq.core.ml.runtime.ModelRuntime
+import app.potoq.core.ml.api.HtpPerfMode
+import app.potoq.core.ml.api.ImageEmbedder
+import app.potoq.core.ml.api.Priority
+import app.potoq.core.ml.runtime.OrtNativeException
 import app.potoq.core.ml.util.Vectors
 import app.potoq.core.model.AnalysisCoverage
 import app.potoq.core.model.MediaItem
@@ -35,7 +37,7 @@ class RealSimilarRepository @Inject constructor(
     private val queries: IndexQueryDao,
     private val vectors: VectorIndex,
     private val core: SearchCore,
-    private val runtime: ModelRuntime,
+    private val embedder: ImageEmbedder,
     private val decoder: MediaDecoder,
 ) : SimilarRepository {
     private val config = SimilarConfig()
@@ -53,12 +55,13 @@ class RealSimilarRepository @Inject constructor(
 
     override suspend fun similarToExternal(uri: String): SimilarResult = withContext(Dispatchers.IO) {
         val cov = coverage()
-        val enc = runtime.image() ?: return@withContext unavailable(emptyList(), cov)
+        if (embedder.openImage() == null) return@withContext unavailable(emptyList(), cov)
         val img = when (val r = decoder.decodeExternal(uri, DecodeRequest(embed = true))) {
             is DecodeResult.Ok -> r.value
             is DecodeResult.Failed -> return@withContext unavailable(emptyList(), cov)
         }
-        val v = img.use { d -> val bmp = d.embed ?: return@withContext unavailable(emptyList(), cov); runtime.run { enc.embed(bmp, runtime.runConfig(HtpPerfMode.BURST)) } }
+        val v = img.use { d -> val bmp = d.embed ?: return@withContext unavailable(emptyList(), cov); try { embedder.embedImages(listOf(bmp), HtpPerfMode.BURST, Priority.QUERY)?.firstOrNull() } catch (e: OrtNativeException) { null } }
+            ?: return@withContext unavailable(emptyList(), cov)
         val basis = SimilarBasis(null, img.sourceWidth, img.sourceHeight, 0, null)
         result(emptyList(), search(v, emptySet(), basis), cov)
     }

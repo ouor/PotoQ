@@ -12,7 +12,7 @@ import app.potoq.core.database.index.IndexDao
 import app.potoq.core.index.classify.CategoryRules
 import app.potoq.core.index.classify.ClassifyInput
 import app.potoq.core.index.classify.PromptBank
-import app.potoq.core.index.classify.Prompts
+import app.potoq.core.ml.api.ModelStatus
 import app.potoq.core.index.rank.RankingConfig
 import app.potoq.core.index.vector.VectorIndex
 import app.potoq.core.media.boundary.DecodeRequest
@@ -28,9 +28,10 @@ class ClassifyStage @Inject constructor(
     private val dao: IndexDao,
     private val index: VectorIndex,
     private val prompts: PromptBank,
+    private val model: ModelStatus,
 ) : AnalysisStage {
     override val id = StageId.CLASSIFY
-    override val version = Prompts.VERSION
+    override val version get() = StageVersions.classify(model.bundleKey)
     override val order = 40
     override val dependsOn = setOf(StageId.EMBED, StageId.OCR)
     private val cfg = RankingConfig()

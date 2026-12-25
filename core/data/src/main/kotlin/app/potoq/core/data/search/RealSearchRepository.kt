@@ -28,6 +28,8 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.merge
+import kotlinx.coroutines.flow.sample
 import kotlinx.coroutines.withContext
 
 /**
@@ -47,12 +49,16 @@ class RealSearchRepository @Inject constructor(
 
     override fun parse(text: String): ParsedQuery = core.parser.parse(text)
 
+    @OptIn(kotlinx.coroutines.FlowPreview::class)
     override fun search(query: SearchQuery): Flow<SearchResult> {
         val blank = query.text.isBlank()
         if (query.isEmpty && query.relativePeriod == null) {
             return flow { emit(empty(query, queries.coverageNow().let { AnalysisCoverage(it.analyzed, it.total) })) }
         }
-        return db.invalidationTracker.createFlow("media", "vector_slot", "ocr_text", "media_flag", emitInitialState = true)
+        // 사용자 변경(사진·표시)은 바로, 분석이 채우는 색인(벡터·OCR)은 많아야 INDEX_REFRESH_MS 마다 한 번 다시 계산한다.
+        val user = db.invalidationTracker.createFlow("media", "media_flag", emitInitialState = true)
+        val index = db.invalidationTracker.createFlow("vector_slot", "ocr_text", emitInitialState = false).sample(INDEX_REFRESH_MS)
+        return merge(user, index)
             .conflate()
             .let { changes ->
                 flow {
@@ -77,7 +83,7 @@ class RealSearchRepository @Inject constructor(
             val all = allow.values.map { app.potoq.core.index.rank.Candidate(it.mediaId, it.dayKey, it.sortKey) }
             return listOf(result(q, SearchPhase.COMPLETE, core.rank(q, all, conditionOnly = true), cov, semantic = true))
         }
-        val text = core.textCandidates(q.text, allow)
+        val text = core.textCandidates(q.text, q, allow)
         val out = ArrayList<SearchResult>(2)
         if (emitPartial) out += result(q, SearchPhase.PARTIAL, core.rank(q, text, false), cov, semantic = core.runtimeReady())
         val sem = core.semanticCandidates(q.text, allow)
@@ -132,8 +138,11 @@ class RealSearchRepository @Inject constructor(
 suspend fun SearchCore.matchingIds(q: SearchQuery): List<Long> {
     val allow = allowed(q).associateBy { it.mediaId }
     if (q.text.isBlank()) return allow.keys.toList()
-    val cands = textCandidates(q.text, allow) + semanticCandidates(q.text, allow).orEmpty()
+    val cands = textCandidates(q.text, q, allow) + semanticCandidates(q.text, allow).orEmpty()
     return rank(q, cands, conditionOnly = false).groups.flatMap { g -> g.hits.map { it.c.mediaId } }
 }
 
 
+
+/** 분석 중 검색 결과 다시 계산 간격(ms). */
+private const val INDEX_REFRESH_MS = 3_000L

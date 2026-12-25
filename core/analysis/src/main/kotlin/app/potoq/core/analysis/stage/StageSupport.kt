@@ -2,7 +2,7 @@ package app.potoq.core.analysis.stage
 
 import app.potoq.core.analysis.api.PerformanceProfile
 import app.potoq.core.analysis.api.StageOutcome
-import app.potoq.core.ml.runtime.HtpPerfMode
+import app.potoq.core.ml.api.HtpPerfMode
 import app.potoq.core.ml.runtime.OrtNativeException
 import kotlin.coroutines.cancellation.CancellationException
 

@@ -8,6 +8,10 @@ import kotlin.math.sqrt
 
 /** int8 벡터 한 줄(768) + 대칭 scale. 실수 ≈ q · scale. L2 정규화된 벡터에서 만든다(ADR-0005). */
 class QuantizedVector(val q: ByteArray, val scale: Float) {
+    init {
+        require(q.size == DIM) { "QuantizedVector must have $DIM values, got ${q.size}" }
+    }
+
     companion object {
         const val DIM = 768
 
@@ -61,9 +65,18 @@ object KotlinVectorKernel : VectorKernel {
     }
 }
 
-/** NEON dotprod 구현(`libpotoq_vec.so`). [vectors]/[scales] 는 direct buffer(mmap) 여야 한다. */
+/**
+ * NEON 구현(`libpotoq_vec.so`). [vectors]/[scales] 는 direct buffer(mmap) 여야 한다.
+ * armv8.2 dotprod 가 있으면 vdotq_s32, 없으면 vmull/vpadal 경로(실행 시 HWCAP 으로 고른다, 리뷰 B1).
+ */
 object NativeVectorKernel : VectorKernel {
     private val loaded by lazy { System.loadLibrary("potoq_vec"); true }
+
+    /** 이 기기에서 dotprod 경로를 쓰는가. */
+    val usesDotProd: Boolean get() { check(loaded); return nativeHasDotProd() }
+
+    /** 시험용: 같은 두 벡터를 dotprod/NEON 경로로 따로 내적. */
+    fun dot(a: ByteArray, b: ByteArray, dotprod: Boolean): Int { check(loaded); return nativeDot(a, b, dotprod) }
 
     override fun topK(vectors: ByteBuffer, scales: FloatBuffer, count: Int, query: QuantizedVector, allow: LongArray?, k: Int, minScore: Float): List<Pair<Int, Float>> {
         check(loaded)
@@ -74,6 +87,10 @@ object NativeVectorKernel : VectorKernel {
         check(n >= 0) { "nativeTopK failed" }
         return List(n) { slots[it] to scores[it] }
     }
+
+    @JvmStatic private external fun nativeHasDotProd(): Boolean
+
+    @JvmStatic private external fun nativeDot(a: ByteArray, b: ByteArray, dotprod: Boolean): Int
 
     @JvmStatic private external fun nativeTopK(
         vectors: ByteBuffer, scales: FloatBuffer, count: Int, query: ByteArray, queryScale: Float,

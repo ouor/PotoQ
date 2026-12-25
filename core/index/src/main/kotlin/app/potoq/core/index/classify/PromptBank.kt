@@ -3,7 +3,10 @@ package app.potoq.core.index.classify
 import android.content.Context
 import android.util.Log
 import app.potoq.core.index.rank.RankingConfig
-import app.potoq.core.ml.runtime.ModelRuntime
+import app.potoq.core.ml.api.HtpPerfMode
+import app.potoq.core.ml.api.ModelStatus
+import app.potoq.core.ml.api.Priority
+import app.potoq.core.ml.api.TextEmbedder
 import app.potoq.core.ml.util.Vectors
 import app.potoq.core.model.Category
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -31,16 +34,16 @@ class PromptVectors(val textness: List<FloatArray>, val category: Map<Category, 
  * 파일이 있으면 분석만 도는 동안 텍스트 세션을 열지 않는다. 열쇠 = 모델 묶음 id + [Prompts.VERSION] + 프롬프트 목록.
  */
 @Singleton
-class PromptBank(private val runtime: ModelRuntime, private val file: File?) {
-    @Inject constructor(@ApplicationContext context: Context, runtime: ModelRuntime) :
-        this(runtime, File(File(context.noBackupFilesDir, "index"), FILE_NAME))
+class PromptBank(private val model: ModelStatus, private val embedder: TextEmbedder, private val file: File?) {
+    @Inject constructor(@ApplicationContext context: Context, model: ModelStatus, embedder: TextEmbedder) :
+        this(model, embedder, File(File(context.noBackupFilesDir, "index"), FILE_NAME))
 
     private val lock = Mutex()
     private var key: String? = null
     private var cached: PromptVectors? = null
 
     suspend fun get(): PromptVectors? = lock.withLock {
-        val id = runtime.bundleId ?: return@withLock null
+        val id = model.bundleKey ?: return@withLock null
         val want = "$id|${Prompts.VERSION}"
         cached?.takeIf { key == want }?.let { return@withLock it }
         val raw = withContext(Dispatchers.IO) { file?.let { read(it, want) } } ?: encode()?.also { v ->
@@ -53,8 +56,9 @@ class PromptBank(private val runtime: ModelRuntime, private val file: File?) {
     }
 
     private suspend fun encode(): Map<String, FloatArray>? {
-        val text = runtime.text() ?: return null
-        return runtime.run { Prompts.ALL.associateWith { text.embed(it) } }
+        val out = LinkedHashMap<String, FloatArray>()
+        for (p in Prompts.ALL) out[p] = embedder.embedText(p, HtpPerfMode.HIGH_PERFORMANCE, Priority.ANALYSIS) ?: return null
+        return out
     }
 
     private fun build(v: Map<String, FloatArray>) = PromptVectors(

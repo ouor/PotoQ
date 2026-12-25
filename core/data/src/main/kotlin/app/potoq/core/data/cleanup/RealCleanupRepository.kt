@@ -145,8 +145,10 @@ class RealCleanupRepository @Inject constructor(
         val g = dao.group(groupId)?.let { build(listOf(it)).firstOrNull() } ?: return@withContext ActionResult.Failed(FailReason.NOT_FOUND)
         val discard = g.members.map { it.item.ref }.filterNot { it in keep }
         if (discard.isEmpty()) return@withContext ActionResult.Done
-        picks.delete(groupId)
-        actions.trash(discard)
+        // 진행 기록은 실제로 지운 뒤에만 버린다(시스템 확인을 거절하면 고른 것이 남아 있게). 확인을 거쳐 지운 묶음의 기록은
+        // 묶음이 다시 만들어져 사라진 뒤 다음 apply 때 deleteOrphans 가 치운다.
+        picks.deleteOrphans()
+        actions.trash(discard).also { if (it == ActionResult.Done) picks.delete(groupId) }
     }
 
     // ---- 내부 ----

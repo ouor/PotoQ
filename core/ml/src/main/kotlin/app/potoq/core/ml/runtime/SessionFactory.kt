@@ -35,9 +35,11 @@ class SessionFactory(
      * @param model 원본 ONNX(묶음 안, 읽기 전용).
      * @param bundleKey 묶음 식별(manifest 해시 앞부분). 캐시 키에 들어간다.
      * @param selfTest 열린 세션으로 기준 입력을 돌려 코사인을 돌려준다. null 이면 자가 시험 없이 판정(개발용).
+     * @param cpuReason null 이 아니면 NPU 를 시도하지 않고 CPU 로 연다(실행 중 NPU 오류가 반복된 묶음).
      */
-    fun open(kind: ModelKind, model: File, bundleKey: String, selfTest: ((NativeSession) -> Double)?): OpenedSession {
+    fun open(kind: ModelKind, model: File, bundleKey: String, cpuReason: String? = null, selfTest: ((NativeSession) -> Double)?): OpenedSession {
         val reason = when {
+            cpuReason != null -> cpuReason
             policy.preferred(env.socModel, kind.family) == ComputeBackend.CPU -> "policy:${env.socModel}"
             !env.hasHtpLibraries() -> "no libQnnHtp.so in ${env.nativeLibraryDir}"
             else -> null
