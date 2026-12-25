@@ -292,6 +292,14 @@ fun PrivacyScreen(nav: SettingsNav, viewModel: SettingsViewModel = hiltViewModel
                 trailing = SettingsTrailing.Chevron,
                 onClick = nav.openNetworkLog,
             )
+            // 마지막 연결(S2-43): 네트워크 기록의 가장 최근 항목과 같다(기록은 최근순).
+            log.firstOrNull()?.let { last ->
+                SettingsItem(
+                    title = stringResource(R.string.pv_last_connection),
+                    value = stringResource(R.string.pv_last_connection_value, PotoqFormat.date(last.timestamp), stringResource(R.string.nl_download)),
+                    icon = PotoqIcons.Wifi,
+                )
+            }
             SettingsItem(title = stringResource(R.string.pv_stats), value = stringResource(R.string.pv_not_collected), icon = PotoqIcons.NoUpload)
             SettingsGroupTitle(stringResource(R.string.pv_results))
             SettingsItem(title = stringResource(R.string.pv_location), value = stringResource(R.string.pv_this_phone), icon = PotoqIcons.Storage)

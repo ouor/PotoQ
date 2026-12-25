@@ -40,6 +40,8 @@
     <string name="pv_network_log">네트워크 사용 기록</string>
     <string name="pv_network_value">%1$d건 · 찾기 기능 받기</string>
     <string name="pv_network_none">0건</string>
+    <string name="pv_last_connection">마지막 연결</string>
+    <string name="pv_last_connection_value">%1$s · %2$s</string>
     <string name="pv_stats">사용 통계·오류 보고</string>
     <string name="pv_not_collected">수집 안 함</string>
     <string name="pv_results">내 사진 분석</string>
