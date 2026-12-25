@@ -1,5 +1,6 @@
 package app.potoq.core.ui.album
 
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -71,7 +72,7 @@ fun AlbumPickerSheet(
             items(albums, key = { it.id.encode() }) { album ->
                 ListItem(
                     modifier = Modifier.clickable { onPick(album) },
-                    headlineContent = { Text(AlbumNames.of(album)) },
+                    headlineContent = { Text(AlbumNames.of(album), maxLines = 1, overflow = TextOverflow.MiddleEllipsis) },
                     supportingContent = { Text(PotoqFormat.photos(album.count)) },
                     leadingContent = {
                         Box(Modifier.size(48.dp).clip(MaterialTheme.shapes.medium)) {

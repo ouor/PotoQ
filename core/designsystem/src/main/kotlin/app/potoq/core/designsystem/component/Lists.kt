@@ -175,7 +175,7 @@ fun AlbumTile(
                 ) { Icon(it, null, tint = PotoqTheme.colors.onPhoto, modifier = Modifier.size(16.dp)) }
             }
         }
-        Text(name, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 8.dp))
+        Text(name, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.MiddleEllipsis, modifier = Modifier.padding(top = 8.dp))
         Text(count, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
@@ -193,7 +193,7 @@ fun AlbumListItem(
 ) {
     ListItem(
         modifier = modifier.combinedClickable(onClick = onClick, onLongClick = onLongClick),
-        headlineContent = { Text(name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+        headlineContent = { Text(name, maxLines = 1, overflow = TextOverflow.MiddleEllipsis) },
         supportingContent = { Text(count) },
         leadingContent = {
             Box(Modifier.size(56.dp).clip(MaterialTheme.shapes.medium).background(PotoqTheme.colors.photoPlaceholder), content = cover)

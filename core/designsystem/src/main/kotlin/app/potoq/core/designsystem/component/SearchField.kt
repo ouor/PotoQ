@@ -1,5 +1,12 @@
 package app.potoq.core.designsystem.component
 
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -50,21 +57,28 @@ fun PotoqSearchField(
     Surface(shape = CircleShape, color = MaterialTheme.colorScheme.surfaceContainerHigh, modifier = modifier.fillMaxWidth().height(height)) {
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(start = 16.dp, end = 4.dp)) {
             Icon(PotoqIcons.Search, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
-            Box(Modifier.weight(1f).padding(horizontal = 12.dp)) {
+            var focused by remember { mutableStateOf(false) }
+            Box(Modifier.weight(1f).padding(horizontal = 12.dp), contentAlignment = Alignment.CenterStart) {
                 if (query.isEmpty()) {
-                    Text(placeholder, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+                    Text(placeholder, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.MiddleEllipsis)
                 }
                 BasicTextField(
                     value = query,
                     onValueChange = onQueryChange,
                     enabled = enabled,
                     singleLine = true,
-                    textStyle = MaterialTheme.typography.bodyLarge.copy(color = LocalContentColor.current),
+                    // 입력 중이 아니면 긴 검색어를 가운데 줄여 보여 준다(3.5: 마지막 단어가 남게). 입력칸 글자는 그동안 감춘다.
+                    textStyle = MaterialTheme.typography.bodyLarge.copy(color = if (focused || query.isEmpty()) LocalContentColor.current else Color.Transparent),
                     cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                     keyboardActions = KeyboardActions(onSearch = { onSearch(query) }),
-                    modifier = Modifier.fillMaxWidth().then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier),
+                    modifier = Modifier.fillMaxWidth()
+                        .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
+                        .onFocusChanged { focused = it.isFocused },
                 )
+                if (!focused && query.isNotEmpty()) {
+                    Text(query, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.MiddleEllipsis)
+                }
             }
             when {
                 query.isNotEmpty() -> IconButton(onClick = { onQueryChange("") }) {

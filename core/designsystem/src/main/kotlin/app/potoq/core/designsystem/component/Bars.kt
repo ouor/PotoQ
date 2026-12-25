@@ -129,6 +129,7 @@ fun PotoqTopBar(
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 2,
+                            overflow = TextOverflow.Ellipsis, // 여러 줄은 끝 줄임 허용(3.5 예외 1), 조용히 잘리지 않게
                         )
                     }
                 }

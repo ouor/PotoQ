@@ -1,5 +1,6 @@
 package app.potoq.feature.viewer
 
+import androidx.compose.ui.text.style.TextOverflow
 import android.content.ClipData
 import androidx.activity.compose.BackHandler
 import androidx.compose.material3.Surface
@@ -87,6 +88,7 @@ import androidx.paging.compose.collectAsLazyPagingItems
 import androidx.paging.compose.itemKey
 import app.potoq.core.designsystem.PotoqTheme
 import app.potoq.core.designsystem.PotoqViewerTheme
+import app.potoq.core.designsystem.component.PotoqFileNameText
 import app.potoq.core.designsystem.component.BarAction
 import app.potoq.core.designsystem.component.ConfirmDialog
 import app.potoq.core.designsystem.component.FactChip
@@ -611,7 +613,7 @@ private fun InfoPanel(
                 val size = "${PotoqFormat.resolution(item.width, item.height)} · ${PotoqFormat.bytes(item.sizeBytes)}" +
                     (item.durationMs?.let { " · ${PotoqFormat.duration(it)}" } ?: "")
                 val d = info.details
-                InfoRow(PotoqIcons.Image, d?.displayName ?: size, if (d != null) size else null)
+                InfoRow(PotoqIcons.Image, d?.displayName ?: size, if (d != null) size else null, fileName = d != null)
                 d?.let {
                     InfoRow(PotoqIcons.Folder, stringResource(R.string.v_folder, it.folderName))
                     if (it.hasLocation) {
@@ -643,12 +645,17 @@ private fun InfoPanel(
 }
 
 @Composable
-private fun InfoRow(icon: androidx.compose.ui.graphics.vector.ImageVector, title: String, subtitle: String? = null) {
+private fun InfoRow(icon: androidx.compose.ui.graphics.vector.ImageVector, title: String, subtitle: String? = null, fileName: Boolean = false) {
     Row(Modifier.fillMaxWidth().heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically) {
         Icon(icon, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
         Spacer(Modifier.size(16.dp))
         Column(Modifier.weight(1f)) {
-            Text(title, style = MaterialTheme.typography.bodyLarge)
+            // 길면 앞과 끝을 남긴다(DESIGN_SYSTEM 3.5). 파일 이름은 확장자와 뒤 10자를 고정.
+            if (fileName) {
+                PotoqFileNameText(title, style = MaterialTheme.typography.bodyLarge)
+            } else {
+                Text(title, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.MiddleEllipsis)
+            }
             subtitle?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
         }
     }

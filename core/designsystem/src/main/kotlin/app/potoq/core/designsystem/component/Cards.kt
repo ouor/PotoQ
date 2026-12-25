@@ -1,5 +1,9 @@
 package app.potoq.core.designsystem.component
 
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.runtime.remember
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -251,7 +255,7 @@ fun ShareShortcutRow(labels: List<String>, onClick: (Int) -> Unit, modifier: Mod
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 Box(Modifier.size(44.dp)) { icon(i) }
-                Text(label, style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.width(64.dp), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                Text(label, style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.MiddleEllipsis, modifier = Modifier.width(64.dp), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
             }
         }
     }
@@ -317,25 +321,69 @@ fun ResultMetaRow(count: String, modifier: Modifier = Modifier, actions: @Compos
     }
 }
 
-/** 글자 미리보기 한 줄(10.3): 일치 구간만 matchHighlight + 굵게. 일치가 없으면 빈 줄(칸 높이 맞춤). */
+/**
+ * 글자 미리보기 한 줄(10.3): 일치 구간만 matchHighlight + 굵게. 일치가 없으면 빈 줄(칸 높이 맞춤).
+ * 줄임(DESIGN_SYSTEM 3.5 예외 2): 폭을 재서 **첫 일치를 가운데** 두고 양쪽을 줄인다 → `…서울우유 거래명세서…`.
+ * 일치 앞은 남는 폭의 절반까지만 남기고, 뒤는 끝 줄임. 일치 글자는 줄지 않는다(가운데 줄임을 쓰면 일치가 사라진다).
+ * 호출 쪽에서 글자를 미리 잘라 둘 필요가 없다(전체 글자 + 일치 범위를 그대로 넘긴다).
+ */
 @Composable
 fun TextSnippet(text: String?, highlights: List<IntRange>, modifier: Modifier = Modifier) {
     val colors = PotoqTheme.colors
-    val annotated = buildAnnotatedString {
-        val t = text.orEmpty()
-        var last = 0
-        highlights.sortedBy { it.first }.forEach { r ->
-            val s = r.first.coerceIn(0, t.length)
-            val e = (r.last + 1).coerceIn(s, t.length)
-            append(t.substring(last.coerceAtMost(s), s))
-            withStyle(SpanStyle(background = colors.matchHighlight, color = colors.onMatchHighlight, fontWeight = FontWeight.SemiBold)) {
-                append(t.substring(s, e))
+    val style = MaterialTheme.typography.bodySmall
+    val measurer = rememberTextMeasurer()
+    BoxWithConstraints(modifier.padding(horizontal = 4.dp, vertical = 2.dp)) {
+        val maxPx = constraints.maxWidth
+        val annotated = remember(text, highlights, maxPx, style, colors) {
+            val full = text.orEmpty()
+            val sorted = highlights.sortedBy { it.first }
+            val first = sorted.firstOrNull()
+            val cut = if (first == null || maxPx == Constraints.Infinity) {
+                0
+            } else {
+                val s = first.first.coerceIn(0, full.length)
+                val e = (first.last + 1).coerceIn(s, full.length)
+                val width = { str: String, bold: Boolean ->
+                    measurer.measure(str, if (bold) style.copy(fontWeight = FontWeight.SemiBold) else style, maxLines = 1, softWrap = false).size.width
+                }
+                if (width(full.substring(0, e), false) <= maxPx) {
+                    0 // 처음부터 일치 끝까지 들어가면 앞을 줄이지 않는다
+                } else {
+                    val side = ((maxPx - width(full.substring(s, e), true)) / 2).coerceAtLeast(0)
+                    snippetCut(full, s) { lead -> width("…$lead", false) <= side }
+                }
             }
-            last = e
+            snippetAnnotated(full, sorted, cut, SpanStyle(background = colors.matchHighlight, color = colors.onMatchHighlight, fontWeight = FontWeight.SemiBold))
         }
-        if (last < t.length) append(t.substring(last))
+        Text(annotated, style = style, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
-    Text(annotated, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = modifier.padding(horizontal = 4.dp, vertical = 2.dp))
+}
+
+/** 순수 함수: 일치 시작 [matchStart] 앞에서 [fits] 를 만족하는 가장 긴 꼬리를 남길 때 잘라 낼 위치(0 = 자르지 않음). */
+internal fun snippetCut(full: String, matchStart: Int, fits: (String) -> Boolean): Int {
+    var lo = 0
+    var hi = matchStart // lo..hi: 앞에서 버릴 글자 수. 많이 버릴수록 들어간다.
+    while (lo < hi) {
+        val mid = (lo + hi) / 2
+        if (fits(full.substring(mid, matchStart))) hi = mid else lo = mid + 1
+    }
+    var cut = lo
+    if (cut in 1 until full.length && full[cut - 1].isHighSurrogate()) cut-- // 이모지를 반으로 자르지 않는다
+    return cut
+}
+
+private fun snippetAnnotated(full: String, sorted: List<IntRange>, cut: Int, match: SpanStyle) = buildAnnotatedString {
+    if (cut > 0) append("…")
+    val t = full.substring(cut)
+    var last = 0
+    sorted.forEach { r ->
+        val s = (r.first - cut).coerceIn(0, t.length)
+        val e = (r.last + 1 - cut).coerceIn(s, t.length)
+        append(t.substring(last.coerceAtMost(s), s))
+        withStyle(match) { append(t.substring(s, e)) }
+        last = e
+    }
+    if (last < t.length) append(t.substring(last))
 }
 
 @PotoqPreviews
