@@ -8,6 +8,8 @@ import app.potoq.core.model.AlbumId
 import app.potoq.core.model.AlbumOverview
 import app.potoq.core.model.AlbumSummary
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.map
@@ -20,7 +22,7 @@ class AlbumsViewModel @Inject constructor(
     private val albums: AlbumRepository,
     settings: SettingsRepository,
 ) : ViewModel() {
-    val overview: StateFlow<AlbumOverview?> = albums.albums()
+    val overview: StateFlow<AlbumOverview?> = albums.albums().flowOn(Dispatchers.Default)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     val largeScreen: StateFlow<Boolean> = settings.settings().map { it.largeScreen }

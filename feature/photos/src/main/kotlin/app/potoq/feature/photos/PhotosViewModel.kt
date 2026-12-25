@@ -33,6 +33,8 @@ import app.potoq.core.ui.grid.GridStep
 import app.potoq.core.ui.grid.MediaSelection
 import app.potoq.core.ui.status.StatusBannerKind
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -113,7 +115,7 @@ class PhotosViewModel @Inject constructor(
     val pending: StateFlow<ActionResult.NeedsUserConfirmation?> = _pending
     private var pendingTrash: List<MediaRef>? = null
 
-    val userAlbums: StateFlow<List<AlbumSummary>> = albums.albums().map { it.userAlbums }
+    val userAlbums: StateFlow<List<AlbumSummary>> = albums.albums().map { it.userAlbums }.flowOn(Dispatchers.Default)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     private val events = Channel<PhotosEvent>(Channel.BUFFERED)

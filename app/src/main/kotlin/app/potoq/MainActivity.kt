@@ -1,6 +1,10 @@
 package app.potoq
 
 import android.os.Bundle
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.ui.Modifier
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -29,7 +33,10 @@ class MainActivity : ComponentActivity() {
         setContent {
             val settings by appViewModel.settings.collectAsStateWithLifecycle()
             PotoqTheme(dynamicColor = settings.dynamicColor, largeScreen = settings.largeScreen) {
-                PotoqApp(entryInstallers, appViewModel)
+                // 바탕색·글자색을 테마에서(다크 모드에서 흰 바탕에 검은 글자가 되지 않게).
+                Surface(color = MaterialTheme.colorScheme.background, modifier = Modifier.fillMaxSize()) {
+                    PotoqApp(entryInstallers, appViewModel)
+                }
             }
         }
     }

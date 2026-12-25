@@ -96,6 +96,10 @@ fun MediaGrid(
     topContent: (@Composable () -> Unit)? = null,
 ) {
     val lead = if (topContent != null) 1 else 0
+    // pointerInput(Unit) 안에서 읽는 값은 최신으로(배너가 뒤늦게 붙으면 lead 가 바뀐다).
+    val currentLead by rememberUpdatedState(lead)
+    val currentOnSelectionChange by rememberUpdatedState(onSelectionChange)
+    val currentOnStepChange by rememberUpdatedState(onStepChange)
     val total = minOf(rows.itemCount, layout.totalItems)
     val today = remember { LocalDate.now() }
     val monthFirstDays = remember(layout) { layout.months.map { layout.days[layout.dayPositionAt(it.firstIndex)] }.toSet() }
@@ -117,12 +121,12 @@ fun MediaGrid(
     fun applyRange(from: Int, to: Int) {
         val range = if (from <= to) from..to else to..from
         val items = range.mapNotNull { itemAt(it) }
-        onSelectionChange(if (dragSelecting) dragBase.plus(items) else dragBase.minus(items.map { it.ref }))
+        currentOnSelectionChange(if (dragSelecting) dragBase.plus(items) else dragBase.minus(items.map { it.ref }))
     }
 
     fun indexAt(offset: Offset): Int? = state.layoutInfo.visibleItemsInfo.firstOrNull {
         it.contentType == CELL && it.size.toIntRect().translate(it.offset).contains(androidx.compose.ui.unit.IntOffset(offset.x.toInt(), offset.y.toInt()))
-    }?.index?.minus(lead)
+    }?.index?.minus(currentLead)
 
     LaunchedEffect(autoScroll) {
         if (autoScroll == 0f) return@LaunchedEffect
@@ -165,8 +169,8 @@ fun MediaGrid(
                                             else -> null
                                         }
                                         if (next != null && next != currentStep) {
-                                            val anchor = indexAt(centroid)?.plus(lead) ?: state.firstVisibleItemIndex
-                                            onStepChange(next)
+                                            val anchor = indexAt(centroid)?.plus(currentLead) ?: state.firstVisibleItemIndex
+                                            currentOnStepChange?.invoke(next)
                                             scope.launch { state.scrollToItem(anchor) }
                                             haptics.performHapticFeedback(HapticFeedbackType.SegmentTick)
                                             zoom = 1f

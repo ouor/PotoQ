@@ -36,6 +36,8 @@ import app.potoq.core.model.SentRecord
 import app.potoq.core.model.ViewerContext
 import app.potoq.core.ui.common.message
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -119,7 +121,7 @@ class ViewerViewModel @Inject constructor(
     val analysis: StateFlow<AnalysisStatus?> = analysis.status().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
     val model: StateFlow<ModelState?> = models.state().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
-    val userAlbums: StateFlow<List<AlbumSummary>> = albums.albums().map { it.userAlbums }
+    val userAlbums: StateFlow<List<AlbumSummary>> = albums.albums().map { it.userAlbums }.flowOn(Dispatchers.Default)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     private val _pending = MutableStateFlow<ActionResult.NeedsUserConfirmation?>(null)

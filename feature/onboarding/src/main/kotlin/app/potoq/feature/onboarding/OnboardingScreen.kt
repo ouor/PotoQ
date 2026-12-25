@@ -77,7 +77,12 @@ fun OnboardingScreen(onDone: () -> Unit, viewModel: OnboardingViewModel = hiltVi
                 asked -> stringResource(R.string.onb_allow_again)
                 else -> stringResource(R.string.onb_allow)
             },
-            onAllow = { asked = true; permission.request() },
+            // 받기 화면에서 뒤로 온 경우처럼 이미 권한이 있으면 대화상자 없이 다음 단계로.
+            onAllow = {
+                asked = true
+                val level = access
+                if (level != null && level != AccessLevel.NONE) viewModel.advanceFor(level) else permission.request()
+            },
         )
         OnboardingStep.PARTIAL -> PartialPage(
             count = partialCount,
