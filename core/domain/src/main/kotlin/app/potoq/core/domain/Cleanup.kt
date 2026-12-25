@@ -6,6 +6,7 @@ import app.potoq.core.model.CandidateParams
 import app.potoq.core.model.CleanupGroup
 import app.potoq.core.model.CleanupKind
 import app.potoq.core.model.CleanupReview
+import app.potoq.core.model.ReviewApplied
 import app.potoq.core.model.CleanupSummary
 import app.potoq.core.model.MediaItem
 import app.potoq.core.model.MediaRef
@@ -36,7 +37,13 @@ interface CleanupRepository {
      * 검토 화면의 [discard] 를 한 번에 휴지통으로(시스템 확인·되돌리기도 한 번). 지금 그 종류의 묶음 구성원이 아닌 것
      * (그 사이 즐겨찾기·삭제 방지가 됐거나 이미 지워진 사진)은 조용히 뺀다. 결과는 [MediaActions.trash] 와 같다.
      */
-    suspend fun applyReview(kind: CleanupKind, discard: Collection<MediaRef>): ActionResult
+    suspend fun applyReview(kind: CleanupKind, discard: Collection<MediaRef>): ActionResult = trashReview(kind, discard).result
+
+    /**
+     * [applyReview] 와 같고, 걸러진 뒤 실제로 휴지통에 보낸 사진([ReviewApplied.trashed])도 돌려준다(아키텍처 리뷰 c2).
+     * NeedsUserConfirmation 이면 trashed 는 확인 뒤 보낼 사진. 아무것도 없으면 Done + 빈 목록.
+     */
+    suspend fun trashReview(kind: CleanupKind, discard: Collection<MediaRef>): ReviewApplied
 
     /** "묶음 3/41" 이전/다음 이동용 id 목록(같은 순서). */
     fun groupIds(kind: CleanupKind): Flow<List<Long>>

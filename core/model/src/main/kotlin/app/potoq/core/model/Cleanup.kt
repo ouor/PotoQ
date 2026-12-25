@@ -84,6 +84,9 @@ data class CleanupGroup(
  * 한 번에 검토(SC-12R, S2-10): 한 종류의 모든 묶음을 세로로. 즐겨찾기·삭제 방지 사진은 이미 빠져 있다.
  * [bundles] 는 [CleanupRepository.groups] 와 같은 순서(최근 묶음 먼저). 미리 남길 사진은 각 묶음의 [CleanupGroup.reviewKeep].
  */
+/** [CleanupRepository.trashReview] 결과: 시스템 결과와 실제로 휴지통에 보낸(보내려는) 사진. 스낵바 숫자·되돌리기는 [trashed] 로. */
+data class ReviewApplied(val result: ActionResult, val trashed: List<MediaRef>)
+
 data class CleanupReview(val kind: CleanupKind, val bundles: List<CleanupGroup>) {
     /** 미리 체크된 상태 그대로 실행하면 휴지통으로 갈 사진. */
     val defaultDiscard: List<CleanupMember> get() = bundles.flatMap { g -> g.reviewKeep.let { keep -> g.members.filter { it.item.ref !in keep } } }

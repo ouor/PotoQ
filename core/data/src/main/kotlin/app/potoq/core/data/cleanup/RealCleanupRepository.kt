@@ -36,6 +36,7 @@ import app.potoq.core.model.MediaItem
 import app.potoq.core.model.MediaKind
 import app.potoq.core.model.MediaRef
 import app.potoq.core.model.PickProgress
+import app.potoq.core.model.ReviewApplied
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.Dispatchers
@@ -100,13 +101,13 @@ class RealCleanupRepository @Inject constructor(
         return changes().map { CleanupReview(kind, groupsOf(kind)) }.distinctUntilChanged().flowOn(Dispatchers.IO)
     }
 
-    override suspend fun applyReview(kind: CleanupKind, discard: Collection<MediaRef>): ActionResult = withContext(Dispatchers.IO) {
+    override suspend fun trashReview(kind: CleanupKind, discard: Collection<MediaRef>): ReviewApplied = withContext(Dispatchers.IO) {
         require(kind == CleanupKind.SIMILAR_BURST || kind == CleanupKind.DUPLICATE) { "$kind has no review" }
         val members = groupsOf(kind).flatMap { g -> g.members.map { it.item.ref } }.toSet()
         val refs = discard.filter { it in members }.distinct()
-        if (refs.isEmpty()) return@withContext ActionResult.Done
+        if (refs.isEmpty()) return@withContext ReviewApplied(ActionResult.Done, emptyList())
         picks.deleteOrphans()
-        actions.trash(refs)
+        ReviewApplied(actions.trash(refs), refs)
     }
 
     override fun groupIds(kind: CleanupKind): Flow<List<Long>> {

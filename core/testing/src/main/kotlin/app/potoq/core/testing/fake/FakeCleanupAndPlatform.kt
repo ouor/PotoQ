@@ -126,12 +126,12 @@ class FakeCleanupRepository @Inject constructor(
         return world.both.map { (s, _) -> app.potoq.core.model.CleanupReview(kind, groupsOf(s, kind)) }.distinctUntilChanged()
     }
 
-    override suspend fun applyReview(kind: CleanupKind, discard: Collection<MediaRef>): ActionResult {
+    override suspend fun trashReview(kind: CleanupKind, discard: Collection<MediaRef>): app.potoq.core.model.ReviewApplied {
         require(kind == CleanupKind.SIMILAR_BURST || kind == CleanupKind.DUPLICATE) { "$kind has no review" }
         val members = groupsOf(world.current, kind).flatMap { g -> g.members.map { it.item.ref } }.toSet()
         val refs = discard.filter { it in members }.distinct()
-        if (refs.isEmpty()) return ActionResult.Done
-        return actions.trash(refs)
+        if (refs.isEmpty()) return app.potoq.core.model.ReviewApplied(ActionResult.Done, emptyList())
+        return app.potoq.core.model.ReviewApplied(actions.trash(refs), refs)
     }
 
     override fun groupIds(kind: CleanupKind): Flow<List<Long>> =

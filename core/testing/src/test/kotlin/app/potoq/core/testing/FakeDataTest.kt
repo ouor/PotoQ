@@ -100,7 +100,9 @@ class FakeDataTest {
         // 그 사이 즐겨찾기가 된 사진은 조용히 빠진다.
         val favored = discard.first()
         f.actions.setFavorite(listOf(favored), true)
-        assertEquals(ActionResult.Done, f.cleanup.applyReview(CleanupKind.SIMILAR_BURST, discard))
+        val applied = f.cleanup.trashReview(CleanupKind.SIMILAR_BURST, discard)
+        assertEquals(ActionResult.Done, applied.result)
+        assertEquals(discard.drop(1), applied.trashed)
         val trashed = f.world.current.trashed.keys
         assertFalse(favored.id in trashed)
         assertTrue(discard.drop(1).all { it.id in trashed })
