@@ -2,6 +2,7 @@ package app.potoq.core.download
 
 import android.net.TrafficStats
 import okhttp3.OkHttpClient
+import okhttp3.Protocol
 import java.net.InetAddress
 import java.net.Socket
 import java.util.concurrent.TimeUnit
@@ -9,7 +10,8 @@ import javax.net.SocketFactory
 
 /**
  * 다운로드 전용 HTTP 클라이언트(ARCHITECTURE 2.8). 쿠키·캐시 없음, 리다이렉트는 수동(홉마다 호스트 검사),
- * User-Agent 는 기기 정보 없는 고정값. 실제 받기 로직(이어받기·해시·기록)은 M4.
+ * User-Agent 는 기기 정보 없는 고정값. HTTP/1.1 만 쓴다: 기록의 요청 줄·헤더·보낸 바이트가 실제로 쓴 글자와 같다
+ * (HTTP/2 는 HPACK 으로 바꿔 쓴다). 큰 파일 몇 개라 다중화가 필요 없다.
  */
 internal object DownloadHttp {
     /** 디버그 StrictMode(detectUntaggedSockets) 를 통과하는 유일한 태그. */
@@ -21,6 +23,7 @@ internal object DownloadHttp {
         .followRedirects(false)
         .followSslRedirects(false)
         .cache(null)
+        .protocols(listOf(Protocol.HTTP_1_1))
         .connectTimeout(15, TimeUnit.SECONDS)
         .readTimeout(30, TimeUnit.SECONDS)
         .socketFactory(TaggedSocketFactory)

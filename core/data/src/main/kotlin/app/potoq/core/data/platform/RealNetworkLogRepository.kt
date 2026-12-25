@@ -30,4 +30,6 @@ private fun NetworkLogRecord.toDomain() = NetworkLogEntry(
     result = runCatching { NetworkResult.valueOf(result) }.getOrDefault(NetworkResult.FAILED),
     durationMs = durationMs,
     requestHeaders = requestHeaders.map { (name, value) -> SentHeader(name, value) },
+    url = url.ifEmpty { "https://$host$path" },
+    requestLine = requestLine.ifEmpty { null },
 )

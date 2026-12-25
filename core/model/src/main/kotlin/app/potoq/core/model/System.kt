@@ -9,6 +9,9 @@ enum class NetworkResult { COMPLETED, FAILED, CANCELLED, RESUMED }
  * 네트워크 사용 기록 한 줄(X-09): "12월 25일 21:04 · github.com · 받음 370MB · 보냄 0바이트 · 완료".
  * [bytesSent] 는 실제로 보낸 요청 줄 + 헤더를 HTTP/1.1 글자로 센 크기(본문 업로드는 없다). 보내기 전에 끊기면 0.
  * [requestHeaders] 는 보낸 순서 그대로의 헤더. 자격 증명 헤더가 생기면 값은 [SentHeader.HIDDEN]. 기록이 없던 예전 줄은 빈 목록.
+ * [bytesSent] 는 **HTTP 수준**이다: 받기는 HTTP/1.1 만 쓰므로 TLS 안으로 실제로 쓴 글자 수와 같고, TLS·TCP 바이트는 들어가지 않는다(2B-20).
+ * [url] 은 `https://호스트/경로`, [requestLine] 은 `GET /경로 HTTP/1.1`. 쿼리(서명된 임시 주소의 토큰)는 둘 다
+ * `?(hidden)` 으로 가리지만 [bytesSent] 에는 실제 길이로 들어 있다. [requestLine] 이 null 이면 보내기 전에 끊겼거나 예전 줄.
  */
 data class NetworkLogEntry(
     val id: Long,
@@ -22,6 +25,8 @@ data class NetworkLogEntry(
     val result: NetworkResult,
     val durationMs: Long,
     val requestHeaders: List<SentHeader> = emptyList(),
+    val url: String = "https://$host$path",
+    val requestLine: String? = null,
 )
 
 /** 보낸 요청 헤더 한 줄("User-Agent: Potoq/1.0"). */

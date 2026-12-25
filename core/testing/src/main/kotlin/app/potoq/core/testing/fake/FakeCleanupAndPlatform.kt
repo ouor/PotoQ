@@ -31,6 +31,7 @@ import app.potoq.core.model.MediaKind
 import app.potoq.core.model.MediaRef
 import app.potoq.core.model.ModelFailReason
 import app.potoq.core.model.ModelRequirements
+import app.potoq.core.model.ModelSource
 import app.potoq.core.model.ModelState
 import app.potoq.core.model.NetworkLogEntry
 import app.potoq.core.model.NetworkPurpose
@@ -243,6 +244,23 @@ object FakeModelSizes {
     )
     val DOWNLOAD_BYTES: Long = FILES.sumOf { it.second }
     const val INSTALLED_BYTES: Long = 620L * 1_000_000
+
+    /** 실제 묶음과 같은 꼴(2B-17). 해시는 [ModelSource.checksums] 글의 SHA-256 이다. */
+    val SOURCE: ModelSource = run {
+        val sums = FILES.sortedBy { it.first }.joinToString("") { (name, _) ->
+            "${sha256(name.toByteArray())}  $name\n"
+        }
+        ModelSource(
+            host = "github.com",
+            redirectHosts = listOf("objects.githubusercontent.com", "release-assets.githubusercontent.com"),
+            version = "models-v1",
+            sha256 = sha256(sums.toByteArray()),
+            checksums = sums,
+        )
+    }
+
+    private fun sha256(bytes: ByteArray): String =
+        java.security.MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
 }
 
 /**
@@ -272,7 +290,7 @@ class FakeModelRepository @Inject constructor(private val world: FakeWorld) : Mo
         sim ?: fromScenario(sc.model)
     }.distinctUntilChanged()
 
-    override suspend fun requirements(): ModelRequirements = ModelRequirements(total, FakeModelSizes.INSTALLED_BYTES, 38L shl 30)
+    override suspend fun requirements(): ModelRequirements = ModelRequirements(total, FakeModelSizes.INSTALLED_BYTES, 38L shl 30, FakeModelSizes.SOURCE)
 
     override suspend fun start(allowMetered: Boolean): ActionResult {
         val current = state().first()
@@ -329,7 +347,17 @@ class FakeFeatureAvailability @Inject constructor(private val world: FakeWorld) 
 class FakeNetworkLogRepository @Inject constructor(private val world: FakeWorld) : NetworkLogRepository {
     /** 받기가 실제로 보내는 헤더 모양(S2-44). */
     private fun sent(host: String) =
-        listOf(SentHeader("User-Agent", "Potoq/1.0"), SentHeader("Accept-Encoding", "identity"), SentHeader("Host", host))
+        listOf(SentHeader("Host", host), SentHeader("Connection", "Keep-Alive"), SentHeader("Accept-Encoding", "identity"), SentHeader("User-Agent", "Potoq/1.0"))
+
+    /** 실제 기록과 같은 셈(2B-20): 보낸 바이트 = 요청 줄 + 헤더 + 빈 줄의 글자 수. 상세의 합이 개인정보 화면 숫자와 같다. */
+    private fun entry(id: Long, ts: Long, host: String, path: String, received: Long, status: Int, result: NetworkResult, ms: Long): NetworkLogEntry {
+        val line = "GET $path HTTP/1.1"
+        val headers = sent(host)
+        val bytes = (line.utf8() + 2) + headers.sumOf { it.name.utf8() + 2 + it.value.utf8() + 2 } + 2
+        return NetworkLogEntry(id, ts, NetworkPurpose.MODEL_DOWNLOAD, host, path, received, bytes, status, result, ms, headers, "https://$host$path", line)
+    }
+
+    private fun String.utf8(): Long = toByteArray(Charsets.UTF_8).size.toLong()
 
     private fun entries(sc: FakeScenario): List<NetworkLogEntry> {
         val t = world.nowMs() - 86_400_000
@@ -337,13 +365,13 @@ class FakeNetworkLogRepository @Inject constructor(private val world: FakeWorld)
         return when (sc.model) {
             ModelScenario.NOT_INSTALLED, ModelScenario.WAITING_FOR_WIFI -> emptyList()
             ModelScenario.FAILED_NETWORK -> listOf(
-                NetworkLogEntry(1, t, NetworkPurpose.MODEL_DOWNLOAD, "github.com", "/potoq/potoq/releases/download/models-v1/image_encoder.data.gz", 0, 412, 302, NetworkResult.COMPLETED, 180, sent("github.com")),
-                NetworkLogEntry(2, t + 200, NetworkPurpose.MODEL_DOWNLOAD, "release-assets.githubusercontent.com", "/…/image_encoder.data.gz", 45_000_000, 690, 200, NetworkResult.FAILED, 41_000, sent("release-assets.githubusercontent.com")),
+                entry(1, t, "github.com", "/potoq/potoq/releases/download/models-v1/image_encoder.data.gz", 0, 302, NetworkResult.COMPLETED, 180),
+                entry(2, t + 200, "release-assets.githubusercontent.com", "/github-production-release-asset/image_encoder.data.gz", 45_000_000, 200, NetworkResult.FAILED, 41_000),
             )
             else -> files.flatMapIndexed { i, (name, bytes) ->
                 listOf(
-                    NetworkLogEntry(i * 2L + 1, t + i * 60_000L, NetworkPurpose.MODEL_DOWNLOAD, "github.com", "/potoq/potoq/releases/download/models-v1/$name", 0, 412, 302, NetworkResult.COMPLETED, 150, sent("github.com")),
-                    NetworkLogEntry(i * 2L + 2, t + i * 60_000L + 200, NetworkPurpose.MODEL_DOWNLOAD, "release-assets.githubusercontent.com", "/…/$name", bytes, 690, 200, NetworkResult.COMPLETED, bytes / 25_000, sent("release-assets.githubusercontent.com")),
+                    entry(i * 2L + 1, t + i * 60_000L, "github.com", "/potoq/potoq/releases/download/models-v1/$name", 0, 302, NetworkResult.COMPLETED, 150),
+                    entry(i * 2L + 2, t + i * 60_000L + 200, "release-assets.githubusercontent.com", "/github-production-release-asset/$name", bytes, 200, NetworkResult.COMPLETED, bytes / 25_000),
                 )
             }.reversed()
         }

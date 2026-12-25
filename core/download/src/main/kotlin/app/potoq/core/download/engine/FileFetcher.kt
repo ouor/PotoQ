@@ -182,6 +182,8 @@ internal class FileFetcher(
             result = result,
             durationMs = clock() - started,
             requestHeaders = SentHeaderCodec.encode(sentRequest.headers),
+            url = shownUrl(request.url),
+            requestLine = sentRequest.requestLine,
         )
         try {
             val handled = withContext(Dispatchers.IO) {
@@ -314,8 +316,9 @@ internal class FileFetcher(
         fun strongEtag(response: Response): String? = response.header("ETag")?.takeUnless { it.startsWith("W/") }
 
         /**
-         * 보낸 바이트 = 요청 줄 + 헤더 + 빈 줄을 HTTP/1.1 글자로 센 값(본문 없음). [request] 는 네트워크 인터셉터가 본
-         * 최종 요청이어야 한다. HTTP/2 에서는 HPACK 압축으로 실제 바이트가 이보다 작다(위로 어림).
+         * 보낸 바이트 = 요청 줄 + 헤더 + 빈 줄의 HTTP/1.1 글자 수(본문 없음). [request] 는 네트워크 인터셉터가 본
+         * 최종 요청이어야 한다. 클라이언트가 HTTP/1.1 만 쓰므로(DownloadHttp) 이것이 TLS 안으로 쓴 바이트와 같다.
+         * TLS 레코드·핸드셰이크와 TCP/IP 머리는 들어가지 않는다(HTTP 수준).
          */
         fun requestBytes(request: Request): Long {
             val target = request.url.encodedPath + (request.url.encodedQuery?.let { "?$it" } ?: "")
@@ -325,6 +328,17 @@ internal class FileFetcher(
             }
             return total + 2
         }
+
+        /** 기록용 요청 줄. 쿼리(서명된 임시 주소의 토큰)는 [NetworkLogRecord.HIDDEN] 으로 바꾼다. 바이트는 [requestBytes] 가 실제 값으로 센다. */
+        fun requestLine(request: Request): String = "${request.method} ${shownTarget(request.url)} HTTP/1.1"
+
+        /** 기록용 전체 주소(`https://호스트/경로`), 쿼리는 [requestLine] 과 같이 가린다. 기본 포트가 아니면 포트를 붙인다. */
+        fun shownUrl(url: HttpUrl): String {
+            val port = if (url.port == HttpUrl.defaultPort(url.scheme)) "" else ":${url.port}"
+            return "${url.scheme}://${url.host}$port${shownTarget(url)}"
+        }
+
+        private fun shownTarget(url: HttpUrl): String = url.encodedPath + (url.encodedQuery?.let { "?" + NetworkLogRecord.HIDDEN } ?: "")
 
         /** 값을 남기면 안 되는 헤더(이름은 남긴다). 지금 받기는 이런 헤더를 보내지 않는다. */
         private val CREDENTIAL_HEADERS = setOf("authorization", "proxy-authorization", "cookie")
@@ -343,6 +357,7 @@ internal class FileFetcher(
 internal class SentRequest {
     @Volatile var headers: List<Pair<String, String>> = emptyList()
     @Volatile var bytes: Long = 0
+    @Volatile var requestLine: String = ""
 }
 
 /** 연결이 잡힌 뒤 소켓에 쓰기 직전의 요청을 본다(OkHttp 가 더한 Host·Connection·Accept-Encoding 포함). */
@@ -352,6 +367,7 @@ internal object CaptureSent : Interceptor {
         request.tag(SentRequest::class.java)?.let { sent ->
             sent.headers = FileFetcher.redactedHeaders(request)
             sent.bytes = FileFetcher.requestBytes(request)
+            sent.requestLine = FileFetcher.requestLine(request)
         }
         return chain.proceed(request)
     }

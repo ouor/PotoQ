@@ -23,7 +23,7 @@ import kotlinx.coroutines.flow.Flow
  * 둘 다 다시 만들 수 있는 데이터라 사용자 데이터 규칙(파괴적 마이그레이션 금지)의 대상은 아니지만,
  * 네트워크 기록은 사용자에게 보이므로 마이그레이션으로 보존한다.
  */
-@Database(entities = [DownloadFileEntity::class, NetworkLogEntity::class], version = 2, exportSchema = true)
+@Database(entities = [DownloadFileEntity::class, NetworkLogEntity::class], version = 3, exportSchema = true)
 internal abstract class DownloadDatabase : RoomDatabase() {
     abstract fun files(): DownloadFileDao
     abstract fun networkLog(): NetworkLogDao
@@ -45,7 +45,7 @@ internal abstract class DownloadDatabase : RoomDatabase() {
         }
 
         /** 파괴적 대체 없음(어느 빌드에서도). 버전을 올릴 때마다 여기에 더하고 DownloadMigrationTest 에 시험을 더한다. */
-        val MIGRATIONS: Array<Migration> = arrayOf(MIGRATION_1_2)
+        val MIGRATIONS: Array<Migration> = arrayOf(MIGRATION_1_2, MIGRATION_2_3)
     }
 }
 
@@ -53,6 +53,14 @@ internal abstract class DownloadDatabase : RoomDatabase() {
 internal val MIGRATION_1_2 = object : Migration(1, 2) {
     override fun migrate(connection: SQLiteConnection) {
         connection.execSQL("ALTER TABLE network_log ADD COLUMN request_headers TEXT NOT NULL DEFAULT ''")
+    }
+}
+
+/** v3: 전체 주소와 요청 줄(2B-20). 예전 줄은 빈 값(주소는 호스트·경로로 만들고, 요청 줄은 모름). */
+internal val MIGRATION_2_3 = object : Migration(2, 3) {
+    override fun migrate(connection: SQLiteConnection) {
+        connection.execSQL("ALTER TABLE network_log ADD COLUMN url TEXT NOT NULL DEFAULT ''")
+        connection.execSQL("ALTER TABLE network_log ADD COLUMN request_line TEXT NOT NULL DEFAULT ''")
     }
 }
 
@@ -105,6 +113,10 @@ internal data class NetworkLogEntity(
     @ColumnInfo(name = "duration_ms") val durationMs: Long,
     /** [SentHeaderCodec] 형식. */
     @ColumnInfo(name = "request_headers", defaultValue = "''") val requestHeaders: String = "",
+    /** `https://호스트/경로`, 쿼리는 가림. v3 전 줄은 빈 값. */
+    @ColumnInfo(defaultValue = "''") val url: String = "",
+    /** 보낸 요청 줄(`GET /경로 HTTP/1.1`). 보내기 전에 끊겼거나 v3 전 줄이면 빈 값. */
+    @ColumnInfo(name = "request_line", defaultValue = "''") val requestLine: String = "",
 )
 
 @Dao

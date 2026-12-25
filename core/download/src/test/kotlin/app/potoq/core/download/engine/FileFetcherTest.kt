@@ -88,6 +88,8 @@ class FileFetcherTest {
         recorder.entries.forEach {
             assertThat(it.bytesSent).isEqualTo(0L)
             assertThat(it.requestHeaders).isEmpty()
+            assertThat(it.requestLine).isEmpty()
+            assertThat(it.url).endsWith("/a.bin")
         }
     }
 
@@ -165,6 +167,37 @@ class FileFetcherTest {
         assertThat(result).isInstanceOf(FetchResult.Complete::class.java)
         assertThat(recorder.entries.map { it.httpStatus }).containsExactly(302, 200).inOrder()
         assertThat(recorder.entries.none { "secret" in it.path }).isTrue()
+    }
+
+    /** 2B-20: 요청 줄·주소는 쿼리를 가려 남기고, 보낸 바이트는 서버가 받은 실제 요청 줄(쿼리 포함) + 헤더와 같다. */
+    @Test fun logsRequestLineAndUrlWithQueryHidden() = runTest {
+        server.enqueue(MockResponse.Builder().code(302).addHeader("Location", "/signed/a.bin?token=secret").build())
+        server.enqueue(full())
+        fetcher.fetch(spec, url, body.size.toLong(), tmp.newFile("a.part").apply { delete() }, null, {}, {})
+        val sent = listOf(server.takeRequest(), server.takeRequest())
+        val (first, second) = recorder.entries
+        assertThat(first.requestLine).isEqualTo("GET /a.bin HTTP/1.1")
+        assertThat(first.url).isEqualTo("http://${server.hostName}:${server.port}/a.bin")
+        assertThat(second.requestLine).isEqualTo("GET /signed/a.bin?(hidden) HTTP/1.1")
+        assertThat(second.url).isEqualTo("http://${server.hostName}:${server.port}/signed/a.bin?(hidden)")
+        recorder.entries.zip(sent).forEach { (entry, got) ->
+            assertThat(entry.url + entry.requestLine + entry.requestHeaders).doesNotContain("secret")
+            val line = "${got.method} ${got.target} HTTP/1.1\r\n".length
+            val headers = got.headers.sumOf { (n, v) -> n.length + 2 + v.length + 2 }
+            assertThat(entry.bytesSent).isEqualTo((line + headers + 2).toLong())
+        }
+    }
+
+    @Test fun shownUrlKeepsOnlyNonDefaultPort() {
+        assertThat(FileFetcher.shownUrl(okhttp3.HttpUrl.Builder().scheme("https").host("github.com").addPathSegments("o/p/x.gz").build()))
+            .isEqualTo("https://github.com/o/p/x.gz")
+        assertThat(FileFetcher.shownUrl(okhttp3.HttpUrl.Builder().scheme("https").host("h").port(8443).addPathSegment("x").query("a=b").build()))
+            .isEqualTo("https://h:8443/x?(hidden)")
+    }
+
+    /** 기록의 요청 줄과 보낸 바이트가 실제 글자와 같으려면 받기 클라이언트가 HTTP/1.1 만 써야 한다. */
+    @Test fun downloadClientSpeaksOnlyHttp11() {
+        assertThat(app.potoq.core.download.DownloadHttp.client().protocols).containsExactly(okhttp3.Protocol.HTTP_1_1)
     }
 
     @Test fun httpsRequiredRejectsHttp() = runTest {

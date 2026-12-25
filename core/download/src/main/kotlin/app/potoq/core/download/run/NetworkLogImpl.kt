@@ -14,6 +14,8 @@ internal class NetworkLogImpl @Inject constructor(private val dao: NetworkLogDao
             NetworkLogRecord(
                 it.id, it.ts, it.purpose, it.host, it.path, it.bytesReceived, it.bytesSent, it.httpStatus, it.result, it.durationMs,
                 SentHeaderCodec.decode(it.requestHeaders),
+                url = it.url.ifEmpty { "https://${it.host}${it.path}" },
+                requestLine = it.requestLine,
             )
         }
     }

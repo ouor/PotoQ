@@ -44,6 +44,28 @@ class DownloadMigrationTest {
         }
     }
 
+    /** v2 기록은 남고, 주소·요청 줄은 빈 값이 된다(읽을 때 주소는 호스트·경로로 만든다). */
+    @Test
+    fun migrate2To3KeepsNetworkLog() {
+        helper.createDatabase(2).apply {
+            execSQL(
+                "INSERT INTO network_log (id, ts, purpose, host, path, bytes_received, bytes_sent, http_status, result, duration_ms, request_headers) " +
+                    "VALUES (8, 1000, 'MODEL_DOWNLOAD', 'github.com', '/a.gz', 10, 412, 302, 'COMPLETED', 150, 'Host: github.com')",
+            )
+            close()
+        }
+        helper.runMigrationsAndValidate(3, DownloadDatabase.MIGRATIONS.toList()).apply {
+            prepare("SELECT bytes_sent, request_headers, url, request_line FROM network_log WHERE id = 8").use { st ->
+                assertThat(st.step()).isTrue()
+                assertThat(st.getLong(0)).isEqualTo(412L)
+                assertThat(st.getText(1)).isEqualTo("Host: github.com")
+                assertThat(st.getText(2)).isEmpty()
+                assertThat(st.getText(3)).isEmpty()
+            }
+            close()
+        }
+    }
+
     private companion object {
         const val TEST_DB = "download-migration-test.db"
     }
