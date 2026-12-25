@@ -77,7 +77,8 @@ class SettingsStore @Inject constructor(private val store: DataStore<Preferences
         return Settings(
             largeScreen = this[Keys.LARGE_SCREEN] ?: defaults.largeScreen,
             photosOnly = this[Keys.PHOTOS_ONLY] ?: defaults.photosOnly,
-            stripLocationByDefault = this[Keys.STRIP_LOCATION] ?: defaults.stripLocationByDefault,
+            // S2-40: 새 설치는 켜짐. 값을 저장한 적 없이 첫 실행을 마친 기존 설치는 예전 기본값(꺼짐)을 유지한다.
+            stripLocationByDefault = this[Keys.STRIP_LOCATION] ?: (defaults.stripLocationByDefault && this[Keys.ONBOARDING_DONE] != true),
             gridColumns = this[Keys.GRID_COLUMNS] ?: defaults.gridColumns,
             monthlyGrid = this[Keys.MONTHLY_GRID] ?: defaults.monthlyGrid,
             defaultGalleryPromptShown = this[Keys.DEFAULT_GALLERY_PROMPT] ?: defaults.defaultGalleryPromptShown,

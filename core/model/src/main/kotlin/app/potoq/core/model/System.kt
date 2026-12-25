@@ -27,13 +27,13 @@ data class NetworkLogEntry(
  *
  * @property largeScreen X-05 "큰 화면": 기본 3열, 버튼 56dp, 동작 막대 글자.
  * @property photosOnly 사진 탭 "전체 / 사진만" 마지막 선택(L-15, 유지됨).
- * @property stripLocationByDefault 바구니·공유 "위치 정보 빼기" 기본값(B-04).
+ * @property stripLocationByDefault 바구니·공유 "위치 정보 빼기" 기본값(B-04). 새로 설치하면 켜짐(S2-40), 기존 설치는 그 전 값(꺼짐) 유지.
  * @property gridColumns 사진 탭 마지막 핀치 단계(3/4/6, 월별은 [monthlyGrid]).
  */
 data class Settings(
     val largeScreen: Boolean = false,
     val photosOnly: Boolean = false,
-    val stripLocationByDefault: Boolean = false,
+    val stripLocationByDefault: Boolean = true,
     val gridColumns: Int = 4,
     val monthlyGrid: Boolean = false,
     val defaultGalleryPromptShown: Boolean = false,

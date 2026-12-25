@@ -2,7 +2,9 @@ package app.potoq.core.settings
 
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.emptyPreferences
+import androidx.datastore.preferences.core.preferencesOf
 import app.potoq.core.model.AnalysisPolicy
 import com.google.common.truth.Truth.assertThat
 import kotlinx.coroutines.flow.Flow
@@ -34,6 +36,18 @@ class SettingsStoreTest {
         assertThat(s.saveSearchHistory).isTrue()
         store.update { it.copy(saveSearchHistory = false) }
         assertThat(store.settings.first().saveSearchHistory).isFalse()
+    }
+
+    @Test fun stripLocationOnForNewInstallsOnly() = runTest {
+        assertThat(SettingsStore(MemoryDataStore()).settings.first().stripLocationByDefault).isTrue()
+        // 값을 저장한 적 없이 첫 실행을 마친 기존 설치: 예전 기본값(꺼짐) 유지.
+        val old = MemoryDataStore().apply { state.value = preferencesOf(booleanPreferencesKey("onboarding_done") to true) }
+        assertThat(SettingsStore(old).settings.first().stripLocationByDefault).isFalse()
+        // 사용자가 정한 값은 그대로.
+        val set = MemoryDataStore().apply {
+            state.value = preferencesOf(booleanPreferencesKey("onboarding_done") to true, booleanPreferencesKey("strip_location_default") to true)
+        }
+        assertThat(SettingsStore(set).settings.first().stripLocationByDefault).isTrue()
     }
 
     @Test fun analysisPolicyRoundTrip() = runTest {
