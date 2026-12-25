@@ -256,10 +256,15 @@ private fun Footer(g: CleanupGroup, keep: Set<MediaRef>, viewModel: PickViewMode
                 Spacer(Modifier.weight(1f))
                 TextButton(onClick = viewModel::skip) { Text(stringResource(R.string.pick_skip)) }
             }
+            // 다 남기면 지울 게 없으니 "다음 묶음"으로 바뀐다(apply 가 건너뛴다).
             PotoqBigButton(
-                stringResource(R.string.trash_n, PotoqFormat.photos(rest.size), PotoqFormat.bytes(rest.sumOf { it.item.sizeBytes })),
+                if (rest.isEmpty()) {
+                    stringResource(R.string.pick_next)
+                } else {
+                    stringResource(R.string.trash_n, PotoqFormat.photos(rest.size), PotoqFormat.bytes(rest.sumOf { it.item.sizeBytes }))
+                },
                 viewModel::apply,
-                enabled = keep.isNotEmpty() && rest.isNotEmpty(),
+                enabled = keep.isNotEmpty(),
             )
         }
     }

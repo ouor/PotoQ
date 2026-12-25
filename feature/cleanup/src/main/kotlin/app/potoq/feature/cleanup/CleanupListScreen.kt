@@ -114,7 +114,7 @@ fun CleanupListScreen(
             }
             val bytes = if (totalBytes > 0) pick.bytes(totalBytes) else 0L
             StickyFooter(
-                primaryLabel = stringResource(R.string.trash_n, PotoqFormat.photos(n), PotoqFormat.bytes(bytes)),
+                primaryLabel = if (n > 0) stringResource(R.string.trash_n, PotoqFormat.photos(n), PotoqFormat.bytes(bytes)) else stringResource(R.string.trash_none),
                 onPrimary = { viewModel.trash(loaded()) },
                 primaryEnabled = n > 0,
             )

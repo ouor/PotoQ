@@ -3,9 +3,9 @@
 <resources>
     <string name="cleanup_title">정리</string>
     <string name="cleanup_reclaimable">확보 가능</string>
-    <string name="cleanup_used">사용 중 %1$s</string>
+    <string name="cleanup_used">사용 %1$s</string>
     <string name="cleanup_free_up">확보 가능 %1$s</string>
-    <string name="cleanup_left">남은 공간 %1$s</string>
+    <string name="cleanup_left">남음 %1$s</string>
     <string name="cleanup_nothing">정리할 사진 없음</string>
     <string name="cleanup_trash">휴지통</string>
     <string name="cleanup_trash_meta">%1$s · %2$s</string>
@@ -21,6 +21,7 @@
     <string name="meta_old">%1$d일 지남 · %2$s · %3$s</string>
     <string name="meta_videos">%1$d개 · %2$s</string>
 
+    <string name="trash_none">휴지통으로</string>
     <string name="trash_n">%1$s 휴지통으로 · %2$s</string>
     <string name="select_all">전체 선택</string>
     <string name="select_none">선택 해제</string>
