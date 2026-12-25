@@ -40,20 +40,60 @@ fun PotoqFileNameText(
     }
 }
 
-/** 순수 함수(시험용): 다 들어가면 그대로, 아니면 앞부분 + "…" + 고정한 끝. [fits] 는 폭 판정. */
+/**
+ * 순수 함수(시험용): 다 들어가면 그대로. 아니면 앞부분 + "…" + 고정한 끝. [fits] 는 폭 판정.
+ * 끝 = 확장자를 포함한 뒤 [keepEnd]자, 단 이름에 숫자 묶음(날짜·시각·번호)이 있으면 **마지막 숫자 묶음의 뒤 6자리부터**
+ * (`Screenshot_20261225-151203_Instagram.jpg` → `…151203_Instagram.jpg`).
+ * 끝도 다 안 들어가면 숫자 6자리와 확장자를 남기고 그 사이를 줄인다(`…151203…gram.jpg`).
+ */
 fun fitFileName(name: String, keepEnd: Int = 10, fits: (String) -> Boolean): String {
     if (fits(name)) return name
-    val ext = name.substringAfterLast('.', "").let { if (it.isEmpty() || it.length > 8) "" else ".$it" }
-    val tailLen = maxOf(keepEnd, ext.length + 6).coerceAtMost(name.length)
-    val tail = name.takeLast(tailLen)
-    val head = name.dropLast(tailLen)
-    if (!fits("…$tail")) return "…$tail" // 끝만으로도 넘치면 끝을 우선(나머지는 Text 의 가운데 줄임)
-    var lo = 0
-    var hi = head.length
-    while (lo < hi) { // 들어가는 가장 긴 앞부분
-        val mid = (lo + hi + 1) / 2
-        if (fits(head.take(mid) + "…" + tail)) lo = mid else hi = mid - 1
+    val ext = name.substringAfterLast('.', "").let { if (it.isEmpty() || it.length > 8 || it.length + 1 >= name.length) "" else ".$it" }
+    // 숫자 묶음이 끝에서 멀면(앞쪽 날짜 + 긴 제목) 쓰지 않는다: 끝말이 더 중요하다.
+    val digits = lastDigitRun(name.dropLast(ext.length))?.takeIf { name.length - (it.last + 1 - minOf(6, it.last + 1 - it.first)) <= MAX_DIGIT_TAIL }
+    val tailStart = when {
+        digits != null -> minOf(digits.last + 1 - minOf(6, digits.last + 1 - digits.first), name.length - maxOf(keepEnd, ext.length + 6).coerceAtMost(name.length))
+        else -> name.length - maxOf(keepEnd, ext.length + 6).coerceAtMost(name.length)
+    }.coerceIn(0, name.length)
+    val tail = name.substring(tailStart)
+    val head = name.substring(0, tailStart)
+    if (fits("…$tail")) {
+        var lo = 0
+        var hi = head.length
+        while (lo < hi) { // 들어가는 가장 긴 앞부분
+            val mid = (lo + hi + 1) / 2
+            if (fits(head.take(mid) + "…" + tail)) lo = mid else hi = mid - 1
+        }
+        if (lo > 0 && head[lo - 1].isHighSurrogate()) lo-- // 이모지 등을 반으로 자르지 않는다
+        return if (lo == 0) "…$tail" else head.take(lo) + "…" + tail
     }
-    if (lo > 0 && head[lo - 1].isHighSurrogate()) lo-- // 이모지 등을 반으로 자르지 않는다
-    return head.take(lo) + "…" + tail
+    // 아주 좁을 때: 숫자 6자리 + 확장자 쪽 끝을 남기고 사이를 줄인다.
+    val keyDigits = digits?.let { r -> name.substring(maxOf(r.first, r.last + 1 - 6), r.last + 1) }
+    val afterDigits = digits?.let { name.substring(it.last + 1) } ?: tail
+    if (keyDigits != null) {
+        for (k in afterDigits.length downTo ext.length.coerceAtLeast(1)) {
+            val c = "…$keyDigits…${afterDigits.takeLast(k)}"
+            if (fits(c)) return c
+        }
+        if (fits("…$keyDigits$ext")) return "…$keyDigits$ext"
+    }
+    return "…$tail" // 나머지는 Text 의 가운데 줄임
+}
+
+private const val MAX_DIGIT_TAIL = 24
+
+/** 마지막 숫자 묶음(2자리 이상)의 범위. 없으면 null. */
+internal fun lastDigitRun(s: String): IntRange? {
+    var end = s.length - 1
+    while (end >= 0) {
+        if (s[end].isDigit()) {
+            var start = end
+            while (start > 0 && s[start - 1].isDigit()) start--
+            if (end - start + 1 >= 2) return start..end
+            end = start - 1
+        } else {
+            end--
+        }
+    }
+    return null
 }

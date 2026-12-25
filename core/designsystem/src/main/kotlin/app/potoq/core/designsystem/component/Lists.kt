@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.CornerSize
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ListItem
@@ -163,7 +164,8 @@ fun AlbumTile(
     Column(
         modifier
             .then(if (width != null) Modifier.width(width) else Modifier)
-            .clip(MaterialTheme.shapes.medium)
+            // 누름 물결만 위 모서리를 둥글게: 아래까지 둥글게 자르면 장 수 첫 글자가 왼쪽 아래 모서리에 잘린다(B-m4).
+            .clip(MaterialTheme.shapes.medium.copy(bottomStart = CornerSize(0.dp), bottomEnd = CornerSize(0.dp)))
             .combinedClickable(onClick = onClick, onLongClick = onLongClick, role = Role.Button),
     ) {
         Box(Modifier.fillMaxWidth().aspectRatio(1f).clip(MaterialTheme.shapes.medium).background(PotoqTheme.colors.photoPlaceholder)) {

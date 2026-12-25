@@ -38,6 +38,7 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
+import app.potoq.core.common.diag.UsageLog
 import app.potoq.core.designsystem.PotoqTheme
 import app.potoq.core.designsystem.component.PotoqBigButton
 import app.potoq.core.designsystem.component.PotoqTopBar
@@ -57,15 +58,29 @@ import kotlinx.coroutines.launch
 import javax.inject.Inject
 
 @HiltViewModel
-class PlaceSuggestionViewModel @Inject constructor(private val places: PlaceRepository) : ViewModel() {
+class PlaceSuggestionViewModel @Inject constructor(
+    private val places: PlaceRepository,
+    /** 사용 기록(ADR-0012, 디버그만). 이름·위치는 남기지 않는다: 장 수와 근처 포함 여부만. */
+    private val usageLog: UsageLog,
+) : ViewModel() {
     val suggestions: StateFlow<List<PlaceSuggestion>?> = places.suggestions()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     fun accept(s: PlaceSuggestion, name: String, includeNearby: Boolean) = viewModelScope.launch {
-        places.accept(s.id, name, if (includeNearby) s.nearbyCandidates.map { it.ref } else emptyList())
+        val nearby = if (includeNearby) s.nearbyCandidates.map { it.ref } else emptyList()
+        places.accept(s.id, name, nearby)
+        usageLog.action("place_album_create", count = s.count + nearby.size)
+        if (nearby.isNotEmpty()) usageLog.action("place_album_nearby", count = nearby.size)
     }
 
-    fun dismiss(s: PlaceSuggestion, forever: Boolean) = viewModelScope.launch { places.dismiss(s.id, forever) }
+    fun dismiss(s: PlaceSuggestion, forever: Boolean) = viewModelScope.launch {
+        places.dismiss(s.id, forever)
+        usageLog.action(if (forever) "place_suggestion_never" else "place_suggestion_later")
+    }
+
+    init {
+        usageLog.screen("place_suggestion")
+    }
 }
 
 /**

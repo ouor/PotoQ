@@ -107,9 +107,14 @@ fun MediaGrid(
     val currentLead by rememberUpdatedState(lead)
     val currentOnSelectionChange by rememberUpdatedState(onSelectionChange)
     val currentOnStepChange by rememberUpdatedState(onStepChange)
-    val total = minOf(rows.itemCount, layout.totalItems)
+    val rowTotal = minOf(rows.itemCount, layout.totalItems)
     val today by rememberToday()
     val monthFirstDays = remember(layout) { layout.months.map { layout.days[layout.dayPositionAt(it.firstIndex)] }.toSet() }
+    // 월별 단계: 달 안의 날짜 머리글은 그리드에서 뺀다(줄 전체를 차지해 줄이 날마다 끊기지 않게, B-m21).
+    val folded = remember(layout) { MonthFold(layout) }
+    val currentFolded by rememberUpdatedState(step.monthly)
+    fun rowOf(g: Int) = if (currentFolded) folded.rowOf(g) else g
+    val total = if (step.monthly) folded.gridCount(rowTotal) else rowTotal
     val scope = rememberCoroutineScope()
     val haptics = LocalHapticFeedback.current
     val density = LocalDensity.current
@@ -125,7 +130,7 @@ fun MediaGrid(
     // 길게 누른 손가락을 떼면 칸의 clickable 도 클릭을 받는다 → 방금 고른 칸이 다시 풀리지 않게 잠깐 무시.
     var longPressEndedAt by remember { mutableLongStateOf(0L) }
 
-    fun itemAt(index: Int): MediaItem? = (rows.peek(index) as? TimelineRow.Cell)?.item
+    fun itemAt(index: Int): MediaItem? = rowOf(index).takeIf { it < rows.itemCount }?.let { (rows.peek(it) as? TimelineRow.Cell)?.item }
 
     fun applyRange(from: Int, to: Int) {
         val range = if (from <= to) from..to else to..from
@@ -178,7 +183,9 @@ fun MediaGrid(
                                             else -> null
                                         }
                                         if (next != null && next != currentStep) {
-                                            val anchor = indexAt(centroid)?.plus(currentLead) ?: state.firstVisibleItemIndex
+                                            // 기준 칸을 행 번호로 바꿔 두고, 새 단계의 그리드 번호로 다시 바꾼다(월별 ↔ 일별은 번호가 다르다).
+                                            val anchorRow = (indexAt(centroid) ?: (state.firstVisibleItemIndex - currentLead).coerceAtLeast(0)).let(::rowOf)
+                                            val anchor = (if (next.monthly) folded.gridOf(anchorRow) else anchorRow) + currentLead
                                             currentOnStepChange?.invoke(next)
                                             scope.launch { state.scrollToItem(anchor) }
                                             haptics.performHapticFeedback(HapticFeedbackType.SegmentTick)
@@ -222,10 +229,11 @@ fun MediaGrid(
             }
             items(
                 count = total,
-                key = { index -> gridKey(rows, layout, index) },
-                span = { index -> if (index < layout.totalItems && layout.isHeader(index)) GridItemSpan(maxLineSpan) else GridItemSpan(1) },
-                contentType = { index -> if (index < layout.totalItems && layout.isHeader(index)) HEADER else CELL },
-            ) { index ->
+                key = { g -> gridKey(rows, layout, rowOf(g)) },
+                span = { g -> val index = rowOf(g); if (index < layout.totalItems && layout.isHeader(index)) GridItemSpan(maxLineSpan) else GridItemSpan(1) },
+                contentType = { g -> val index = rowOf(g); if (index < layout.totalItems && layout.isHeader(index)) HEADER else CELL },
+            ) { g ->
+                val index = rowOf(g)
                 when (val row = if (index < rows.itemCount) rows[index] else null) {
                     is TimelineRow.DayHeader -> Header(row, step, selection, selectionMode, showDayCount, today, monthFirstDays, onToggleDay)
                     is TimelineRow.Cell -> {
@@ -267,7 +275,7 @@ fun MediaGrid(
                 state = state,
                 totalItems = total + lead,
                 labelAt = { i ->
-                    val idx = (i - lead).coerceIn(0, (total - 1).coerceAtLeast(0))
+                    val idx = rowOf((i - lead).coerceIn(0, (total - 1).coerceAtLeast(0))).coerceIn(0, (layout.totalItems - 1).coerceAtLeast(0))
                     if (layout.totalItems == 0) null else PotoqFormat.month(layout.days[layout.dayPositionAt(idx)] / 100)
                 },
                 modifier = Modifier.align(Alignment.TopEnd),
@@ -323,3 +331,42 @@ private fun cellDescription(item: MediaItem): String = buildString {
 private const val HEADER = "header"
 private const val CELL = "cell"
 
+/**
+ * 월별 단계의 그리드 번호 ↔ 타임라인 행 번호. 달의 첫 날짜가 아닌 머리글([skipped], 오름차순)을 뺀다.
+ * 4만 장 기준 머리글 약 1,500개: 배열 하나, 찾기는 이분 탐색.
+ */
+private class MonthFold(layout: TimelineLayout) {
+    private val skipped: IntArray = run {
+        val out = ArrayList<Int>(layout.dayCount)
+        for (d in 1 until layout.dayCount) if (layout.days[d] / 100 == layout.days[d - 1] / 100) out += layout.firstIndex[d]
+        out.toIntArray()
+    }
+
+    /** 행 [rowCount] 개 중 그리드에 남는 수. */
+    fun gridCount(rowCount: Int): Int = rowCount - countBelow(rowCount)
+
+    /** 그리드 번호 → 행 번호: 앞에서 빠진 머리글 수만큼 민다. `skipped[i] - i` 는 줄지 않는다. */
+    fun rowOf(g: Int): Int {
+        var lo = 0
+        var hi = skipped.size
+        while (lo < hi) { // skipped[i] - i <= g 인 i 의 수
+            val mid = (lo + hi) ushr 1
+            if (skipped[mid] - mid <= g) lo = mid + 1 else hi = mid
+        }
+        return g + lo
+    }
+
+    /** 행 번호 → 그리드 번호(빠진 머리글이면 바로 뒤 사진 자리). */
+    fun gridOf(row: Int): Int = row - countBelow(row)
+
+    /** [skipped] 중 [limit] 보다 작은 수. */
+    private fun countBelow(limit: Int): Int {
+        var lo = 0
+        var hi = skipped.size
+        while (lo < hi) {
+            val mid = (lo + hi) ushr 1
+            if (skipped[mid] < limit) lo = mid + 1 else hi = mid
+        }
+        return lo
+    }
+}

@@ -77,6 +77,7 @@ fun SettingsScreen(nav: SettingsNav, viewModel: SettingsViewModel = hiltViewMode
     val log by viewModel.log.collectAsStateWithLifecycle()
     val sent by viewModel.sentBytes.collectAsStateWithLifecycle()
     val usage by viewModel.usage.collectAsStateWithLifecycle()
+    val modelSize by viewModel.modelSize.collectAsStateWithLifecycle()
     val access by viewModel.access.collectAsStateWithLifecycle()
     val context = LocalContext.current
     var policySheet by rememberSaveable { mutableStateOf(false) }
@@ -120,7 +121,7 @@ fun SettingsScreen(nav: SettingsNav, viewModel: SettingsViewModel = hiltViewMode
             SettingsItem(
                 title = stringResource(R.string.st_large),
                 icon = PotoqIcons.LargeScreen,
-                trailing = SettingsTrailing.Toggle(s.largeScreen) { on -> viewModel.update { it.copy(largeScreen = on) } },
+                trailing = SettingsTrailing.Toggle(s.largeScreen) { on -> viewModel.update { it.copy(largeScreen = on, gridColumns = if (on) 3 else if (it.gridColumns <= 3) 4 else it.gridColumns, monthlyGrid = if (on) false else it.monthlyGrid) } },
             )
             SettingsItem(
                 title = stringResource(R.string.st_start_view),
@@ -153,7 +154,7 @@ fun SettingsScreen(nav: SettingsNav, viewModel: SettingsViewModel = hiltViewMode
             SettingsItem(
                 title = stringResource(R.string.st_model),
                 value = when (m) {
-                    is ModelState.Ready -> stringResource(R.string.st_model_ready, PotoqFormat.bytes(usage?.modelBytes ?: 0), PotoqFormat.date(m.installedAt))
+                    is ModelState.Ready -> stringResource(R.string.st_model_ready, PotoqFormat.bytes(modelSize ?: usage?.modelBytes ?: 0), PotoqFormat.date(m.installedAt))
                     ModelState.NotInstalled, null -> stringResource(R.string.st_model_missing)
                     else -> null
                 },
@@ -201,7 +202,7 @@ fun SettingsScreen(nav: SettingsNav, viewModel: SettingsViewModel = hiltViewMode
     if (modelSheet && ready != null) {
         ConfirmSheet(
             title = stringResource(R.string.st_model),
-            subtitle = stringResource(R.string.st_model_ready, PotoqFormat.bytes(usage?.modelBytes ?: 0), PotoqFormat.date(ready.installedAt)),
+            subtitle = stringResource(R.string.st_model_ready, PotoqFormat.bytes(modelSize ?: usage?.modelBytes ?: 0), PotoqFormat.date(ready.installedAt)),
             onDismissRequest = { modelSheet = false },
         ) {
             SheetSecondaryButton(stringResource(R.string.st_model_redownload), { modelSheet = false; viewModel.redownloadModel() })

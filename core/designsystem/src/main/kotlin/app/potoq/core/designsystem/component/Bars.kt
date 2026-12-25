@@ -120,8 +120,9 @@ fun PotoqTopBar(
                     Text(
                         title,
                         style = MaterialTheme.typography.titleLarge,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
+                        // 제목은 이름(앨범·사람·검색어): 한 줄, 처음과 끝을 보인다(DESIGN_SYSTEM 3.5).
+                        maxLines = 1,
+                        overflow = TextOverflow.MiddleEllipsis,
                     )
                     if (subtitle != null) {
                         Text(

@@ -44,6 +44,10 @@ class SettingsViewModel @Inject constructor(
     val usage: StateFlow<StorageUsage?> = storage.usage().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
     val access: StateFlow<AccessLevel?> = permissions.media().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
+    /** 분석 파일 크기: 첫 실행 화면과 같은 출처(받는 양, [ModelRepository.requirements]). 저장 공간 화면은 실제 차지 공간. */
+    val modelSize: StateFlow<Long?> = kotlinx.coroutines.flow.flow { emit(models.requirements().downloadBytes) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
     init {
         usageLog.screen("settings")
     }
