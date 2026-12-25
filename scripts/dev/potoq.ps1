@@ -18,7 +18,7 @@
 [CmdletBinding(PositionalBinding = $false)]
 param(
     [string] $Serial = 's23u:42661',
-    [string] $Package = 'app.potoq.debug',
+    [string] $Package = 'com.ouor.potoq.debug',
     [string] $Tail,
     [int] $WaitMs = 600,
     [Parameter(ValueFromRemainingArguments)] [string[]] $Command

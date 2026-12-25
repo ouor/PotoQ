@@ -22,7 +22,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 
 /**
- * N-02 등 성능 목표 측정(코어 C, M4). 대상: :app benchmark 변형(`app.potoq.bench`, 디버그 아님, 릴리스 코드).
+ * N-02 등 성능 목표 측정(코어 C, M4). 대상: :app benchmark 변형(`com.ouor.potoq.bench`, 디버그 아님, 릴리스 코드).
  * - 준비: 시험 폴더에 가짜 사진 `potoq.photos` 장(기본 40,000), 권한은 각 반복 준비 단계에서 `pm grant`.
  * - 끝: 가짜 사진 삭제(`potoq.keepPhotos=true` 면 남긴다, 같은 날 반복 측정용).
  * - 컴파일: `potoq.compilation=none|partial`([BenchUi.compilation]).

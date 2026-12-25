@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-  Macrobenchmark 측정 또는 Baseline Profile 생성(코어 C). 대상은 app.potoq.bench(디버그 아님). 네트워크를 쓰지 않는다.
+  Macrobenchmark 측정 또는 Baseline Profile 생성(코어 C). 대상은 com.ouor.potoq.bench(디버그 아님). 네트워크를 쓰지 않는다.
 
 .DESCRIPTION
   -Profile 이면 BaselineProfileGenerator 만 돌리고 결과를 app/src/main/baseline-prof.txt 로 복사한다.
@@ -67,7 +67,7 @@ try {
     Pop-Location
     # MediaStore 행을 지워도 파일이 남는 일이 있었다(2026-12-25). 폴더째 지우고 확인한다.
     & adb -s $Serial shell rm -rf /sdcard/Pictures/PotoqBench
-    & adb -s $Serial uninstall app.potoq.bench 2>$null | Out-Null
+    & adb -s $Serial uninstall com.ouor.potoq.bench 2>$null | Out-Null
     & adb -s $Serial uninstall app.potoq.benchmark 2>$null | Out-Null
     if (-not $KeepAwake) { & adb -s $Serial shell svc power stayon false }
     $left = (& adb -s $Serial shell 'ls /sdcard/Pictures/PotoqBench 2>/dev/null | wc -l').Trim()

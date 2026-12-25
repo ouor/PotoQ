@@ -17,7 +17,7 @@ import javax.inject.Inject
 /**
  * 디버그 전용 adb 명령 수신기 하나(ADR-0012, ARCHITECTURE 13.3). DUMP 권한이라 adb shell 만 보낼 수 있다.
  *
- *   adb -s <기기> shell am broadcast -a app.potoq.debug.DIAG -p app.potoq.debug --es cmd 'help'
+ *   adb -s <기기> shell am broadcast -a app.potoq.debug.DIAG -p com.ouor.potoq.debug --es cmd 'help'
  *
  * 결과 한 줄은 브로드캐스트 result data(`am broadcast` 출력의 data="…")와 logcat `Potoq/Diag` 에 같이 나온다.
  */

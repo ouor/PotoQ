@@ -16,7 +16,7 @@
 param(
     [string] $Serial = 's23u:42661',
     [string] $Bundle = 'potoq-models-v1',
-    [string] $Package = 'app.potoq.debug'
+    [string] $Package = 'com.ouor.potoq.debug'
 )
 $ErrorActionPreference = 'Stop'
 $repo = Resolve-Path (Join-Path $PSScriptRoot '../..')

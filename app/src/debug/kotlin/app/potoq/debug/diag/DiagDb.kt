@@ -16,7 +16,7 @@ import javax.inject.Singleton
 
 /**
  * 디버그 전용 사용 기록 저장소(ADR-0012): 앱 전용 저장소의 `diag.db`(potoq.db 와 분리), 고리 버퍼 [MAX_ROWS]행·[MAX_AGE_MS].
- * 보는 길은 `usage dump|stats`(logcat `Potoq/Diag`)와 `run-as app.potoq.debug` 뿐.
+ * 보는 길은 `usage dump|stats`(logcat `Potoq/Diag`)와 `run-as com.ouor.potoq.debug` 뿐.
  * 쓰기는 한 줄짜리 실행기에서 한다(UI 스레드를 막지 않는다).
  */
 @Singleton

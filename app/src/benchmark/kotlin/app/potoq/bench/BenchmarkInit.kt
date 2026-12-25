@@ -11,7 +11,7 @@ import kotlinx.coroutines.runBlocking
 
 /**
  * benchmark 변형 전용: 첫 실행 안내를 건너뛴 상태로 시작한다(측정이 사진 화면에서 시작하도록).
- * 앱 데이터는 benchmark 패키지(`app.potoq.bench`) 안에만 있고 출시 빌드에는 이 코드가 없다.
+ * 앱 데이터는 benchmark 패키지(`com.ouor.potoq.bench`) 안에만 있고 출시 빌드에는 이 코드가 없다.
  */
 @Module
 @InstallIn(SingletonComponent::class)

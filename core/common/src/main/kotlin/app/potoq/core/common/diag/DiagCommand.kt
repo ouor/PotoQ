@@ -4,7 +4,7 @@ package app.potoq.core.common.diag
  * 디버그 adb 명령(ADR-0012, ARCHITECTURE 13.3). 구현은 각 모듈 **`src/debug`** 에서 Hilt `@IntoSet`.
  * 벤치마크·릴리스에 구현이 있으면 빌드가 실패한다(verifyNetworkIsolation).
  *
- *   adb -s <기기> shell am broadcast -a app.potoq.debug.DIAG -p app.potoq.debug --es cmd '<name> <args…>'
+ *   adb -s <기기> shell am broadcast -a app.potoq.debug.DIAG -p com.ouor.potoq.debug --es cmd '<name> <args…>'
  *   (scripts/dev/potoq.ps1 이 감싼다)
  */
 interface DiagCommand {

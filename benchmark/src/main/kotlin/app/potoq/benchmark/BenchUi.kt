@@ -11,7 +11,7 @@ import androidx.test.uiautomator.Until
 
 /** 측정·프로필 생성이 함께 쓰는 대상 앱 조작. 모든 조작 전에 [requireInFront]. */
 object BenchUi {
-    const val PACKAGE = "app.potoq.bench"
+    const val PACKAGE = "com.ouor.potoq.bench"
     private const val GRID_TIMEOUT_MS = 30_000L
     private val PERMISSIONS = listOf(
         "android.permission.READ_MEDIA_IMAGES",

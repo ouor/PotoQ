@@ -45,7 +45,7 @@ import kotlin.system.exitProcess
 
 /**
  * 디버그 메뉴(디버그 빌드 전용, 런처 "Potoq 디버그" 또는
- * `adb -s s23u:42661 shell am start -n app.potoq.debug/app.potoq.debug.DebugMenuActivity`).
+ * `adb -s s23u:42661 shell am start -n com.ouor.potoq.debug/app.potoq.debug.DebugMenuActivity`).
  *
  * - 바인딩: "가짜 데이터 우선" 전환은 앱을 다시 시작해 적용한다.
  * - 상황: 가짜 데이터의 라이브러리 크기·권한·모델·분석 상태를 바꾸면 열려 있는 화면이 바로 바뀐다.

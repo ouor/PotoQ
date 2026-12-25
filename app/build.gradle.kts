@@ -24,7 +24,7 @@ android {
     }
 
     defaultConfig {
-        applicationId = "app.potoq"
+        applicationId = "com.ouor.potoq"
         versionCode = 1
         versionName = "0.0.1"
     }

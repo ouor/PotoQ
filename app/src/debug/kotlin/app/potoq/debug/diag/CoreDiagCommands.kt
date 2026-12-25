@@ -123,7 +123,7 @@ class FakeCommand @Inject constructor(
         }
         "on", "off" -> {
             selector.setPreferFakes(args[0] == "on")
-            "ok preferFakes=${args[0] == "on"} (restart the app to apply: am force-stop app.potoq.debug)"
+            "ok preferFakes=${args[0] == "on"} (restart the app to apply: am force-stop com.ouor.potoq.debug)"
         }
         "reset" -> { store.set(FakeScenario()); "ok ${describe(store.current)}" }
         "set" -> {
