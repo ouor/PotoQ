@@ -20,6 +20,7 @@ import app.potoq.core.model.CleanupCard
 import app.potoq.core.model.CleanupGroup
 import app.potoq.core.model.CleanupKind
 import app.potoq.core.model.CleanupMember
+import app.potoq.core.model.CleanupReview
 import app.potoq.core.model.CleanupSummary
 import app.potoq.core.model.ComputeBackend
 import app.potoq.core.model.FailReason
@@ -101,18 +102,22 @@ class FakeCleanupRepository @Inject constructor(
         val analyzed = world.analyzedIds(s)
         val coverage = AnalysisCoverage(analyzed.size, s.visible.count { world.accessible(s, it) })
         val ready = world.modelReady()
+        // L-one-count: 카드 수·용량 = 기본 동작이 휴지통에 보낼 사진(묶음은 reviewKeep 을 뺀 것). 확보 가능 = 그 합집합.
+        val reclaim = HashMap<Long, Long>()
         val cards = CleanupKind.entries.filter { it.isCard }.map { kind ->
             if (kind.isGrouped) {
                 val groups = if (ready) groupsOf(s, kind) else emptyList()
-                // 묶음은 남길 1장(추천)을 뺀 나머지가 정리 대상.
-                val reclaim = groups.flatMap { g -> g.members.filterNot { it.isRecommended } }
-                CleanupCard(kind, reclaim.size, reclaim.sumOf { it.item.sizeBytes }, groups.take(4).mapNotNull { it.recommended }, ready)
+                val discard = CleanupReview(kind, groups).defaultDiscard.distinctBy { it.item.ref }
+                discard.forEach { reclaim[it.item.ref.id] = it.item.sizeBytes }
+                CleanupCard(kind, discard.size, discard.sumOf { it.item.sizeBytes }, groups.take(4).mapNotNull { it.recommended }, ready)
             } else {
                 val list = if (ready || kind != CleanupKind.BLURRY) candidatesOf(s, kind, params) else emptyList()
+                // 큰 동영상은 미리 고르지 않는다: 확보 가능에 0.
+                if (kind != CleanupKind.LARGE_VIDEO) list.forEach { reclaim[it.ref.id] = it.sizeBytes }
                 CleanupCard(kind, list.size, list.sumOf { it.sizeBytes }, list.take(4).map { it.ref }, ready || kind != CleanupKind.BLURRY)
             }
         }
-        CleanupSummary(cards.filter { it.kind != CleanupKind.LARGE_VIDEO }.sumOf { it.bytes }, cards, coverage,
+        CleanupSummary(reclaim.values.sum(), cards, coverage,
             deviceFreeBytes = 38L shl 30, deviceTotalBytes = 256L shl 30)
     }.distinctUntilChanged()
 
@@ -228,6 +233,19 @@ class FakeAnalysisRepository @Inject constructor(private val world: FakeWorld) :
 }
 
 /**
+ * 가짜 모델 크기의 한 출처(L-one-count): 받기 파일 합 = 매니페스트 받기 크기([DOWNLOAD_BYTES]),
+ * 설치 크기([INSTALLED_BYTES]) = 저장 공간 화면의 모델 크기.
+ */
+object FakeModelSizes {
+    val FILES: List<Pair<String, Long>> = listOf(
+        "image_encoder.data.gz" to 88_000_000L, "text_encoder_body.data.gz" to 82_000_000L,
+        "token_embed_i8.bin.gz" to 160_000_000L, "tokenizer.json.gz" to 9_000_000L, "ocr.tar.gz" to 31_000_000L,
+    )
+    val DOWNLOAD_BYTES: Long = FILES.sumOf { it.second }
+    const val INSTALLED_BYTES: Long = 620L * 1_000_000
+}
+
+/**
  * 모델 받기 흉내. 시나리오 값이 기본 상태이고, [start] 를 누르면 받기 → 확인 → 준비 → 완료를 실제처럼 흘린다
  * (약 6초). 진행 중 시나리오를 바꾸면 시나리오 값이 이긴다.
  */
@@ -235,7 +253,7 @@ class FakeAnalysisRepository @Inject constructor(private val world: FakeWorld) :
 class FakeModelRepository @Inject constructor(private val world: FakeWorld) : ModelRepository {
     private val simulated = MutableStateFlow<ModelState?>(null)
 
-    private val total = 370L * 1_000_000
+    private val total = FakeModelSizes.DOWNLOAD_BYTES
 
     private fun fromScenario(sc: ModelScenario): ModelState = when (sc) {
         ModelScenario.NOT_INSTALLED -> ModelState.NotInstalled
@@ -254,7 +272,7 @@ class FakeModelRepository @Inject constructor(private val world: FakeWorld) : Mo
         sim ?: fromScenario(sc.model)
     }.distinctUntilChanged()
 
-    override suspend fun requirements(): ModelRequirements = ModelRequirements(total, 620L * 1_000_000, 38L shl 30)
+    override suspend fun requirements(): ModelRequirements = ModelRequirements(total, FakeModelSizes.INSTALLED_BYTES, 38L shl 30)
 
     override suspend fun start(allowMetered: Boolean): ActionResult {
         val current = state().first()
@@ -315,8 +333,7 @@ class FakeNetworkLogRepository @Inject constructor(private val world: FakeWorld)
 
     private fun entries(sc: FakeScenario): List<NetworkLogEntry> {
         val t = world.nowMs() - 86_400_000
-        val files = listOf("image_encoder.data.gz" to 88_000_000L, "text_encoder_body.data.gz" to 82_000_000L,
-            "token_embed_i8.bin.gz" to 160_000_000L, "tokenizer.json.gz" to 9_000_000L, "ocr.tar.gz" to 17_000_000L)
+        val files = FakeModelSizes.FILES
         return when (sc.model) {
             ModelScenario.NOT_INSTALLED, ModelScenario.WAITING_FOR_WIFI -> emptyList()
             ModelScenario.FAILED_NETWORK -> listOf(
@@ -358,7 +375,7 @@ class FakeStorageRepository @Inject constructor(private val world: FakeWorld) : 
         StorageUsage(
             analysisDataBytes = s.visible.size * 1_200L,
             thumbnailCacheBytes = t,
-            modelBytes = if (ready) 432L * 1_000_000 else 0,
+            modelBytes = if (ready) FakeModelSizes.INSTALLED_BYTES else 0,
             preparedCacheBytes = if (ready) 188L * 1_000_000 else 0,
             deviceFreeBytes = 38L shl 30,
             deviceTotalBytes = 256L shl 30,

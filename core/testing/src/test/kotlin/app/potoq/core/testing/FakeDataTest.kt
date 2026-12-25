@@ -109,4 +109,24 @@ class FakeDataTest {
         val after = f.cleanup.review(CleanupKind.SIMILAR_BURST).first().bundles.flatMap { g -> g.members.map { it.item.ref } }.toSet()
         assertTrue(discard.none { it in after })
     }
+
+    @Test
+    fun cardCountEqualsReviewDefaultEqualsTrashedAndTotalCountsEachPhotoOnce() = runTest {
+        val f = FakeDomain(FakeScenario(library = LibrarySize.MEDIUM))
+        val summary = f.cleanup.summary().first()
+        val union = LinkedHashSet<app.potoq.core.model.MediaRef>()
+        for (kind in listOf(CleanupKind.SIMILAR_BURST, CleanupKind.DUPLICATE)) {
+            val review = f.cleanup.review(kind).first()
+            val card = summary.cards.single { it.kind == kind }
+            assertEquals(review.defaultDiscard.size, card.count)
+            assertEquals(review.defaultDiscardBytes, card.bytes)
+            union += review.defaultDiscard.map { it.item.ref }
+        }
+        for (kind in listOf(CleanupKind.BLURRY, CleanupKind.OLD_CAPTURE)) union += f.cleanup.candidateRefs(kind)
+        assertEquals(f.library.totalBytes(union), summary.reclaimableBytes)
+
+        val burst = f.cleanup.review(CleanupKind.SIMILAR_BURST).first()
+        val applied = f.cleanup.trashReview(CleanupKind.SIMILAR_BURST, burst.defaultDiscard.map { it.item.ref })
+        assertEquals(summary.cards.single { it.kind == CleanupKind.SIMILAR_BURST }.count, applied.trashed.size)
+    }
 }

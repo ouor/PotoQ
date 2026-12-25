@@ -24,10 +24,12 @@ import app.potoq.core.database.user.AlbumTypes
 import app.potoq.core.database.user.FolderAttrEntity
 import app.potoq.core.domain.MediaActions
 import app.potoq.core.index.vector.VectorIndex
+import app.potoq.core.ml.api.ModelStatus
 import app.potoq.core.ml.runtime.ModelRuntime
 import app.potoq.core.ml.vector.KotlinVectorKernel
 import app.potoq.core.model.ActionResult
 import app.potoq.core.model.CleanupKind
+import app.potoq.core.model.ComputeBackend
 import app.potoq.core.model.MediaKind
 import app.potoq.core.model.MediaRef
 import app.potoq.core.settings.SettingsStore
@@ -64,7 +66,13 @@ private class PathEnv {
     }
     private val runtime = ModelRuntime(context, noModel)
     private val vectors = VectorIndex(dir, db.indexDao(), KotlinVectorKernel)
-    private val core = SearchCore(db.mediaDao(), db.indexDao(), db.indexQueryDao(), vectors, runtime, runtime, Clock.SYSTEM)
+    /** 묶음 카드는 모델이 있을 때만 센다: 설치된 것처럼. */
+    private val installed = object : ModelStatus {
+        override val bundleKey: String = "path-test"
+        override val backends: StateFlow<Map<String, ComputeBackend>> = MutableStateFlow(emptyMap())
+        override suspend fun warmUp() = Unit
+    }
+    private val core = SearchCore(db.mediaDao(), db.indexDao(), db.indexQueryDao(), vectors, runtime, installed, Clock.SYSTEM)
 
     /** 휴지통 요청을 받아 적기만 한다. */
     val trashCalls = ArrayList<List<MediaRef>>()
@@ -152,6 +160,32 @@ class RealPathContractTest {
         assertThat(env.trashCalls).containsExactly(applied.trashed)
         assertThat(env.cleanup.applyReview(CleanupKind.SIMILAR_BURST, listOf(outsider))).isEqualTo(ActionResult.Done)
         assertThat(env.trashCalls).hasSize(1)
+    }
+
+    @Test fun cardCountEqualsReviewDefaultEqualsTrashedAndTotalCountsEachPhotoOnce() = runBlocking {
+        val ids = env.imageIds(9, bucket = 1L)
+        env.burstGroup(ids.take(4), dayKey = 1)
+        env.burstGroup(ids.drop(4).take(3), dayKey = 2)
+        env.album(AlbumTypes.USER, "여행", protected = false, ids[2]) // 내 앨범 사진은 미리 남김
+
+        val summary = env.cleanup.summary().first()
+        val review = env.cleanup.review(CleanupKind.SIMILAR_BURST).first()
+        val card = summary.cards.single { it.kind == CleanupKind.SIMILAR_BURST }
+        val expected = listOf(ids[1], ids[3], ids[5], ids[6]).map(::ref)
+        assertThat(review.defaultDiscard.map { it.item.ref }).containsExactlyElementsIn(expected)
+        assertThat(card.count).isEqualTo(review.defaultDiscard.size)
+        assertThat(card.bytes).isEqualTo(review.defaultDiscardBytes)
+
+        val union = LinkedHashSet<Long>()
+        listOf(CleanupKind.SIMILAR_BURST, CleanupKind.DUPLICATE).forEach { k -> union += env.cleanup.review(k).first().defaultDiscard.map { it.item.ref.id } }
+        listOf(CleanupKind.BLURRY, CleanupKind.OLD_CAPTURE).forEach { k -> union += env.cleanup.candidateRefs(k).map { it.id } }
+        val unionBytes = if (union.isEmpty()) 0L else env.db.indexQueryDao().sizes(
+            rawQuery("SELECT m.id AS media_id, COALESCE(m.size_bytes, 0) AS size_bytes, m.media_type FROM media m WHERE m.id IN (${union.joinToString(",")})", emptyList()),
+        ).sumOf { it.sizeBytes }
+        assertThat(summary.reclaimableBytes).isEqualTo(unionBytes)
+
+        val applied = env.cleanup.trashReview(CleanupKind.SIMILAR_BURST, review.defaultDiscard.map { it.item.ref })
+        assertThat(applied.trashed.size).isEqualTo(card.count)
     }
 
     @Test fun warningsListUserAndProtectedAlbumsAndProtectedFolders() = runBlocking {

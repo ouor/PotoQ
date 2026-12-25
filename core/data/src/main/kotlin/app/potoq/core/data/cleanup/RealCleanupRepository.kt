@@ -71,19 +71,24 @@ class RealCleanupRepository @Inject constructor(
     override fun summary(params: CandidateParams): Flow<CleanupSummary> = changes().map {
         val cov = queries.coverageNow().let { AnalysisCoverage(it.analyzed, it.total) }
         val ready = core.runtimeReady()
+        // L-one-count: 카드 수·용량 = 기본 동작(검토 화면 미리 체크 그대로)이 휴지통에 보낼 사진. 확보 가능 = 그 합집합(한 장은 한 번).
+        val reclaim = HashMap<Long, Long>()
         val cards = CleanupKind.entries.filter { it.isCard }.map { kind ->
             if (kind.isGrouped) {
                 val gs = if (ready) groupsOf(kind) else emptyList()
-                val reclaim = gs.flatMap { g -> g.members.filterNot { it.isRecommended } }
-                CleanupCard(kind, reclaim.size, reclaim.sumOf { it.item.sizeBytes }, gs.take(4).mapNotNull { it.recommended }, ready)
+                val discard = CleanupReview(kind, gs).defaultDiscard.distinctBy { it.item.ref }
+                discard.forEach { reclaim[it.item.ref.id] = it.item.sizeBytes }
+                CleanupCard(kind, discard.size, discard.sumOf { it.item.sizeBytes }, gs.take(4).mapNotNull { it.recommended }, ready)
             } else {
                 val list = candidateRows(kind, params)
+                // 큰 동영상은 미리 고르지 않는다: 확보 가능에 0.
+                if (kind != CleanupKind.LARGE_VIDEO) list.forEach { (ref, bytes) -> reclaim[ref.id] = bytes }
                 CleanupCard(kind, list.size, list.sumOf { it.second }, list.take(4).map { it.first }, ready || kind != CleanupKind.BLURRY)
             }
         }
         val fs = runCatching { StatFs(Environment.getDataDirectory().path) }.getOrNull()
         CleanupSummary(
-            reclaimableBytes = cards.filter { it.kind != CleanupKind.LARGE_VIDEO }.sumOf { it.bytes },
+            reclaimableBytes = reclaim.values.sum(),
             cards = cards,
             coverage = cov,
             deviceFreeBytes = fs?.availableBytes ?: 0,
