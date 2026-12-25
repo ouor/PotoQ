@@ -1,5 +1,6 @@
 package app.potoq.core.designsystem.component
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -241,13 +242,15 @@ fun BasketItem(
 fun ShareShortcutRow(labels: List<String>, onClick: (Int) -> Unit, modifier: Modifier = Modifier, icon: @Composable BoxScope.(Int) -> Unit) {
     Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
         labels.forEachIndexed { i, label ->
+            // 아이콘 + 이름 칸 전체가 누르는 자리.
             Column(
-                Modifier.clip(MaterialTheme.shapes.medium).then(Modifier.padding(4.dp)),
+                Modifier
+                    .clip(MaterialTheme.shapes.medium)
+                    .clickable(role = Role.Button, onClickLabel = label) { onClick(i) }
+                    .padding(4.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                Surface(onClick = { onClick(i) }, shape = MaterialTheme.shapes.medium, color = Color.Transparent) {
-                    Box(Modifier.size(44.dp)) { icon(i) }
-                }
+                Box(Modifier.size(44.dp)) { icon(i) }
                 Text(label, style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.width(64.dp), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
             }
         }
