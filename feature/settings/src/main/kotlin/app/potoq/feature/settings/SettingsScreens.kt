@@ -422,7 +422,7 @@ private fun LogItem(icon: ImageVector, tint: androidx.compose.ui.graphics.Color,
     }
 }
 
-/** 저장 공간: Potoq 사용량 카드 + 항목별 용량(0인 줄은 그리지 않음, DOMAIN_API 7.5). */
+/** 저장 공간: Potoq 사용량 카드(합계) + 찾기 기능 · 내 사진 분석 · 미리보기 세 줄(S2-28). */
 @Composable
 fun StorageScreen(nav: SettingsNav, viewModel: SettingsViewModel = hiltViewModel()) {
     val usage by viewModel.usage.collectAsStateWithLifecycle()
@@ -439,11 +439,12 @@ fun StorageScreen(nav: SettingsNav, viewModel: SettingsViewModel = hiltViewModel
                 legend = listOf(stringResource(R.string.sg_free) + " " + PotoqFormat.bytes(u.deviceFreeBytes) to PotoqTheme.colors.storageUsed),
                 modifier = Modifier.padding(16.dp),
             )
+            // 세 줄은 늘 같은 자리(S2-28): 0 이어도 그린다. 합계는 위 카드.
             listOf(
-                R.string.sg_analysis to u.analysisDataBytes,
                 R.string.sg_model to u.modelBytes,
+                R.string.sg_analysis to u.analysisDataBytes,
                 R.string.sg_prepared to u.preparedCacheBytes + u.thumbnailCacheBytes,
-            ).filter { it.second > 0 }.forEach { (label, bytes) ->
+            ).forEach { (label, bytes) ->
                 SettingsItem(title = stringResource(label), value = PotoqFormat.bytes(bytes))
             }
             if (u.thumbnailCacheBytes > 0) {
