@@ -54,9 +54,12 @@ def run(policy):
             a = agg.setdefault(b, np.zeros(6))
             a += [1, any(i in rel for i in top), sum(i in rel for i in top) / 10, not any(i in rel for i in top[:3]), len(top), min(flood, 50)]
     res = {}
+    def summ(a):
+        d = max(a[0], 1)
+        return dict(n=int(a[0]), hit10=a[1] / d, p10=a[2] / d, wrong3=a[3] / d, screen=a[4] / d, flood=a[5] / d)
     for b in ("ko-twin", "ko-only", "en"):
-        a = agg[b]; res[b] = dict(n=int(a[0]), hit10=a[1] / a[0], p10=a[2] / a[0], wrong3=a[3] / a[0], screen=a[4] / a[0], flood=a[5] / a[0])
-    k = agg["ko-twin"] + agg["ko-only"]; res["ko"] = dict(n=int(k[0]), hit10=k[1] / k[0], p10=k[2] / k[0], wrong3=k[3] / k[0], screen=k[4] / k[0], flood=k[5] / k[0])
+        res[b] = summ(agg.get(b, np.zeros(6)))
+    res["ko"] = summ(agg.get("ko-twin", np.zeros(6)) + agg.get("ko-only", np.zeros(6)))
     return res
 
 if __name__ == "__main__":
