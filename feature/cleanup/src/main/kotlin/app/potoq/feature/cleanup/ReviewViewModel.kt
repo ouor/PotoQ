@@ -26,6 +26,7 @@ import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import androidx.lifecycle.SavedStateHandle
 
 /** 검토 화면 한 묶음: 남길 사진과 이 묶음에서 지울 장수·용량(머리글 숫자). */
 data class ReviewBundle(val group: CleanupGroup, val keep: Set<MediaRef>) {
@@ -40,14 +41,14 @@ data class ReviewState(val kind: CleanupKind, val bundles: List<ReviewBundle>) {
     val discardBytes: Long = bundles.sumOf { it.discardBytes }
 
     companion object {
-        fun of(review: CleanupReview, overrides: Map<Long, Set<MediaRef>>) =
+        fun of(review: CleanupReview, overrides: Map<MediaRef, Boolean>) =
             ReviewState(review.kind, review.bundles.map { g -> ReviewBundle(g, g.keepWith(overrides)) })
     }
 }
 
 /**
  * SC-12R 정리 검토(S2-10, S2-11). 무엇을 미리 남길지는 Core B([CleanupGroup.reviewKeep]),
- * 사용자가 바꾼 표지는 [ReviewMarks]. 실행은 [CleanupRepository.applyReview] 한 번(시스템 확인도 한 번).
+ * 사용자가 바꾼 표지는 [ReviewMarks]. 실행은 [CleanupRepository.trashReview] 한 번(시스템 확인도 한 번).
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 @HiltViewModel
@@ -57,6 +58,7 @@ class ReviewViewModel @Inject constructor(
     private val trashWithWarnings: TrashWithWarningsUseCase,
     val selectionActions: SelectionActions,
     private val usage: UsageLog,
+    private val saved: SavedStateHandle,
 ) : ViewModel() {
 
     init {
@@ -82,27 +84,36 @@ class ReviewViewModel @Inject constructor(
     }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     fun start(k: CleanupKind) {
-        if (kind.value == null) kind.value = k
+        if (kind.value != null) return
+        // 프로세스가 죽었다 살아났으면 싱글턴은 비어 있다: 이 화면이 적어 둔 표지로 되살린다.
+        marks.restore(k, decodeMarks(saved[SAVED_KEEP], saved[SAVED_DISCARD]))
+        kind.value = k
+        viewModelScope.launch {
+            marks.of(k).collect { m ->
+                val (keep, discard) = m.encodeMarks()
+                saved[SAVED_KEEP] = keep
+                saved[SAVED_DISCARD] = discard
+            }
+        }
     }
 
-    /** 사진 탭: 남김 ↔ 지울 사진. */
+    /** 사진 탭: 남김 ↔ 지울 사진. 지금 표지(싱글턴)를 원자적으로 뒤집으므로 빠른 연속 탭도 잃지 않는다. */
     fun toggle(bundle: ReviewBundle, ref: MediaRef) {
         val k = kind.value ?: return
-        val keep = if (ref in bundle.keep) bundle.keep - ref else bundle.keep + ref
-        marks.set(k, bundle.group.id, keep)
-        usage.action(if (ref in keep) "review_keep" else "review_discard")
+        val keep = marks.flip(k, ref, defaultKeep = ref in bundle.group.reviewKeep)
+        usage.action(if (keep) "review_keep" else "review_discard")
     }
 
-    /** 뷰어로 가기 전: 바꾸지 않은 묶음이면 추천 표지를 그대로 고정한다(뷰어가 [ReviewMarks] 만 보고 바꾸도록). */
+    /** 뷰어로 가기 전: 그 묶음을 고정한다(뷰어는 표지를 사진 단위로 [ReviewMarks] 에 쓴다). */
     fun pin(bundle: ReviewBundle) {
         val k = kind.value ?: return
-        if (marks.current(k)[bundle.group.id] == null) marks.set(k, bundle.group.id, bundle.keep)
+        marks.pinGroup(k, bundle.group)
     }
 
     /** 더보기 › 모두 남기기. */
     fun keepAll() {
         val s = state.value ?: return
-        marks.setAll(s.kind, s.bundles.associate { b -> b.group.id to b.group.members.mapTo(LinkedHashSet()) { it.item.ref } })
+        marks.setMany(s.kind, s.bundles.flatMap { b -> b.group.members.map { it.item.ref to true } }.toMap())
         usage.action("review_keep_all")
     }
 
@@ -147,10 +158,7 @@ class ReviewViewModel @Inject constructor(
                 val flagged = plan.warnings.flagged
                 val rest = plan.refs.filterNot { it in flagged }
                 // 뺀 앨범 사진은 남길 사진 표지로 돌린다(다시 열면 그대로).
-                state.value?.bundles?.forEach { b ->
-                    val back = b.group.members.map { it.item.ref }.filter { it in flagged }
-                    if (back.isNotEmpty()) marks.set(k, b.group.id, b.keep + back)
-                }
+                marks.setMany(k, flagged.associateWith { true })
                 if (rest.isNotEmpty()) run(k, rest)
             }
         }
@@ -159,11 +167,15 @@ class ReviewViewModel @Inject constructor(
     private fun run(k: CleanupKind, discard: List<MediaRef>) {
         viewModelScope.launch {
             val started = System.currentTimeMillis()
-            val r = cleanup.applyReview(k, discard)
-            selectionActions.handleResult(r, discard) {
+            // 스낵바 수와 되돌리기는 실제로 휴지통에 간 사진 기준(표지 수가 아니다).
+            val applied = cleanup.trashReview(k, discard)
+            selectionActions.handleResult(applied.result, applied.trashed) {
                 marks.clear(k)
-                usage.action("review_apply", discard.size, System.currentTimeMillis() - started)
+                usage.action("review_apply", applied.trashed.size, System.currentTimeMillis() - started)
             }
         }
     }
 }
+
+private const val SAVED_KEEP = "review.marks.keep"
+private const val SAVED_DISCARD = "review.marks.discard"
