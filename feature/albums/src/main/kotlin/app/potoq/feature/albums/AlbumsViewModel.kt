@@ -1,5 +1,9 @@
 package app.potoq.feature.albums
 
+import app.potoq.core.domain.LibraryRepository
+import app.potoq.core.domain.PermissionState
+import app.potoq.core.model.AccessLevel
+import app.potoq.core.model.MediaFilter
 import app.potoq.core.common.diag.UsageLog
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -22,6 +26,8 @@ import javax.inject.Inject
 class AlbumsViewModel @Inject constructor(
     private val albums: AlbumRepository,
     settings: SettingsRepository,
+    private val library: LibraryRepository,
+    private val permissions: PermissionState,
     /** 사용 기록(ADR-0012, 디버그만). */
     private val usageLog: UsageLog,
 ) : ViewModel() {
@@ -30,6 +36,16 @@ class AlbumsViewModel @Inject constructor(
 
     val largeScreen: StateFlow<Boolean> = settings.settings().map { it.largeScreen }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
+
+    /** 사진 접근(S2-27): 없음이면 앨범 목록 대신 권한 화면, 일부만이면 위에 권한 카드. */
+    val access: StateFlow<AccessLevel?> = library.accessLevel()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    /** 일부만 허용일 때 보이는 장 수(사진 탭 카드와 같은 숫자). */
+    val visibleCount: StateFlow<Int> = library.layout(MediaFilter()).map { it.mediaCount }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0)
+
+    fun refreshPermission() = viewModelScope.launch { permissions.refresh(); library.refresh() }
 
     init {
         usageLog.screen("albums")

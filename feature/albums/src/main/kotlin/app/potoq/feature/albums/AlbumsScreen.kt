@@ -26,6 +26,11 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.potoq.core.designsystem.component.EmptyState
+import app.potoq.core.designsystem.component.PermissionCard
+import app.potoq.core.model.AccessLevel
+import app.potoq.core.ui.permission.rememberMediaPermissionRequester
+import app.potoq.core.ui.R as UiR
 import app.potoq.core.designsystem.component.AlbumListItem
 import app.potoq.core.designsystem.component.AlbumMark
 import app.potoq.core.designsystem.component.AlbumTile
@@ -57,6 +62,9 @@ data class AlbumsNav(
 fun AlbumsScreen(nav: AlbumsNav, viewModel: AlbumsViewModel = hiltViewModel()) {
     val overview by viewModel.overview.collectAsStateWithLifecycle()
     val large by viewModel.largeScreen.collectAsStateWithLifecycle()
+    val access by viewModel.access.collectAsStateWithLifecycle()
+    val visibleCount by viewModel.visibleCount.collectAsStateWithLifecycle()
+    val permission = rememberMediaPermissionRequester { viewModel.refreshPermission() }
     var creating by rememberSaveable { mutableStateOf(false) }
     var menuFor by remember { mutableStateOf<AlbumSummary?>(null) }
     var renaming by remember { mutableStateOf<AlbumSummary?>(null) }
@@ -68,6 +76,16 @@ fun AlbumsScreen(nav: AlbumsNav, viewModel: AlbumsViewModel = hiltViewModel()) {
             title = stringResource(R.string.al_title),
             actions = { TopBarIcon(PotoqIcons.Add, stringResource(R.string.al_new), { creating = true }) },
         )
+        if (access == AccessLevel.NONE) {
+            // 사진 탭과 같은 권한 화면(S2-27): 0장 앨범 목록을 늘어놓지 않는다.
+            EmptyState(
+                icon = PotoqIcons.NoPermission,
+                title = stringResource(UiR.string.ui_no_permission),
+                actionLabel = stringResource(if (permission.shouldOpenSettings) UiR.string.ui_open_settings else UiR.string.ui_allow_access),
+                onAction = permission::request,
+            )
+            return@Column
+        }
         val o = overview ?: return@Column
         LazyVerticalGrid(
             columns = GridCells.Fixed(columns),
@@ -76,6 +94,15 @@ fun AlbumsScreen(nav: AlbumsNav, viewModel: AlbumsViewModel = hiltViewModel()) {
             verticalArrangement = Arrangement.spacedBy(16.dp),
             modifier = Modifier.fillMaxSize(),
         ) {
+            if (access == AccessLevel.PARTIAL) {
+                header("partial") {
+                    PermissionCard(
+                        text = stringResource(UiR.string.ui_partial_count, PotoqFormat.photos(visibleCount)),
+                        actionLabel = stringResource(UiR.string.ui_allow_all),
+                        onAction = permission::request,
+                    )
+                }
+            }
             albumCells("basics", o.basics, large, nav, onLong = null)
             if (o.categories.isNotEmpty()) {
                 header("h_cat") { SectionHeader(stringResource(R.string.al_categories), inset = false) }
