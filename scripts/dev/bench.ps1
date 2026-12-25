@@ -35,6 +35,10 @@ function Get-ThermalStatus {
     $line = & adb -s $Serial shell 'dumpsys thermalservice | grep "Thermal Status"'
     [int](($line -replace '[^0-9]', '') | Select-Object -First 1)
 }
+# svc power stayon true 는 충전기에 꽂혀 있을 때만 화면을 켜 둔다. 배터리면 화면이 꺼져 잠긴다(2026-12-26). 꽂혀 있어야 시작한다.
+if (-not ((& adb -s $Serial shell 'dumpsys battery') -match '(AC|USB|Wireless) powered: true')) {
+    throw '충전기에 연결돼 있지 않습니다. stayon 이 듣지 않아 측정 중 잠깁니다. 연결 후 다시 실행하세요.'
+}
 # 기다리는 동안 화면이 꺼지면 잠금(보안 잠금)이 걸려 측정이 시작되지 않는다(2026-12-25). 깨워 둔 채 기다린다.
 & adb -s $Serial shell svc power stayon true
 $deadline = (Get-Date).AddMinutes(40)
