@@ -106,7 +106,7 @@ fun ReviewScreen(kind: CleanupKind, nav: ReviewNav, viewModel: ReviewViewModel =
     Column(Modifier.fillMaxSize()) {
         PotoqTopBar(
             title = stringResource(if (kind == CleanupKind.DUPLICATE) R.string.review_title_duplicate else R.string.review_title_burst),
-            subtitle = s?.let { stringResource(R.string.review_subtitle, PotoqFormat.number(it.bundles.size), PotoqFormat.photos(it.photoCount)) },
+            subtitle = s?.let { stringResource(R.string.review_subtitle, PotoqFormat.number(it.bundles.size)) },
             onBack = nav.close,
             navigationIcon = PotoqIcons.Close,
             navigationLabel = stringResource(R.string.pick_close),

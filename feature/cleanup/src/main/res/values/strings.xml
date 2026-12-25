@@ -51,7 +51,7 @@
     <!-- SC-12R 정리 검토 -->
     <string name="review_title_burst">비슷한 컷</string>
     <string name="review_title_duplicate">중복</string>
-    <string name="review_subtitle">%1$s묶음 · %2$s</string>
+    <string name="review_subtitle">%1$s묶음</string>
     <string name="review_bundle_meta">%1$s · %2$s</string>
     <string name="review_more_tile">+%1$d</string>
     <string name="review_keep_all">모두 남기기</string>

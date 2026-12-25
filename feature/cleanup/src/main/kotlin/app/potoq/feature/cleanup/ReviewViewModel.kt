@@ -36,7 +36,6 @@ data class ReviewBundle(val group: CleanupGroup, val keep: Set<MediaRef>) {
 
 /** 화면 전체: 부제목("93묶음 · 1,284장")과 하단 버튼("1,191장 휴지통으로 · 4.2GB") 숫자. */
 data class ReviewState(val kind: CleanupKind, val bundles: List<ReviewBundle>) {
-    val photoCount: Int = bundles.sumOf { it.group.members.size }
     val discard: List<MediaRef> = bundles.flatMap { it.discard }
     val discardBytes: Long = bundles.sumOf { it.discardBytes }
 

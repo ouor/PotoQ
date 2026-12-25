@@ -24,6 +24,7 @@
     <string name="st_model">찾기 기능</string>
     <string name="st_model_ready">%1$s · %2$s 받음</string>
     <string name="st_model_missing">받지 않음</string>
+    <string name="st_model_missing_size">받지 않음 · %1$s</string>
     <string name="st_model_download">받기</string>
     <string name="st_model_redownload">다시 받기</string>
     <string name="st_model_version">버전</string>

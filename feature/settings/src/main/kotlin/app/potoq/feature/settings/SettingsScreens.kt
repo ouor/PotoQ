@@ -164,8 +164,10 @@ fun SettingsScreen(nav: SettingsNav, viewModel: SettingsViewModel = hiltViewMode
             SettingsItem(
                 title = stringResource(R.string.st_model),
                 value = when (m) {
-                    is ModelState.Ready -> stringResource(R.string.st_model_ready, PotoqFormat.bytes(modelSize ?: usage?.modelBytes ?: 0), PotoqFormat.date(m.installedAt))
-                    ModelState.NotInstalled, null -> stringResource(R.string.st_model_missing)
+                    // L-one-count: 설치 뒤에는 디스크 크기(저장 공간 화면과 같은 값), 받기 전에는 받을 양.
+                    is ModelState.Ready -> usage?.let { u -> stringResource(R.string.st_model_ready, PotoqFormat.bytes(u.modelBytes), PotoqFormat.date(m.installedAt)) }
+                    ModelState.NotInstalled, null -> modelSize?.let { stringResource(R.string.st_model_missing_size, PotoqFormat.bytes(it)) }
+                        ?: stringResource(R.string.st_model_missing)
                     else -> null
                 },
                 icon = PotoqIcons.ModelDownload,
@@ -212,7 +214,7 @@ fun SettingsScreen(nav: SettingsNav, viewModel: SettingsViewModel = hiltViewMode
     if (modelSheet && ready != null) {
         ConfirmSheet(
             title = stringResource(R.string.st_model),
-            subtitle = stringResource(R.string.st_model_ready, PotoqFormat.bytes(modelSize ?: usage?.modelBytes ?: 0), PotoqFormat.date(ready.installedAt)),
+            subtitle = usage?.let { u -> stringResource(R.string.st_model_ready, PotoqFormat.bytes(u.modelBytes), PotoqFormat.date(ready.installedAt)) },
             onDismissRequest = { modelSheet = false },
             body = {
                 // S2-42: 설치 때 확인한 manifest 의 SHA-256 앞 8자리 + 검증됨. 버전 = bundleId.
