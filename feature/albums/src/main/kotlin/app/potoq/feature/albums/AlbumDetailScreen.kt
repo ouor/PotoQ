@@ -1,5 +1,15 @@
 package app.potoq.feature.albums
 
+import app.potoq.core.ui.image.MediaThumbnail
+import app.potoq.core.model.AppChip
+import app.potoq.core.designsystem.component.PotoqBigButton
+import app.potoq.core.designsystem.component.SectionHeader
+import app.potoq.core.designsystem.component.PhotoCellState
+import app.potoq.core.designsystem.component.PhotoCellFrame
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.clickable
 import app.potoq.core.ui.grid.toggleAll
 import app.potoq.core.ui.grid.stateOf
 import app.potoq.core.ui.grid.mediaHeader
@@ -88,6 +98,10 @@ fun AlbumDetailScreen(albumArg: String, nav: AlbumDetailNav, viewModel: AlbumDet
     val filter by viewModel.filter.collectAsStateWithLifecycle()
     val period by viewModel.period.collectAsStateWithLifecycle()
     val results by viewModel.results.collectAsStateWithLifecycle()
+    val appChips by viewModel.appChips.collectAsStateWithLifecycle()
+    val suggestions by viewModel.fillSuggestions.collectAsStateWithLifecycle()
+    val smartQuery by viewModel.smartQuery.collectAsStateWithLifecycle()
+    var editingQuery by rememberSaveable { mutableStateOf(false) }
     val chrome = LocalAppChrome.current
     var step by rememberSaveable { mutableStateOf(GridStep.DEFAULT) }
     var renaming by rememberSaveable { mutableStateOf(false) }
@@ -139,6 +153,7 @@ fun AlbumDetailScreen(albumArg: String, nav: AlbumDetailNav, viewModel: AlbumDet
                             buildList {
                                 add(MenuAction(stringResource(R.string.al_select), viewModel::startSelection))
                                 if (stored) add(MenuAction(stringResource(R.string.al_rename), { renaming = true }))
+                                if (smartQuery != null) add(MenuAction(stringResource(R.string.ad_edit_query), { editingQuery = true }))
                                 if (!isArchiveBox) {
                                     add(MenuAction(stringResource(if (a.isProtected) R.string.al_unprotect else R.string.al_protect), { viewModel.setProtected(!a.isProtected) }))
                                     add(MenuAction(stringResource(if (a.isArchived) R.string.al_unarchive_album else R.string.al_archive_album), { viewModel.setArchived(!a.isArchived) }))
@@ -160,6 +175,8 @@ fun AlbumDetailScreen(albumArg: String, nav: AlbumDetailNav, viewModel: AlbumDet
                 onPeriod = viewModel::setPeriod,
                 onSent = viewModel::setSent,
                 onSource = viewModel::setSource,
+                appChips = appChips,
+                onToggleApp = viewModel::toggleApp,
             )
         }
         Box(Modifier.weight(1f)) {
@@ -195,6 +212,11 @@ fun AlbumDetailScreen(albumArg: String, nav: AlbumDetailNav, viewModel: AlbumDet
                             CountRow(l.mediaCount, viewModel::addAllToBasket)
                         }
                     },
+                    bottomContent = if (selectionMode || narrowed || suggestions.isEmpty()) {
+                        null
+                    } else {
+                        { FillSuggestions(suggestions, viewModel::addSuggestions) }
+                    },
                 )
             }
         }
@@ -221,6 +243,16 @@ fun AlbumDetailScreen(albumArg: String, nav: AlbumDetailNav, viewModel: AlbumDet
             onDismiss = { renaming = false },
         )
     }
+    val q = smartQuery
+    if (editingQuery && q != null) {
+        AlbumNameSheet(
+            title = stringResource(R.string.ad_edit_query),
+            initial = q.text,
+            confirmLabel = stringResource(R.string.ad_save),
+            onConfirm = { viewModel.updateSmartText(it); editingQuery = false },
+            onDismiss = { editingQuery = false },
+        )
+    }
     if (deleting) {
         ConfirmDialog(
             title = stringResource(R.string.al_delete_q),
@@ -237,7 +269,7 @@ fun AlbumDetailScreen(albumArg: String, nav: AlbumDetailNav, viewModel: AlbumDet
 /** "46장" + [전체 담기]. */
 @Composable
 private fun CountRow(count: Int, onAddAll: () -> Unit) {
-    ResultMetaRow(PotoqFormat.photos(count)) {
+    ResultMetaRow(PotoqFormat.photos(count), Modifier.padding(end = 8.dp)) {
         FilledTonalButton(onClick = onAddAll) {
             Icon(PotoqIcons.Basket, null, Modifier.size(18.dp))
             Text(stringResource(R.string.al_add_all), modifier = Modifier.padding(start = 6.dp))
@@ -255,6 +287,8 @@ private fun AlbumSearchHeader(
     onPeriod: (AlbumPeriod?) -> Unit,
     onSent: (SentFilter) -> Unit,
     onSource: (MediaSource?) -> Unit,
+    appChips: List<AppChip>,
+    onToggleApp: (String) -> Unit,
 ) {
     Column {
         PotoqSearchField(
@@ -267,6 +301,11 @@ private fun AlbumSearchHeader(
             contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
+            // 스크린샷류 앨범: 앱별 칩이 먼저(A-04).
+            items(appChips, key = { "app:" + it.app }) { chip ->
+                val on = chip.app in filter.screenshotApps
+                ConditionChip("${chip.app} ${chip.count}", on, { onToggleApp(chip.app) }, onClear = if (on) ({ onToggleApp(chip.app) }) else null)
+            }
             item {
                 val labels = AlbumPeriod.entries.associateWith { stringResource(it.label) }
                 MenuChip(
@@ -302,6 +341,35 @@ private fun AlbumSearchHeader(
                 )
             }
         }
+    }
+}
+
+/** "추천"(A-08): 앨범과 비슷한, 아직 안 든 사진. 눌러 고르고 [고른 N장 넣기]. */
+@Composable
+private fun FillSuggestions(items: List<MediaItem>, onAdd: (Set<MediaRef>) -> Unit) {
+    var picked by remember(items) { mutableStateOf(emptySet<MediaRef>()) }
+    Column(Modifier.padding(top = 24.dp)) {
+        SectionHeader(stringResource(R.string.ad_suggest))
+        items.take(12).chunked(4).forEach { row ->
+            Row(horizontalArrangement = Arrangement.spacedBy(2.dp), modifier = Modifier.padding(bottom = 2.dp)) {
+                row.forEach { item ->
+                    val on = item.ref in picked
+                    PhotoCellFrame(
+                        state = PhotoCellState(selectionMode = true, selected = on),
+                        modifier = Modifier.weight(1f).aspectRatio(1f).clickable(onClickLabel = null) {
+                            picked = if (on) picked - item.ref else picked + item.ref
+                        },
+                    ) { MediaThumbnail(item.ref, Modifier.fillMaxSize()) }
+                }
+                repeat(4 - row.size) { Spacer(Modifier.weight(1f)) }
+            }
+        }
+        PotoqBigButton(
+            stringResource(R.string.ad_suggest_add, PotoqFormat.photos(picked.size)),
+            { onAdd(picked); picked = emptySet() },
+            enabled = picked.isNotEmpty(),
+            modifier = Modifier.padding(16.dp),
+        )
     }
 }
 

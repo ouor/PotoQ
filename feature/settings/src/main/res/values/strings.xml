@@ -73,4 +73,12 @@
     <string name="pv_src_ocr">PaddleOCR PP-OCRv5</string>
     <string name="pv_src_ocr_detail">한국어 글자 인식 · Apache-2.0</string>
     <string name="pv_close">닫기</string>
+    <string name="st_default_gallery">기본 갤러리 앱</string>
+    <string name="st_help">도움말</string>
+    <string name="st_help_trash">휴지통은 앱마다 따로</string>
+    <string name="st_help_trash_detail">다른 갤러리 앱에서 지운 사진은 그 앱 휴지통에 있어요</string>
+    <string name="st_help_device">분석은 이 폰 안에서만</string>
+    <string name="st_help_device_detail">사진과 분석 결과는 밖으로 나가지 않아요</string>
+    <string name="st_help_model">분석 파일은 처음 한 번만 받기</string>
+    <string name="st_help_model_detail">받은 뒤에는 인터넷 없이 찾고 정리해요</string>
 </resources>

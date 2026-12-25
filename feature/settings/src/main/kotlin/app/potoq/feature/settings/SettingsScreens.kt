@@ -4,6 +4,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.AlertDialog
 import android.content.Intent
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
@@ -39,6 +40,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.potoq.core.designsystem.PotoqTheme
 import app.potoq.core.designsystem.component.ConfirmDialog
 import app.potoq.core.designsystem.component.ConfirmSheet
+import app.potoq.core.designsystem.component.SheetSecondaryButton
 import app.potoq.core.designsystem.component.DateHeader
 import app.potoq.core.designsystem.component.FactChip
 import app.potoq.core.designsystem.component.OptionCard
@@ -78,6 +80,9 @@ fun SettingsScreen(nav: SettingsNav, viewModel: SettingsViewModel = hiltViewMode
     val access by viewModel.access.collectAsStateWithLifecycle()
     val context = LocalContext.current
     var policySheet by rememberSaveable { mutableStateOf(false) }
+    var modelSheet by rememberSaveable { mutableStateOf(false) }
+    var licenseSheet by rememberSaveable { mutableStateOf(false) }
+    var helpSheet by rememberSaveable { mutableStateOf(false) }
 
     Column(Modifier.fillMaxSize()) {
         PotoqTopBar(title = stringResource(R.string.st_title), onBack = nav.back)
@@ -153,15 +158,16 @@ fun SettingsScreen(nav: SettingsNav, viewModel: SettingsViewModel = hiltViewMode
                     else -> null
                 },
                 icon = PotoqIcons.ModelDownload,
-                trailing = SettingsTrailing.None,
+                trailing = if (m is ModelState.Ready) SettingsTrailing.Chevron else SettingsTrailing.None,
                 onClick = when (m) {
                     ModelState.NotInstalled, is ModelState.Failed, is ModelState.Paused -> { { viewModel.downloadModel() } }
+                    is ModelState.Ready -> { { modelSheet = true } }
                     else -> null
                 },
             )
             SettingsItem(
                 title = stringResource(R.string.st_storage),
-                value = usage?.let { PotoqFormat.bytes(it.analysisDataBytes + it.modelBytes + it.preparedCacheBytes) },
+                value = usage?.let { PotoqFormat.bytes(it.analysisDataBytes + it.modelBytes + it.preparedCacheBytes + it.thumbnailCacheBytes) },
                 icon = PotoqIcons.Storage,
                 trailing = SettingsTrailing.Chevron,
                 onClick = nav.openStorage,
@@ -179,8 +185,53 @@ fun SettingsScreen(nav: SettingsNav, viewModel: SettingsViewModel = hiltViewMode
             )
 
             SettingsGroupTitle(stringResource(R.string.st_about))
+            SettingsItem(
+                title = stringResource(R.string.st_default_gallery),
+                icon = PotoqIcons.TabPhotos,
+                trailing = SettingsTrailing.Chevron,
+                onClick = { runCatching { context.startActivity(Intent(android.provider.Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } },
+            )
+            SettingsItem(title = stringResource(R.string.st_help), icon = PotoqIcons.Info, trailing = SettingsTrailing.Chevron, onClick = { helpSheet = true })
+            SettingsItem(title = stringResource(R.string.st_licenses), icon = PotoqIcons.Info, trailing = SettingsTrailing.Chevron, onClick = { licenseSheet = true })
             SettingsItem(title = stringResource(R.string.st_version), value = context.versionName())
         }
+    }
+
+    val ready = model as? ModelState.Ready
+    if (modelSheet && ready != null) {
+        ConfirmSheet(
+            title = stringResource(R.string.st_model),
+            subtitle = stringResource(R.string.st_model_ready, PotoqFormat.bytes(usage?.modelBytes ?: 0), PotoqFormat.date(ready.installedAt)),
+            onDismissRequest = { modelSheet = false },
+        ) {
+            SheetSecondaryButton(stringResource(R.string.st_model_redownload), { modelSheet = false; viewModel.redownloadModel() })
+        }
+    }
+    if (licenseSheet) {
+        AlertDialog(
+            onDismissRequest = { licenseSheet = false },
+            title = { Text(stringResource(R.string.st_licenses)) },
+            text = {
+                Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    OpenSourceLicenses.forEach { (name, license) -> ModelSourceRow(name, license) }
+                }
+            },
+            confirmButton = { TextButton(onClick = { licenseSheet = false }) { Text(stringResource(R.string.pv_close)) } },
+        )
+    }
+    if (helpSheet) {
+        AlertDialog(
+            onDismissRequest = { helpSheet = false },
+            title = { Text(stringResource(R.string.st_help)) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    ModelSourceRow(stringResource(R.string.st_help_trash), stringResource(R.string.st_help_trash_detail))
+                    ModelSourceRow(stringResource(R.string.st_help_device), stringResource(R.string.st_help_device_detail))
+                    ModelSourceRow(stringResource(R.string.st_help_model), stringResource(R.string.st_help_model_detail))
+                }
+            },
+            confirmButton = { TextButton(onClick = { helpSheet = false }) { Text(stringResource(R.string.pv_close)) } },
+        )
     }
 
     if (policySheet) {
@@ -196,6 +247,20 @@ fun SettingsScreen(nav: SettingsNav, viewModel: SettingsViewModel = hiltViewMode
         }
     }
 }
+
+/** 앱에 들어간 주요 오픈소스(이름 → 라이선스). 분석 파일 출처는 개인정보 화면. */
+private val OpenSourceLicenses = listOf(
+    "AndroidX · Jetpack Compose" to "Apache-2.0",
+    "Kotlin · kotlinx.coroutines · kotlinx.serialization" to "Apache-2.0",
+    "Dagger Hilt" to "Apache-2.0",
+    "Media3 ExoPlayer" to "Apache-2.0",
+    "Coil" to "Apache-2.0",
+    "Telephoto" to "Apache-2.0",
+    "ONNX Runtime" to "MIT",
+    "Hugging Face tokenizers" to "Apache-2.0",
+    "Google SigLIP 2 (Qualcomm AI Hub)" to "Apache-2.0",
+    "PaddleOCR PP-OCRv5" to "Apache-2.0",
+)
 
 private fun android.content.Context.versionName(): String =
     runCatching { packageManager.getPackageInfo(packageName, 0).versionName }.getOrNull().orEmpty()
@@ -300,7 +365,7 @@ fun NetworkLogScreen(nav: SettingsNav, viewModel: SettingsViewModel = hiltViewMo
                     stringResource(R.string.nl_count, log.size),
                 ) {
                     Text(
-                        stringResource(R.string.nl_legend, PotoqFormat.bytes(received), PotoqFormat.bytesExact(sent)),
+                        stringResource(R.string.nl_legend, PotoqFormat.bytesExact(received), PotoqFormat.bytesExact(sent)),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -329,7 +394,7 @@ private fun LogRow(e: NetworkLogEntry) {
         tint = tint,
         title = "${stringResource(R.string.nl_download)} · $label",
         line1 = "${PotoqFormat.time(e.timestamp)} · ${e.host}",
-        line2 = stringResource(R.string.nl_legend, PotoqFormat.bytes(e.bytesReceived), PotoqFormat.bytesExact(e.bytesSent)),
+        line2 = stringResource(R.string.nl_legend, PotoqFormat.bytesExact(e.bytesReceived), PotoqFormat.bytesExact(e.bytesSent)),
     )
 }
 
@@ -366,9 +431,12 @@ fun StorageScreen(nav: SettingsNav, viewModel: SettingsViewModel = hiltViewModel
             listOf(
                 R.string.sg_analysis to u.analysisDataBytes,
                 R.string.sg_model to u.modelBytes,
-                R.string.sg_prepared to u.preparedCacheBytes,
+                R.string.sg_prepared to u.preparedCacheBytes + u.thumbnailCacheBytes,
             ).filter { it.second > 0 }.forEach { (label, bytes) ->
                 SettingsItem(title = stringResource(label), value = PotoqFormat.bytes(bytes))
+            }
+            if (u.thumbnailCacheBytes > 0) {
+                Box(Modifier.padding(16.dp)) { SheetSecondaryButton(stringResource(R.string.sg_clear_previews), viewModel::clearPreviews) }
             }
         }
     }

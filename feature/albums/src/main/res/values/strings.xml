@@ -63,4 +63,8 @@
     <string name="ad_source_screenshot">스크린샷</string>
     <string name="ad_source_download">다운로드</string>
     <string name="ad_source_other">기타 폴더</string>
+    <string name="ad_edit_query">조건 수정</string>
+    <string name="ad_save">저장</string>
+    <string name="ad_suggest">추천</string>
+    <string name="ad_suggest_add">고른 %1$s 넣기</string>
 </resources>

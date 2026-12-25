@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
@@ -22,7 +23,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -76,23 +76,39 @@ class PlaceSuggestionViewModel @Inject constructor(private val places: PlaceRepo
 fun PlaceSuggestionScreen(startId: Long, back: () -> Unit, viewModel: PlaceSuggestionViewModel = hiltViewModel()) {
     val list by viewModel.suggestions.collectAsStateWithLifecycle()
     val all = list ?: return
-    var index by rememberSaveable { mutableIntStateOf(all.indexOfFirst { it.id == startId }.coerceAtLeast(0)) }
-    if (all.isEmpty() || index >= all.size) {
-        LaunchedEffect(Unit) { back() }
+    // 처리한 제안(만들기·나중에·숨기기)은 목록에서 빠진다. 저장소가 빼기 전에도 화면에서 먼저 뺀다.
+    var handled by rememberSaveable { mutableStateOf(emptyList<Long>()) }
+    var currentId by rememberSaveable { mutableStateOf(startId) }
+    // back() 은 한 번만: 두 번 부르면 앨범 탭까지 빠져 사진 탭으로 간다.
+    var left by remember { mutableStateOf(false) }
+    fun leave() {
+        if (!left) {
+            left = true
+            back()
+        }
+    }
+    val remaining = all.filter { it.id !in handled }
+    val s = remaining.firstOrNull { it.id == currentId } ?: remaining.firstOrNull()
+    if (s == null) {
+        LaunchedEffect(Unit) { leave() }
         return
     }
-    val s = all[index]
+    val position = remaining.indexOf(s)
     var name by rememberSaveable(s.id) { mutableStateOf("") }
     var nearby by rememberSaveable(s.id) { mutableStateOf(false) }
     val focus = remember { FocusRequester() }
     LaunchedEffect(s.id) { runCatching { focus.requestFocus() } }
-    fun next() { if (index + 1 < all.size) index++ else back() }
+    fun next() {
+        val after = remaining.drop(position + 1).firstOrNull() ?: remaining.take(position).firstOrNull()
+        handled = handled + s.id
+        if (after != null) currentId = after.id else leave()
+    }
 
-    Column(Modifier.fillMaxSize()) {
+    Column(Modifier.fillMaxSize().imePadding()) {
         PotoqTopBar(
             title = stringResource(R.string.place_title, PotoqFormat.photos(s.count)),
-            subtitle = "${PotoqFormat.date(s.startMs)} ~ ${PotoqFormat.date(s.endMs)}" + if (all.size > 1) "  ·  ${index + 1} / ${all.size}" else "",
-            onBack = back,
+            subtitle = "${PotoqFormat.date(s.startMs)} ~ ${PotoqFormat.date(s.endMs)}" + if (remaining.size > 1) "  ·  ${position + 1} / ${remaining.size}" else "",
+            onBack = { leave() },
         )
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
             Column(Modifier.clip(MaterialTheme.shapes.medium), verticalArrangement = Arrangement.spacedBy(3.dp)) {

@@ -80,6 +80,7 @@ import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.media3.common.Player
+import androidx.media3.common.util.UnstableApi
 import androidx.media3.ui.compose.PlayerSurface
 import androidx.paging.compose.collectAsLazyPagingItems
 import androidx.paging.compose.itemKey
@@ -97,6 +98,7 @@ import app.potoq.core.designsystem.component.TopBarIcon
 import app.potoq.core.designsystem.icon.PotoqIcons
 import app.potoq.core.model.FeatureState
 import app.potoq.core.model.MediaItem
+import app.potoq.core.model.ModelState
 import app.potoq.core.model.MediaKind
 import app.potoq.core.model.MediaRef
 import app.potoq.core.model.MotionVideo
@@ -112,6 +114,8 @@ import app.potoq.core.ui.image.MediaThumbnail
 import app.potoq.core.ui.rememberPlatformRequestLauncher
 import coil3.memory.MemoryCache
 import coil3.request.ImageRequest
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 import me.saket.telephoto.zoomable.ZoomSpec
@@ -143,6 +147,7 @@ private fun ViewerContent(nav: ViewerNav, viewModel: ViewerViewModel) {
     val startIndex by viewModel.startIndex.collectAsStateWithLifecycle()
     val item by viewModel.item.collectAsStateWithLifecycle()
     val features by viewModel.features.collectAsStateWithLifecycle()
+    val modelState by viewModel.model.collectAsStateWithLifecycle()
     val textBlocks by viewModel.textBlocks.collectAsStateWithLifecycle()
     val motion by viewModel.motion.collectAsStateWithLifecycle()
     var playingMotion by remember { mutableStateOf<MediaRef?>(null) }
@@ -163,9 +168,15 @@ private fun ViewerContent(nav: ViewerNav, viewModel: ViewerViewModel) {
     val launcher = rememberPlatformRequestLauncher { }
     // 시스템 확인·휴지통 되돌리기 스낵바·실패 문구.
     val manageMedia = rememberManageMediaPrompt()
-    SelectionEffects(viewModel.actionsFlow, onDone = {}, onTrashed = { manageMedia.onTrashed() })
+    // 지운 사진. 목록이 그 사진을 곧 빼지 않으면(캐시된 목록 등) 다음 사진으로 넘긴다.
+    var trashedRef by remember { mutableStateOf<MediaRef?>(null) }
+    SelectionEffects(viewModel.actionsFlow, onDone = {}, onTrashed = { refs ->
+        trashedRef = refs.firstOrNull()
+        manageMedia.onTrashed()
+    })
 
     val restoredMsg = stringResource(R.string.v_restored)
+    val similarWaitFmt = stringResource(R.string.v_similar_wait, "%s")
     val basketMsg = stringResource(R.string.v_added_basket)
     LaunchedEffect(Unit) {
         viewModel.eventFlow.collect { e ->
@@ -209,6 +220,21 @@ private fun ViewerContent(nav: ViewerNav, viewModel: ViewerViewModel) {
                 snapshotFlow { pager.settledPage.let { i -> pages.itemSnapshotList.getOrNull(i)?.ref } }
                     .distinctUntilChanged()
                     .collect { ref -> if (ref != null) viewModel.onPage(ref) }
+            }
+            LaunchedEffect(trashedRef) {
+                val gone = trashedRef ?: return@LaunchedEffect
+                val stillThere = withTimeoutOrNull(600) {
+                    snapshotFlow { pages.itemSnapshotList.getOrNull(pager.settledPage)?.ref }.first { it != gone }
+                } == null
+                if (stillThere) {
+                    val i = pager.settledPage
+                    when {
+                        i + 1 < pages.itemCount -> pager.animateScrollToPage(i + 1)
+                        i > 0 -> pager.animateScrollToPage(i - 1)
+                        else -> nav.back()
+                    }
+                }
+                trashedRef = null
             }
             HorizontalPager(
                 state = pager,
@@ -296,7 +322,20 @@ private fun ViewerContent(nav: ViewerNav, viewModel: ViewerViewModel) {
                         BarAction(
                             stringResource(R.string.v_similar),
                             PotoqIcons.Similar,
-                            { if (similarState == FeatureState.NEEDS_MODEL) nav.openAnalysis() else nav.openSimilar(ref) },
+                            {
+                                // 분석 파일을 받는 중이면 진행률만 짧게(SC-02), 아직 안 받았으면 받기 화면으로.
+                                val pct = when (val m = modelState) {
+                                    is ModelState.Downloading -> m.fraction
+                                    is ModelState.Paused -> m.fraction
+                                    is ModelState.WaitingForWifi -> if (m.totalBytes > 0) m.bytesDone.toFloat() / m.totalBytes else 0f
+                                    else -> null
+                                }
+                                when {
+                                    similarState != FeatureState.NEEDS_MODEL -> nav.openSimilar(ref)
+                                    pct != null -> scope.launch { chrome.snackbar.showSnackbar(similarWaitFmt.format("${PotoqFormat.percent(pct)}%")) }
+                                    else -> nav.openAnalysis()
+                                }
+                            },
                         ),
                         BarAction(stringResource(R.string.v_delete), PotoqIcons.Delete, { viewModel.trash(ref) }),
                     )
@@ -375,6 +414,7 @@ private fun ZoomablePhoto(uri: Uri, placeholderKey: String?, onTap: () -> Unit, 
 
 /** 동영상: 이 페이지가 화면에 있을 때만 플레이어를 만든다. 처음엔 썸네일 + 재생 버튼. */
 @Composable
+@androidx.annotation.OptIn(UnstableApi::class) // PlayerSurface(media3-ui-compose)
 private fun VideoPage(item: MediaItem, current: Boolean, onTap: () -> Unit) {
     val context = LocalContext.current
     var started by remember(item.ref) { mutableStateOf(false) }
@@ -389,10 +429,15 @@ private fun VideoPage(item: MediaItem, current: Boolean, onTap: () -> Unit) {
                 }
             }
             var playing by remember(player) { mutableStateOf(true) }
+            var failed by remember(player) { mutableStateOf(false) }
             DisposableEffect(player) {
                 val listener = object : Player.Listener {
                     override fun onIsPlayingChanged(isPlaying: Boolean) {
                         playing = isPlaying
+                    }
+
+                    override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
+                        failed = true
                     }
                 }
                 player.addListener(listener)
@@ -403,8 +448,14 @@ private fun VideoPage(item: MediaItem, current: Boolean, onTap: () -> Unit) {
             }
             // 홈·화면 끄기·다른 앱: 멈춘다(돌아와도 자동으로 이어 틀지 않는다).
             LifecycleEventEffect(Lifecycle.Event.ON_STOP) { player.pause() }
-            PlayerSurface(player = player, modifier = Modifier.fillMaxSize())
-            PlayButton(playing) { if (player.isPlaying) player.pause() else player.play() }
+            if (failed) {
+                // 재생할 수 없는 파일: 검은 화면 대신 썸네일 + 깨진 표시.
+                MediaThumbnail(item.ref, sizePx = MediaImages.LARGE, modifier = Modifier.fillMaxSize())
+                Icon(PotoqIcons.BrokenImage, null, tint = Color.White, modifier = Modifier.size(56.dp))
+            } else {
+                PlayerSurface(player = player, modifier = Modifier.fillMaxSize())
+                PlayButton(playing) { if (player.isPlaying) player.pause() else player.play() }
+            }
         } else {
             MediaThumbnail(item.ref, sizePx = MediaImages.LARGE, modifier = Modifier.fillMaxSize())
             PlayButton(false) { started = true }
@@ -414,6 +465,7 @@ private fun VideoPage(item: MediaItem, current: Boolean, onTap: () -> Unit) {
 
 /** 움직이는 사진: 사진 위에서 동영상 구간을 한 번 재생하고 사라진다. 누르면 멈춤. */
 @Composable
+@androidx.annotation.OptIn(UnstableApi::class)
 private fun MotionOverlay(ref: MediaRef, motion: MotionVideo, onEnd: () -> Unit) {
     val context = LocalContext.current
     val player = remember(ref, motion) {

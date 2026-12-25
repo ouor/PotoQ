@@ -79,6 +79,7 @@ data class CellBadges(val favorite: Boolean = false, val sent: Boolean = false)
  * - 오른쪽 빠른 스크롤 + 월 말풍선.
  *
  * @param topContent 그리드 맨 위 한 칸(진행 배너·권한 카드). 함께 스크롤된다.
+ * @param bottomContent 그리드 맨 아래 한 칸(앨범 "추천" 등). 끌어 고르기 대상이 아니다.
  */
 @Composable
 fun MediaGrid(
@@ -97,6 +98,7 @@ fun MediaGrid(
     showDayCount: Boolean = false,
     contentPadding: PaddingValues = PaddingValues(bottom = 96.dp),
     topContent: (@Composable () -> Unit)? = null,
+    bottomContent: (@Composable () -> Unit)? = null,
 ) {
     val lead = if (topContent != null) 1 else 0
     // pointerInput(Unit) 안에서 읽는 값은 최신으로(배너가 뒤늦게 붙으면 lead 가 바뀐다).
@@ -252,6 +254,9 @@ fun MediaGrid(
                     }
                     null -> if (index < layout.totalItems && layout.isHeader(index)) Spacer(Modifier.fillMaxWidth().height(48.dp)) else Box(Modifier.aspectRatio(1f))
                 }
+            }
+            if (bottomContent != null) {
+                item(key = "bottom", span = { GridItemSpan(maxLineSpan) }, contentType = "bottom") { bottomContent() }
             }
         }
         if (!step.monthly || total > 0) {

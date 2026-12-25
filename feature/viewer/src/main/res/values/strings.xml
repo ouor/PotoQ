@@ -42,4 +42,5 @@
     <string name="v_delete_record">기록 지우기</string>
     <string name="v_to_album">앨범에</string>
     <string name="v_info">정보</string>
+    <string name="v_similar_wait">비슷한 사진 · 분석 파일 %1$s</string>
 </resources>

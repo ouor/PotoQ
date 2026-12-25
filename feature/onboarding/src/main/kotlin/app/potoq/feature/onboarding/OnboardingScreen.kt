@@ -1,5 +1,6 @@
 package app.potoq.feature.onboarding
 
+import android.annotation.SuppressLint
 import android.content.Context
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
@@ -184,6 +185,8 @@ private fun PartialPage(count: Int, onAllowAll: () -> Unit, onContinue: () -> Un
 
 enum class Connection { WIFI, MOBILE, NONE }
 
+// ACCESS_NETWORK_STATE 는 :core:download 매니페스트가 선언하고 앱에 합쳐진다(모듈 단위 lint 의 오탐). 연결 종류만 읽는다.
+@SuppressLint("MissingPermission")
 private fun connectionOf(context: Context): Connection {
     val cm = context.getSystemService(ConnectivityManager::class.java) ?: return Connection.NONE
     val caps = cm.getNetworkCapabilities(cm.activeNetwork) ?: return Connection.NONE

@@ -1,5 +1,6 @@
 package app.potoq.feature.photos.navigation
 
+import androidx.compose.runtime.remember
 import app.potoq.core.model.AlbumId
 import app.potoq.core.model.BasicAlbum
 import app.potoq.core.model.MediaRefs
@@ -42,7 +43,7 @@ object PhotosEntryModule {
                     openSimilar = { navigator.navigate(SimilarKey(MediaRefs.encode(it))) },
                     openCompare = { navigator.navigate(CompareKey(MediaRefs.encode(it))) },
                     openDayPick = { navigator.navigate(PickKey(PickKey.DAY, it)) },
-                    scrollToTop = navigator.tabSignals.filter { it == PhotosKey }.map { },
+                    scrollToTop = remember(navigator) { navigator.tabSignals.filter { it == PhotosKey }.map { } },
                 ),
             )
         }

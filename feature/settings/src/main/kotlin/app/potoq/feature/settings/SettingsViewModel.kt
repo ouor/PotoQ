@@ -47,4 +47,5 @@ class SettingsViewModel @Inject constructor(
     fun clearAnalysis() = viewModelScope.launch { analysis.clearAll() }
     fun downloadModel() = viewModelScope.launch { models.start(allowMetered = false) }
     fun redownloadModel() = viewModelScope.launch { models.redownload(allowMetered = false) }
+    fun clearPreviews() = viewModelScope.launch { storage.clearThumbnailCache() }
 }

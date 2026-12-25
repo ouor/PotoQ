@@ -4,6 +4,8 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.FlowPreview
+import app.potoq.core.model.MediaItem
+import app.potoq.core.model.AppChip
 import app.potoq.core.model.MediaSource
 import app.potoq.core.model.SentFilter
 import app.potoq.core.model.SearchResult
@@ -96,6 +98,37 @@ class AlbumDetailViewModel @Inject constructor(
     fun setSent(sent: SentFilter) { _filter.value = _filter.value.copy(sent = sent) }
 
     fun setSource(source: MediaSource?) { _filter.value = _filter.value.copy(sources = setOfNotNull(source)) }
+
+    /** 스크린샷류 앨범의 앱별 칩(A-04). 다른 앨범은 빈 목록. */
+    val appChips: StateFlow<List<AppChip>> = id.filterNotNull().flatMapLatest { albums.appChips(it) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    fun toggleApp(app: String) {
+        val apps = _filter.value.screenshotApps
+        _filter.value = _filter.value.copy(screenshotApps = if (app in apps) apps - app else apps + app)
+    }
+
+    /** "더 넣기" 추천(A-08): 내 앨범·장소 앨범만. 분석 전이면 빈 목록 → 섹션을 그리지 않는다. */
+    val fillSuggestions: StateFlow<List<MediaItem>> = album.flatMapLatest { a ->
+        val stored = a?.storedId()
+        if (a != null && stored != null && (a.type == AlbumType.USER || a.type == AlbumType.PLACE)) albums.fillSuggestions(stored) else flowOf(emptyList())
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    fun addSuggestions(refs: Collection<MediaRef>) = viewModelScope.launch {
+        val stored = album.value?.storedId() ?: return@launch
+        if (refs.isNotEmpty()) albums.add(stored, refs.toList())
+    }
+
+    /** 자동 앨범(검색 저장)의 질의(A-05). 자동 앨범이 아니면 null. */
+    val smartQuery: StateFlow<SearchQuery?> = album.mapLatest { a ->
+        if (a?.type == AlbumType.SMART) a.storedId()?.let { albums.smartQuery(it) } else null
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    fun updateSmartText(text: String) = viewModelScope.launch {
+        val stored = album.value?.storedId() ?: return@launch
+        val q = smartQuery.value ?: return@launch
+        albums.updateSmartQuery(stored, q.copy(text = text.trim()))
+    }
 
     private val _selection = MutableStateFlow(MediaSelection.EMPTY)
     val selection: StateFlow<MediaSelection> = _selection
