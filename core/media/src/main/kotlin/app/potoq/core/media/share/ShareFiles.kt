@@ -133,8 +133,20 @@ class ShareFiles @Inject constructor(@ApplicationContext private val context: Co
             } finally {
                 bitmap.recycle()
             }
+            // HEIC 는 ExifInterface 가 쓸 수 없어 다시 만든다(보안 리뷰 c2 #7). 위치 말고는 원본 EXIF 를 옮겨
+            // 찍은 날짜·카메라 정보가 남게 한다. 방향은 디코딩에서 이미 돌렸으므로 NORMAL.
+            runCatching { copyNonLocationExif(original, file) }
+                .onFailure { PotoqLog.w(MediaLog.MEDIA) { "exif copy failed id=${ref.id} cause=${it.javaClass.simpleName}" } }
         }
         return FileProvider.getUriForFile(context, authority, file)
+    }
+
+    private fun copyNonLocationExif(original: Uri, target: File) {
+        val src = context.contentResolver.openInputStream(original)?.use { ExifInterface(it) } ?: return
+        val dst = ExifInterface(target)
+        for (tag in KEPT_TAGS) src.getAttribute(tag)?.let { dst.setAttribute(tag, it) }
+        dst.setAttribute(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL.toString())
+        dst.saveAttributes()
     }
 
     /** 끝난 세션의 사본 삭제(보낸 뒤·앱 시작 시). */
@@ -160,6 +172,17 @@ class ShareFiles @Inject constructor(@ApplicationContext private val context: Co
         }
 
         private const val STRIP_MAX_SIDE = 4_096
+
+        /** 다시 만든 JPEG 로 옮기는 태그: 날짜·카메라·노출. 위치(GPS·XMP)·미리보기·제조사 메모는 옮기지 않는다. */
+        private val KEPT_TAGS = listOf(
+            ExifInterface.TAG_DATETIME, ExifInterface.TAG_DATETIME_ORIGINAL, ExifInterface.TAG_DATETIME_DIGITIZED,
+            ExifInterface.TAG_OFFSET_TIME, ExifInterface.TAG_OFFSET_TIME_ORIGINAL, ExifInterface.TAG_OFFSET_TIME_DIGITIZED,
+            ExifInterface.TAG_SUBSEC_TIME, ExifInterface.TAG_SUBSEC_TIME_ORIGINAL, ExifInterface.TAG_SUBSEC_TIME_DIGITIZED,
+            ExifInterface.TAG_MAKE, ExifInterface.TAG_MODEL, ExifInterface.TAG_LENS_MAKE, ExifInterface.TAG_LENS_MODEL,
+            ExifInterface.TAG_F_NUMBER, ExifInterface.TAG_EXPOSURE_TIME, ExifInterface.TAG_PHOTOGRAPHIC_SENSITIVITY,
+            ExifInterface.TAG_FOCAL_LENGTH, ExifInterface.TAG_FOCAL_LENGTH_IN_35MM_FILM, ExifInterface.TAG_FLASH,
+            ExifInterface.TAG_WHITE_BALANCE, ExifInterface.TAG_EXPOSURE_BIAS_VALUE, ExifInterface.TAG_COLOR_SPACE,
+        )
 
         private val GPS_TAGS = listOf(
             ExifInterface.TAG_GPS_VERSION_ID, ExifInterface.TAG_GPS_LATITUDE_REF, ExifInterface.TAG_GPS_LATITUDE,
