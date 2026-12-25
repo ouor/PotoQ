@@ -368,7 +368,8 @@ private fun BigNumberCard(label: String, amount: String, extra: @Composable () -
 @Composable
 fun NetworkLogScreen(nav: SettingsNav, viewModel: SettingsViewModel = hiltViewModel()) {
     val log by viewModel.log.collectAsStateWithLifecycle()
-    val received = log.sumOf { it.bytesReceived }
+    // 받은 합계 = 실제 전송만(2B-05). 리디렉션 응답은 다음 주소를 알려 줄 뿐이라 더하지 않는다.
+    val received = log.filterNot { it.isRedirect }.sumOf { it.bytesReceived }
     val sent = log.sumOf { it.bytesSent }
     val zone = ZoneId.systemDefault()
     val byDay = log.sortedByDescending { it.timestamp }.groupBy { Instant.ofEpochMilli(it.timestamp).atZone(zone).toLocalDate() }
@@ -418,7 +419,7 @@ private fun LogDetailSheet(e: NetworkLogEntry, onDismiss: () -> Unit) {
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
     val mono = MaterialTheme.typography.bodyMedium.copy(fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace)
     ConfirmSheet(
-        title = "${stringResource(R.string.nl_download)} · ${resultLabel(e.result)}",
+        title = "${stringResource(R.string.nl_download)} · ${if (e.isRedirect) stringResource(R.string.nl_redirect, e.httpStatus ?: 0) else resultLabel(e.result)}",
         subtitle = "${PotoqFormat.date(e.timestamp)} ${PotoqFormat.time(e.timestamp)}",
         onDismissRequest = onDismiss,
         body = {
@@ -440,7 +441,7 @@ private fun LogDetailSheet(e: NetworkLogEntry, onDismiss: () -> Unit) {
                     }
                 }
                 Spacer(Modifier.size(8.dp))
-                ModelFactRow(stringResource(R.string.nl_received), PotoqFormat.bytesExact(e.bytesReceived))
+                if (!e.isRedirect) ModelFactRow(stringResource(R.string.nl_received), PotoqFormat.bytesExact(e.bytesReceived))
                 ModelFactRow(stringResource(R.string.nl_sent), PotoqFormat.bytesExact(e.bytesSent))
             }
         },
@@ -449,11 +450,15 @@ private fun LogDetailSheet(e: NetworkLogEntry, onDismiss: () -> Unit) {
 
 @Composable
 private fun LogRow(e: NetworkLogEntry, onClick: () -> Unit) {
-    val (icon, tint, label) = when (e.result) {
-        NetworkResult.COMPLETED -> Triple(PotoqIcons.Done, MaterialTheme.colorScheme.tertiary, stringResource(R.string.nl_completed))
-        NetworkResult.RESUMED -> Triple(PotoqIcons.Done, MaterialTheme.colorScheme.tertiary, stringResource(R.string.nl_resumed))
-        NetworkResult.CANCELLED -> Triple(PotoqIcons.Paused, MaterialTheme.colorScheme.onSurfaceVariant, stringResource(R.string.nl_cancelled))
-        NetworkResult.FAILED -> Triple(PotoqIcons.Error, MaterialTheme.colorScheme.error, stringResource(R.string.nl_failed))
+    val (icon, tint, label) = when {
+        // 2B-05: 리디렉션 행은 "받은 데이터 0바이트" 대신 리디렉션 표지(→ 302)만.
+        e.isRedirect -> Triple(PotoqIcons.Chevron, MaterialTheme.colorScheme.onSurfaceVariant, stringResource(R.string.nl_redirect, e.httpStatus ?: 0))
+        else -> when (e.result) {
+            NetworkResult.COMPLETED -> Triple(PotoqIcons.Done, MaterialTheme.colorScheme.tertiary, stringResource(R.string.nl_completed))
+            NetworkResult.RESUMED -> Triple(PotoqIcons.Done, MaterialTheme.colorScheme.tertiary, stringResource(R.string.nl_resumed))
+            NetworkResult.CANCELLED -> Triple(PotoqIcons.Paused, MaterialTheme.colorScheme.onSurfaceVariant, stringResource(R.string.nl_cancelled))
+            NetworkResult.FAILED -> Triple(PotoqIcons.Error, MaterialTheme.colorScheme.error, stringResource(R.string.nl_failed))
+        }
     }
     LogItem(
         icon = icon,
@@ -461,7 +466,11 @@ private fun LogRow(e: NetworkLogEntry, onClick: () -> Unit) {
         onClick = onClick,
         title = "${stringResource(R.string.nl_download)} · $label",
         line1 = "${PotoqFormat.time(e.timestamp)} · ${e.host}",
-        line2 = stringResource(R.string.nl_legend, PotoqFormat.bytesExact(e.bytesReceived), PotoqFormat.bytesExact(e.bytesSent)),
+        line2 = if (e.isRedirect) {
+            stringResource(R.string.nl_sent_only, PotoqFormat.bytesExact(e.bytesSent))
+        } else {
+            stringResource(R.string.nl_legend, PotoqFormat.bytesExact(e.bytesReceived), PotoqFormat.bytesExact(e.bytesSent))
+        },
     )
 }
 
@@ -536,3 +545,6 @@ private fun ModelFactRow(label: String, value: String) {
         )
     }
 }
+
+/** 3xx 응답: 내용 없이 다음 주소만 알려 준 요청(GitHub 릴리스 → release-assets). */
+internal val NetworkLogEntry.isRedirect: Boolean get() = httpStatus in 300..399
