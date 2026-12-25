@@ -4,13 +4,8 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.paging.PagingData
 import androidx.paging.cachedIn
-import app.potoq.core.domain.AlbumRepository
-import app.potoq.core.domain.BasketRepository
 import app.potoq.core.domain.CleanupRepository
-import app.potoq.core.domain.MediaActions
 import app.potoq.core.domain.SettingsRepository
-import app.potoq.core.domain.usecase.ShareUseCase
-import app.potoq.core.domain.usecase.TrashWithWarningsUseCase
 import app.potoq.core.model.CandidateParams
 import app.potoq.core.model.CleanupCard
 import app.potoq.core.model.CleanupKind
@@ -49,14 +44,12 @@ data class CandidatePick(val allMode: Boolean, val toggled: Map<MediaRef, Long> 
 class CleanupListViewModel @Inject constructor(
     private val cleanup: CleanupRepository,
     settings: SettingsRepository,
-    basket: BasketRepository,
-    actions: MediaActions,
-    albums: AlbumRepository,
-    trashWithWarnings: TrashWithWarningsUseCase,
-    share: ShareUseCase,
+    val selectionActions: SelectionActions,
 ) : ViewModel() {
 
-    val selectionActions = SelectionActions(basket, actions, albums, trashWithWarnings, share).also { it.attach(viewModelScope) }
+    init {
+        selectionActions.attach(viewModelScope)
+    }
 
     private val kind = MutableStateFlow<CleanupKind?>(null)
 

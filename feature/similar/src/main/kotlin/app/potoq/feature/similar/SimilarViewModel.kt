@@ -2,14 +2,10 @@ package app.potoq.feature.similar
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import app.potoq.core.domain.AlbumRepository
 import app.potoq.core.domain.AnalysisRepository
 import app.potoq.core.domain.BasketRepository
-import app.potoq.core.domain.MediaActions
 import app.potoq.core.domain.ModelRepository
 import app.potoq.core.domain.SimilarRepository
-import app.potoq.core.domain.usecase.ShareUseCase
-import app.potoq.core.domain.usecase.TrashWithWarningsUseCase
 import app.potoq.core.model.AnalysisStatus
 import app.potoq.core.model.MediaItem
 import app.potoq.core.model.MediaRef
@@ -39,13 +35,12 @@ class SimilarViewModel @Inject constructor(
     private val analysis: AnalysisRepository,
     private val models: ModelRepository,
     private val basket: BasketRepository,
-    albums: AlbumRepository,
-    actions: MediaActions,
-    trashWithWarnings: TrashWithWarningsUseCase,
-    share: ShareUseCase,
+    val selectionActions: SelectionActions,
 ) : ViewModel() {
 
-    val selectionActions = SelectionActions(basket, actions, albums, trashWithWarnings, share).also { it.attach(viewModelScope) }
+    init {
+        selectionActions.attach(viewModelScope)
+    }
 
     private var basis: SimilarBasis? = null
     private val _result = MutableStateFlow<SimilarResult?>(null)

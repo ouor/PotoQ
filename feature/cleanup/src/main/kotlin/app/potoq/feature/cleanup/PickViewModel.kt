@@ -2,11 +2,7 @@ package app.potoq.feature.cleanup
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import app.potoq.core.domain.AlbumRepository
-import app.potoq.core.domain.BasketRepository
 import app.potoq.core.domain.CleanupRepository
-import app.potoq.core.domain.MediaActions
-import app.potoq.core.domain.usecase.ShareUseCase
 import app.potoq.core.domain.usecase.TrashChoice
 import app.potoq.core.domain.usecase.TrashPlan
 import app.potoq.core.domain.usecase.TrashWithWarningsUseCase
@@ -41,13 +37,12 @@ private data class Decision(val ref: MediaRef, val keep: Boolean)
 class PickViewModel @Inject constructor(
     private val cleanup: CleanupRepository,
     private val trashWithWarnings: TrashWithWarningsUseCase,
-    basket: BasketRepository,
-    actions: MediaActions,
-    albums: AlbumRepository,
-    share: ShareUseCase,
+    val selectionActions: SelectionActions,
 ) : ViewModel() {
 
-    val selectionActions = SelectionActions(basket, actions, albums, trashWithWarnings, share).also { it.attach(viewModelScope) }
+    init {
+        selectionActions.attach(viewModelScope)
+    }
 
     /** 들어올 때의 묶음 순서("묶음 3 / 41" 의 분모). 정리한 묶음이 사라져도 번호는 그대로. */
     private val _order = MutableStateFlow<List<Long>>(emptyList())
@@ -194,8 +189,8 @@ class PickViewModel @Inject constructor(
         val bytes = g.members.filter { it.item.ref in rest }.sumOf { it.item.sizeBytes }
         viewModelScope.launch {
             val r = cleanup.apply(g.id, keep)
-            selectionActions.handleResult(r, rest)
-            if (r is app.potoq.core.model.ActionResult.Done || r is app.potoq.core.model.ActionResult.NeedsUserConfirmation) {
+            // 시스템 확인이 필요하면 승인된 뒤(Done)에만 용량을 더하고 넘어간다. 거절하면 이 묶음에 그대로 남는다.
+            selectionActions.handleResult(r, rest) {
                 _freed.update { it + bytes }
                 skip()
             }

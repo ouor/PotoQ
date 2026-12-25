@@ -2,13 +2,8 @@ package app.potoq.feature.similar
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import app.potoq.core.domain.AlbumRepository
-import app.potoq.core.domain.BasketRepository
 import app.potoq.core.domain.CleanupRepository
 import app.potoq.core.domain.LibraryRepository
-import app.potoq.core.domain.MediaActions
-import app.potoq.core.domain.usecase.ShareUseCase
-import app.potoq.core.domain.usecase.TrashWithWarningsUseCase
 import app.potoq.core.model.MediaItem
 import app.potoq.core.model.MediaRef
 import app.potoq.core.ui.selection.SelectionActions
@@ -33,14 +28,12 @@ data class CompareArgs(val refs: List<MediaRef>, val pickGroupId: Long?)
 class CompareViewModel @Inject constructor(
     private val library: LibraryRepository,
     private val cleanup: CleanupRepository,
-    basket: BasketRepository,
-    actions: MediaActions,
-    albums: AlbumRepository,
-    trashWithWarnings: TrashWithWarningsUseCase,
-    share: ShareUseCase,
+    val selectionActions: SelectionActions,
 ) : ViewModel() {
 
-    val selectionActions = SelectionActions(basket, actions, albums, trashWithWarnings, share).also { it.attach(viewModelScope) }
+    init {
+        selectionActions.attach(viewModelScope)
+    }
 
     private val args = MutableStateFlow<CompareArgs?>(null)
 
