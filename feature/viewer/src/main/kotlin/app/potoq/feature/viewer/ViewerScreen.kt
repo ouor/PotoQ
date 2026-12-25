@@ -511,15 +511,14 @@ private fun ZoomablePhoto(
 }
 
 /**
- * 원본 픽셀 대비 배율(리뷰 9). telephoto 의 콘텐츠 크기는 서브샘플링이 되면 원본, 안 되면(DNG·GIF 등) Coil 이 줄여 읽은
- * 비트맵이라, 원본 긴 변([originalLongPx], MediaItem 폭·높이)으로 고쳐 계산한다. 원본을 모르면 null.
+ * 원본 픽셀 대비 배율(리뷰 9): 화면에 그려진 사진의 긴 변(transformedContentBounds) / 원본 긴 변(MediaItem 폭·높이).
+ * 디코딩한 비트맵 크기나 콘텐츠 레이아웃 크기와 무관하다(줄여 읽은 비트맵·가짜 이미지·서브샘플링 모두 같은 답).
+ * 원본을 모르거나 아직 배치 전이면 null.
  */
 private fun ZoomableState.originalScale(originalLongPx: Int?): Float? {
-    val t = contentTransformation
-    if (!t.isSpecified || originalLongPx == null || originalLongPx <= 0) return null
-    val contentLong = maxOf(t.contentSize.width, t.contentSize.height)
-    if (contentLong <= 0f) return null
-    return t.scale.scaleX * contentLong / originalLongPx
+    if (!contentTransformation.isSpecified) return null
+    val r = transformedContentBounds
+    return ZoomMath.originalScale(maxOf(r.width, r.height), originalLongPx)
 }
 
 /**
@@ -532,9 +531,7 @@ private class FitOrActualSize(private val originalLongPx: Int?) : DoubleClickToZ
             state.resetZoom()
             return
         }
-        val atFit = state.originalScale(originalLongPx) // 지금(맞춤) 원본 대비 배율
-        val actual = if (atFit != null && atFit > 0f) 1f / atFit else null
-        val target = (if (actual == null || actual <= 1.05f) 2f else actual).coerceAtMost(state.zoomSpec.maxZoomFactor)
+        val target = ZoomMath.doubleTapZoom(state.originalScale(originalLongPx), state.zoomSpec.maxZoomFactor)
         state.zoomTo(zoomFactor = target, centroid = centroid)
     }
 }
@@ -548,13 +545,15 @@ private fun ZoomPercent(state: ZoomableState, originalLongPx: Int?, modifier: Mo
     if (originalLongPx == null) return
     val percent by remember(state, originalLongPx) {
         derivedStateOf {
-            if ((state.zoomFraction ?: 0f) <= 0.01f) null else state.originalScale(originalLongPx)?.let { (it * 100f).roundToInt() }
+            ZoomMath.percent((state.zoomFraction ?: 0f) > 0.01f, state.originalScale(originalLongPx))
         }
     }
     var visible by remember { mutableStateOf(false) }
     LaunchedEffect(state, originalLongPx) {
         snapshotFlow { percent }.collectLatest { p ->
             if (p == null) { visible = false; return@collectLatest }
+            // 디버그 logcat(Potoq/Viewer): QA 가 화면 없이 표지가 떴는지 본다. 숫자만.
+            if (!visible) app.potoq.core.common.log.PotoqLog.d("Viewer") { "zoom badge $p% original=${originalLongPx}px" }
             visible = true
             kotlinx.coroutines.delay(1_000)
             visible = false
