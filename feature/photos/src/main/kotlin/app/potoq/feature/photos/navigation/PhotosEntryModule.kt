@@ -9,7 +9,6 @@ import app.potoq.core.navigation.AlbumDetailKey
 import app.potoq.core.navigation.CompareKey
 import app.potoq.core.navigation.EntryProviderInstaller
 import app.potoq.core.navigation.PhotosKey
-import app.potoq.core.navigation.PickKey
 import app.potoq.core.navigation.SearchKey
 import app.potoq.core.navigation.SettingsKey
 import app.potoq.core.navigation.SimilarKey
@@ -42,7 +41,6 @@ object PhotosEntryModule {
                     openArchive = { navigator.navigate(AlbumDetailKey(AlbumId.Basic(BasicAlbum.ARCHIVE).encode())) },
                     openSimilar = { navigator.navigate(SimilarKey(MediaRefs.encode(it))) },
                     openCompare = { navigator.navigate(CompareKey(MediaRefs.encode(it))) },
-                    openDayPick = { navigator.navigate(PickKey(PickKey.DAY, it)) },
                     scrollToTop = remember(navigator) { navigator.tabSignals.filter { it == PhotosKey }.map { } },
                 ),
             )

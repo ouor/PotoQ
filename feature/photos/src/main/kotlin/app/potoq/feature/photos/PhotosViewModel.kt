@@ -6,7 +6,6 @@ import androidx.lifecycle.viewModelScope
 import androidx.paging.PagingData
 import androidx.paging.cachedIn
 import app.potoq.core.domain.AnalysisRepository
-import app.potoq.core.domain.CleanupRepository
 import app.potoq.core.domain.LibraryRepository
 import app.potoq.core.domain.MediaActions
 import app.potoq.core.domain.ModelRepository
@@ -36,7 +35,6 @@ import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import java.time.LocalDate
 import javax.inject.Inject
 
 @HiltViewModel
@@ -48,7 +46,6 @@ class PhotosViewModel @Inject constructor(
     private val actions: MediaActions,
     private val permissions: PermissionState,
     private val selectAllInDay: SelectAllInDayUseCase,
-    private val cleanup: CleanupRepository,
     /** 선택 동작 공통 흐름(지우기 전 경고·시스템 확인·되돌리기·앨범에). 성공은 Done 하나뿐. */
     val actionsFlow: SelectionActions,
     /** 사용 기록(ADR-0012, 디버그만). SelectionActions 가 남기는 공통 동작은 여기서 다시 남기지 않는다. */
@@ -101,19 +98,6 @@ class PhotosViewModel @Inject constructor(
     }
 
     /** "오늘 찍은 사진 고르기": 오늘 사진이 2장 이상일 때만 (묶음 id, 장수). 없으면 null → 칩을 그리지 않는다. */
-    private val today = MutableStateFlow(LocalDate.now())
-
-    /** 화면이 자정·시간 변경을 알려 준다(`rememberToday`). */
-    fun setToday(date: LocalDate) {
-        today.value = date
-    }
-
-    val todayPick: StateFlow<Pair<Long, Int>?> = combine(layout, today) { l, d -> l to d }.mapLatest { (l, d) ->
-        val today = d.year * 10000 + d.monthValue * 100 + d.dayOfMonth
-        val count = if (l != null && l.days.isNotEmpty() && l.days[0] == today) l.counts[0] else 0
-        // 칩 숫자 = 열었을 때 보게 될 고르기 묶음 장수(보호·즐겨찾기 사진은 빠진다).
-        if (count < 2) null else cleanup.dayPickGroup(today)?.let { id -> cleanup.group(id).first()?.members?.size?.takeIf { it >= 2 }?.let { id to it } }
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     init {
         actionsFlow.attach(viewModelScope)

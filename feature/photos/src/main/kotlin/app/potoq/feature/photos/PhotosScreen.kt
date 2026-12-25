@@ -22,7 +22,6 @@ import app.potoq.core.designsystem.component.EmptyState
 import app.potoq.core.designsystem.component.MenuAction
 import app.potoq.core.designsystem.component.OverflowMenu
 import app.potoq.core.designsystem.component.PermissionCard
-import app.potoq.core.designsystem.component.QuickChip
 import app.potoq.core.designsystem.component.PotoqTopBar
 import app.potoq.core.designsystem.component.SegmentedToggle
 import app.potoq.core.designsystem.component.SelectionActionBar
@@ -37,7 +36,6 @@ import app.potoq.core.ui.R as UiR
 import app.potoq.core.ui.permission.rememberManageMediaPrompt
 import app.potoq.core.ui.selection.SelectionEffects
 import app.potoq.core.ui.common.HideAppBottomBar
-import app.potoq.core.ui.common.rememberToday
 import app.potoq.core.ui.format.PotoqFormat
 import app.potoq.core.ui.grid.MediaGrid
 import app.potoq.core.ui.permission.MediaLocationAccessEffect
@@ -58,7 +56,6 @@ data class PhotosNav(
     val openArchive: () -> Unit,
     val openSimilar: (List<MediaRef>) -> Unit,
     val openCompare: (List<MediaRef>) -> Unit,
-    val openDayPick: (groupId: Long) -> Unit = {},
     /** 사진 탭을 다시 눌렀을 때(탭 신호) → 맨 위로. */
     val scrollToTop: Flow<Unit> = emptyFlow(),
 )
@@ -77,9 +74,6 @@ fun PhotosScreen(nav: PhotosNav, viewModel: PhotosViewModel = hiltViewModel()) {
     val selection by viewModel.selection.collectAsStateWithLifecycle()
     val selectionMode by viewModel.selectionMode.collectAsStateWithLifecycle()
     val selectionBytes by viewModel.selectionBytes.collectAsStateWithLifecycle()
-    val todayPick by viewModel.todayPick.collectAsStateWithLifecycle()
-    val today by rememberToday()
-    LaunchedEffect(today) { viewModel.setToday(today) }
     val rows = viewModel.timeline.collectAsLazyPagingItems()
     val gridState = rememberLazyGridState()
     val context = LocalContext.current
@@ -155,8 +149,6 @@ fun PhotosScreen(nav: PhotosNav, viewModel: PhotosViewModel = hiltViewModel()) {
                         access = access,
                         count = currentLayout.mediaCount,
                         banner = banner,
-                        todayPick = todayPick,
-                        onTodayPick = nav.openDayPick,
                         onAllowAll = permission::request,
                         actions = StatusBannerActions(
                             onOpen = nav.openAnalysisSettings,
@@ -197,12 +189,10 @@ private fun topContent(
     access: AccessLevel?,
     count: Int,
     banner: app.potoq.core.ui.status.StatusBannerKind?,
-    todayPick: Pair<Long, Int>?,
-    onTodayPick: (Long) -> Unit,
     onAllowAll: () -> Unit,
     actions: StatusBannerActions,
 ): (@Composable () -> Unit)? {
-    if (access != AccessLevel.PARTIAL && banner == null && todayPick == null) return null
+    if (access != AccessLevel.PARTIAL && banner == null) return null
     return {
         Column(
             Modifier.padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 4.dp),
@@ -216,9 +206,6 @@ private fun topContent(
                 )
             } else if (banner != null) {
                 StatusBanner(banner, actions)
-            }
-            todayPick?.let { (groupId, n) ->
-                QuickChip(stringResource(R.string.photos_today_pick, PotoqFormat.photos(n)), PotoqIcons.Keep, { onTodayPick(groupId) })
             }
         }
     }
