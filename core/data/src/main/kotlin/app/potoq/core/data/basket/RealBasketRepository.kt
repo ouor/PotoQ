@@ -13,6 +13,7 @@ import app.potoq.core.database.write
 import app.potoq.core.domain.AlbumRepository
 import app.potoq.core.domain.BasketRepository
 import app.potoq.core.media.share.PdfBuilder
+import app.potoq.core.media.share.PreparedCache
 import app.potoq.core.media.share.ShareFiles
 import app.potoq.core.model.ActionResult
 import app.potoq.core.model.FailReason
@@ -53,6 +54,7 @@ class RealBasketRepository @Inject constructor(
     private val albums: dagger.Lazy<AlbumRepository>,
     private val shareFiles: ShareFiles,
     private val pdf: PdfBuilder,
+    private val preparedCache: PreparedCache,
     private val clock: Clock,
     @ApplicationScope private val scope: CoroutineScope,
 ) : BasketRepository {
@@ -144,6 +146,7 @@ class RealBasketRepository @Inject constructor(
         listenChosen()
         val id = sessionIds.incrementAndGet()
         val prepared = shareFiles.prepare(id, refs, stripLocation, target?.packageName)
+        prepared.sessionDir?.let { preparedCache.prune(keep = it) } ?: preparedCache.prune()
         ShareSession(id, refs, stripLocation, PlatformRequest(prepared.intent)).also { if (target == null) sessions[id] = it }
     }
 
@@ -152,7 +155,7 @@ class RealBasketRepository @Inject constructor(
         val now = clock.nowMs()
         val sigs = session.refs.map { it.id }.chunked(900).flatMap { media.byIds(it) }.associate { it.id to it.mediaSig }
         sent.insert(session.refs.filter { it.id in sigs }.map { SentRecordEntity(mediaId = it.id, mediaSig = sigs[it.id], targetPackage = target.packageName, targetLabel = target.label, sentAt = now) })
-        // 받는 앱이 파일을 다 읽을 시간을 준 뒤 사본 정리는 다음 앱 시작 때(cleanStale) — 지금 지우면 전송이 끊길 수 있다.
+        // 사본은 바로 지우지 않는다(받는 앱이 아직 읽는 중일 수 있다). 24 시간·250 MB 규칙으로 PreparedCache 가 정리한다(S2-28).
     }
 
     override fun recentTargets(): Flow<List<ShareTarget>> =
@@ -165,6 +168,7 @@ class RealBasketRepository @Inject constructor(
         val id = "p${clock.nowMs()}"
         onProgress(PdfProgress(0, refs.size))
         val file = pdf.build(id, refs) { done -> onProgress(PdfProgress(done, refs.size)) }
+        preparedCache.prune(keep = file)
         PdfFile(id, name.ifBlank { "basket" }.let { if (it.endsWith(".pdf")) it else "$it.pdf" }, refs.size, file.length())
     }
 
@@ -180,9 +184,4 @@ class RealBasketRepository @Inject constructor(
         ShareSession(id, emptyList(), false, PlatformRequest(intent))
     }
 
-    /** 앱 시작 시: 지난 공유 사본·PDF 정리(4.3 cacheDir/share, pdf). */
-    fun cleanStale() {
-        shareFiles.clean()
-        pdf.clean()
-    }
 }

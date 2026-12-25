@@ -41,7 +41,8 @@ class ShareFiles @Inject constructor(@ApplicationContext private val context: Co
     private val authority get() = "${context.packageName}.potoq.share"
     private val shareRoot get() = File(context.cacheDir, "share")
 
-    class Prepared(val intent: Intent, val unstrippedVideos: Int)
+    /** [sessionDir] = 위치를 뺀 사본 폴더(없으면 null). 정리([PreparedCache])에서 방금 것은 남긴다. */
+    class Prepared(val intent: Intent, val unstrippedVideos: Int, val sessionDir: File? = null)
 
     /** [targetPackage] 가 있으면 선택기 없이 그 앱으로(최근 보낸 앱 바로가기). */
     fun prepare(sessionId: Long, refs: List<MediaRef>, stripLocation: Boolean, targetPackage: String? = null): Prepared {
@@ -72,7 +73,8 @@ class ShareFiles @Inject constructor(@ApplicationContext private val context: Co
             "share session=$sessionId n=${refs.size} stripLocation=$stripLocation unstrippedVideos=$videos" +
                 " direct=${targetPackage != null} ${(System.nanoTime() - started) / 1_000_000}ms"
         }
-        return Prepared(if (targetPackage != null) send.setPackage(targetPackage) else chooser(sessionId, send), videos)
+        val dir = File(shareRoot, sessionId.toString()).takeIf { it.exists() }
+        return Prepared(if (targetPackage != null) send.setPackage(targetPackage) else chooser(sessionId, send), videos, dir)
     }
 
     /** 파일 하나(PDF 등) 공유. */
