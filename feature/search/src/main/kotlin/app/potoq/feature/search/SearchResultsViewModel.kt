@@ -94,7 +94,7 @@ class SearchResultsViewModel @Inject constructor(
                     usage.search(
                         kind = if (r.query.text.isBlank()) "filter" else if (r.semanticAvailable) "semantic" else "text_only",
                         query = r.query.text,
-                        results = r.count + r.others.size,
+                        results = r.count, // S2-01: 보이는 결과 수(접힌 결과 제외)
                         ms = System.currentTimeMillis() - queryStartedAt,
                     )
                 }
@@ -277,9 +277,12 @@ internal fun stabilize(base: SearchResult, latest: SearchResult?): SearchResult 
     latest.groups.forEach { g -> g.hits.forEach { now[it.item.ref] = it } }
     latest.others.forEach { now[it.item.ref] = it }
     fun keep(h: app.potoq.core.model.SearchHit) = now[h.item.ref]?.let { h.copy(item = it.item, snippet = it.snippet ?: h.snippet) }
+    val others = base.others.mapNotNull(::keep)
     return base.copy(
         groups = base.groups.mapNotNull { g -> g.hits.mapNotNull(::keep).takeIf { it.isNotEmpty() }?.let { g.copy(hits = it) } },
-        others = base.others.mapNotNull(::keep),
+        others = others,
+        // 접힌 결과 장수(S2-01): 지워진 만큼만 뺀다(목록은 잘려 있을 수 있다).
+        otherCount = (base.otherCount - (base.others.size - others.size)).coerceAtLeast(others.size),
         coverage = latest.coverage,
         semanticAvailable = latest.semanticAvailable,
     )

@@ -324,7 +324,7 @@ fun SearchResultsScreen(initial: SearchQuery, nav: SearchResultsNav, viewModel: 
                     if (r.others.isNotEmpty()) {
                         fullSpan("more") {
                             MoreResultsRow(
-                                stringResource(R.string.more_results, PotoqFormat.photos(r.others.size)),
+                                stringResource(R.string.more_results, PotoqFormat.photos(r.otherCount)),
                                 viewModel::toggleOthers,
                                 Modifier.padding(16.dp),
                             )

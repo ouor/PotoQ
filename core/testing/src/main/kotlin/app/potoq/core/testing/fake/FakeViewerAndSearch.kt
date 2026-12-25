@@ -170,7 +170,8 @@ class FakeSearchRepository @Inject constructor(private val world: FakeWorld) : S
             SearchGroup(day, list.sortedByDescending { it.score }, list.maxOf { it.score })
         }.let { g -> if (query.sort == SearchSort.RELEVANCE && query.text.isNotBlank()) g.sortedByDescending { it.bestScore } else g.sortedByDescending { it.dayKey } }
         val phase = if (semanticDone || !semanticAvailable) SearchPhase.COMPLETE else SearchPhase.PARTIAL
-        return SearchResult(query, phase, groups, others.sortedByDescending { it.score }.take(300), coverage, semanticAvailable)
+        // 목록은 300장까지만 싣고, 장수는 전체(S2-01 otherCount).
+        return SearchResult(query, phase, groups, others.sortedByDescending { it.score }.take(300), coverage, semanticAvailable, otherCount = others.size)
     }
 
     override fun search(query: SearchQuery): Flow<SearchResult> = world.both.flatMapLatest { (s, _) ->
