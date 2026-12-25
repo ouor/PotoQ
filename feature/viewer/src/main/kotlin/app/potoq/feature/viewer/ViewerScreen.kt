@@ -125,8 +125,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 import me.saket.telephoto.zoomable.ZoomSpec
-import kotlinx.coroutines.flow.collectLatest
-import androidx.compose.runtime.derivedStateOf
+import androidx.compose.ui.platform.testTag
 import androidx.compose.foundation.layout.statusBarsPadding
 import kotlin.math.roundToInt
 import androidx.compose.ui.geometry.Offset
@@ -190,6 +189,8 @@ private fun ViewerContent(nav: ViewerNav, viewModel: ViewerViewModel, tapped: Me
     // 페이저가 지금 보여 주는 사진과 넘기는 중인지(리뷰 6): 넘기는 동안이나 item(DB 왕복)이 아직 앞 사진이면
     // 지우기·표지 같은 동작을 받지 않는다(화면엔 새 사진인데 앞 사진에 걸리지 않게).
     var pagerRef by remember { mutableStateOf<MediaRef?>(null) }
+    // 지금 페이지의 확대 비율(%). 표지는 페이저 밖 겹에서 그린다(B-M7).
+    var zoomPercent by remember { mutableStateOf<Int?>(null) }
     var pagerMoving by remember { mutableStateOf(false) }
 
     val launcher = rememberPlatformRequestLauncher { }
@@ -255,6 +256,7 @@ private fun ViewerContent(nav: ViewerNav, viewModel: ViewerViewModel, tapped: Me
                     .distinctUntilChanged()
                     .collect { ref -> if (ref != null) viewModel.onPage(ref) }
             }
+            LaunchedEffect(pager.settledPage) { zoomPercent = null }
             LaunchedEffect(pager, pages) {
                 snapshotFlow { pager.isScrollInProgress to pages.itemSnapshotList.getOrNull(pager.currentPage)?.ref }
                     .collect { (moving, ref) -> pagerMoving = moving; pagerRef = ref }
@@ -295,6 +297,7 @@ private fun ViewerContent(nav: ViewerNav, viewModel: ViewerViewModel, tapped: Me
                         onZoomedChange = { if (pager.settledPage == index) zoomed = it },
                         current = pager.currentPage == index,
                         originalLongPx = maxOf(page.width, page.height).takeIf { it > 0 },
+                        onZoomPercent = { if (pager.settledPage == index) zoomPercent = it },
                     )
                 }
             }
@@ -315,6 +318,8 @@ private fun ViewerContent(nav: ViewerNav, viewModel: ViewerViewModel, tapped: Me
         }
 
         }
+
+        ZoomBadge(zoomPercent, Modifier.align(Alignment.TopCenter))
 
         val m = motion
         val motionRef = playingMotion
@@ -470,6 +475,8 @@ private fun ZoomablePhoto(
     current: Boolean = true,
     /** 원본 긴 변(px). 모르면 null: 1:1 단계와 % 표지 없음. */
     originalLongPx: Int? = null,
+    /** 확대 비율(%) 알림. 확대 안 했거나 모르면 null. */
+    onZoomPercent: (Int?) -> Unit = {},
 ) {
     val context = LocalContext.current
     val zoomState = rememberZoomableState(zoomSpec = ZoomSpec(maxZoomFactor = 8f))
@@ -502,7 +509,7 @@ private fun ZoomablePhoto(
         onClick = { onTap() },
         onDoubleClick = remember(originalLongPx) { FitOrActualSize(originalLongPx) },
     )
-    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) { ZoomPercent(zoomState, originalLongPx) }
+    ZoomPercentReporter(zoomState, originalLongPx, onZoomPercent)
     if (failed) {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             Icon(PotoqIcons.BrokenImage, null, tint = Color.White, modifier = Modifier.size(56.dp))
@@ -537,27 +544,39 @@ private class FitOrActualSize(private val originalLongPx: Int?) : DoubleClickToZ
 }
 
 /**
- * 확대 비율 표지: 확대가 바뀌는 동안과 그 뒤 1초만. 숫자는 원본 픽셀 대비(100% = 원본 크기). 원본을 모르면 그리지 않는다.
- * 핀치 중 매 프레임 다시 그리지 않게(리뷰 15): 효과 하나가 값의 흐름을 모으고, 숫자는 바뀔 때만 이 작은 범위가 다시 그린다.
+ * 확대 비율(%)을 화면 쪽에 알린다. 표지 자체는 뷰어 맨 위 겹(페이저 밖, [ZoomBadge])이 그린다(B-M7: 페이지 안에 두면
+ * 확대한 사진 겹에 가려 보이지 않았다). 원본을 모르면 알리지 않는다. 숫자가 바뀔 때만 알린다.
  */
 @Composable
-private fun ZoomPercent(state: ZoomableState, originalLongPx: Int?, modifier: Modifier = Modifier) {
+private fun ZoomPercentReporter(state: ZoomableState, originalLongPx: Int?, onPercent: (Int?) -> Unit) {
     if (originalLongPx == null) return
-    val percent by remember(state, originalLongPx) {
-        derivedStateOf {
-            ZoomMath.percent((state.zoomFraction ?: 0f) > 0.01f, state.originalScale(originalLongPx))
-        }
-    }
-    var visible by remember { mutableStateOf(false) }
+    val currentOnPercent by rememberUpdatedState(onPercent)
     LaunchedEffect(state, originalLongPx) {
-        snapshotFlow { percent }.collectLatest { p ->
-            if (p == null) { visible = false; return@collectLatest }
-            // 디버그 logcat(Potoq/Viewer): QA 가 화면 없이 표지가 떴는지 본다. 숫자만.
-            if (!visible) app.potoq.core.common.log.PotoqLog.d("Viewer") { "zoom badge $p% original=${originalLongPx}px" }
-            visible = true
-            kotlinx.coroutines.delay(1_000)
-            visible = false
-        }
+        snapshotFlow { ZoomMath.percent((state.zoomFraction ?: 0f) > 0.01f, state.originalScale(originalLongPx)) }
+            .distinctUntilChanged()
+            .collect { currentOnPercent(it) }
+    }
+}
+
+/** 확대 비율 표지 시험용 태그(androidTest). */
+internal const val ZOOM_BADGE_TAG = "zoom_badge"
+
+/**
+ * 확대 비율 표지: 숫자가 바뀌는 동안과 그 뒤 1초만. 뷰어 맨 위 겹에서 위 막대 바로 아래.
+ * 숫자는 원본 픽셀 대비(100% = 원본 크기). null 이면 숨긴다.
+ */
+@Composable
+internal fun ZoomBadge(percent: Int?, modifier: Modifier = Modifier) {
+    var visible by remember { mutableStateOf(false) }
+    var shown by remember { mutableStateOf(percent ?: 100) }
+    LaunchedEffect(percent) {
+        if (percent == null) { visible = false; return@LaunchedEffect }
+        // 디버그 logcat(Potoq/Viewer): QA 가 화면 없이 표지가 떴는지 본다. 숫자만.
+        if (!visible) app.potoq.core.common.log.PotoqLog.d("Viewer") { "zoom badge $percent%" }
+        shown = percent
+        visible = true
+        kotlinx.coroutines.delay(1_000)
+        visible = false
     }
     androidx.compose.animation.AnimatedVisibility(
         visible = visible,
@@ -566,10 +585,11 @@ private fun ZoomPercent(state: ZoomableState, originalLongPx: Int?, modifier: Mo
         modifier = modifier.statusBarsPadding().padding(top = 72.dp),
     ) {
         Text(
-            "${percent ?: 100}%",
+            "$shown%",
             color = Color.White,
             style = MaterialTheme.typography.labelLarge,
             modifier = Modifier
+                .testTag(ZOOM_BADGE_TAG)
                 .clip(CircleShape)
                 .background(Color.Black.copy(alpha = 0.6f))
                 .padding(horizontal = 12.dp, vertical = 6.dp),

@@ -9,4 +9,9 @@ dependencies {
     implementation(libs.androidx.media3.ui.compose)
     // 뷰어 진입 전환(NavDisplay.transitionSpec 메타데이터). :app 이 이미 쓰는 라이브러리라 앱 클래스패스는 그대로.
     implementation(libs.androidx.navigation3.ui)
+    // 확대 비율 표지 Compose UI 시험(B-M7). 시험 APK 에만 들어간다(앱 클래스패스·매니페스트 그대로).
+    androidTestImplementation(libs.androidx.compose.ui.test.junit4)
+    androidTestImplementation(libs.androidx.compose.ui.test.manifest)
+    androidTestImplementation(libs.androidx.test.ext.junit)
+    androidTestImplementation(libs.androidx.test.runner)
 }
