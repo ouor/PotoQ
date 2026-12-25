@@ -67,7 +67,7 @@ interface IndexDao {
     @Query("SELECT * FROM media_features WHERE media_id IN (:mediaIds)")
     suspend fun features(mediaIds: List<Long>): List<MediaFeaturesEntity>
 
-    @Query("UPDATE media_features SET dhash = NULL, sharpness = NULL, luma_mean = NULL, luma_std = NULL, text_score = NULL, category = NULL, category_score = NULL WHERE media_id IN (:mediaIds)")
+    @Query("UPDATE media_features SET dhash = NULL, sharpness = NULL, luma_mean = NULL, luma_std = NULL, text_score = NULL, category = NULL, category_score = NULL, geo_ver = NULL, geo_lat_e7 = NULL, geo_lon_e7 = NULL WHERE media_id IN (:mediaIds)")
     suspend fun clearFeatures(mediaIds: List<Long>)
 
     // ---- ocr_text / search_fts ----
