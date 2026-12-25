@@ -177,8 +177,7 @@ class SearchResultsViewModel @Inject constructor(
 
     private fun apply(next: SearchQuery) {
         if (next == _query.value) return
-        _base.value = null
-        latest.value = null
+        // 2B-22: 새 결과가 올 때까지 직전 결과를 그대로 둔다(빈 화면 프레임 없음). 첫 방출이 오면 질의가 달라 기준이 바뀐다.
         queryStartedAt = System.currentTimeMillis()
         usage.action("search_change")
         _query.value = next
