@@ -37,7 +37,7 @@
     <string name="pick_grid">모아 보기</string>
     <string name="pick_single">한 장씩</string>
     <string name="pick_compare">비교</string>
-    <string name="pick_skip">건너뛰기</string>
+    <string name="pick_finish">끝내기</string>
     <string name="pick_keep">남기기</string>
     <string name="pick_discard">지우기</string>
     <string name="pick_undo">되돌리기</string>

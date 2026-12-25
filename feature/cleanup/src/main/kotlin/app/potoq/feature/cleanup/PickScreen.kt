@@ -80,7 +80,7 @@ data class PickNav(
 
 /**
  * SC-12 고르기: [x] "묶음 3 / 41" (날짜·시간 · 8장) ‹ › / 모아 보기 · 한 장씩 · 비교 /
- * 3열(탭 = 남김, 길게 = 크게, 추천은 "선명" 표지) / 하단 "남김 2장" [건너뛰기] [6장 휴지통으로 · 18MB].
+ * 3열(탭 = 남김, 길게 = 크게, 추천은 "선명" 표지) / 하단 [다음 묶음] [6장 휴지통으로 · 18MB].
  * 다 끝나면 "41 / 41" + 확보 용량 + [정리로 돌아가기].
  */
 @Composable
@@ -137,6 +137,10 @@ fun PickScreen(
             navigationIcon = if (fromReview) PotoqIcons.Back else PotoqIcons.Close,
             navigationLabel = stringResource(if (fromReview) app.potoq.core.designsystem.R.string.ds_back else R.string.pick_close),
             actions = {
+                // 2B-19: 오늘 고르기 한 장씩은 [끝내기] — 남은 사진은 지금 표지 그대로 두고 결과 격자로.
+                if (kind == PickViewModel.DAY && single) {
+                    TextButton(onClick = { viewModel.setMode(PickMode.GRID) }) { Text(stringResource(R.string.pick_finish)) }
+                }
                 if (order.size > 1) {
                     TopBarIcon(PotoqIcons.Chevron, stringResource(R.string.pick_prev), { viewModel.go(-1) }, Modifier.rotate(180f), enabled = index > 0)
                     TopBarIcon(PotoqIcons.Chevron, stringResource(R.string.pick_next), { viewModel.go(1) }, enabled = index < order.size - 1)
@@ -166,7 +170,7 @@ fun PickScreen(
                 else -> Grid(g, keep, discard, viewModel::toggleKeep) { nav.openViewer(g.members.map { it.item.ref }, it) }
             }
         }
-        if (g != null && !single && !fromReview) Footer(g, keep, viewModel)
+        if (g != null && !single && !fromReview) Footer(g, keep, isLast = index >= order.size - 1, viewModel)
     }
 }
 
@@ -268,13 +272,15 @@ private fun Single(g: CleanupGroup, cursor: Int, viewModel: PickViewModel) {
 }
 
 @Composable
-private fun Footer(g: CleanupGroup, keep: Set<MediaRef>, viewModel: PickViewModel) {
+private fun Footer(g: CleanupGroup, keep: Set<MediaRef>, isLast: Boolean, viewModel: PickViewModel) {
     val rest = g.members.filterNot { it.item.ref in keep }
     androidx.compose.material3.Surface(color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.navigationBarsPadding().padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            // 남길 사진은 칸의 체크 표지로만 보인다(9.4: "남김" 글 없음).
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.End) {
-                TextButton(onClick = viewModel::skipGroup) { Text(stringResource(R.string.pick_skip)) }
+            // 2B-19(SC-12 #4): 지울 게 있을 때만 보조 [다음 묶음](지우지 않고 넘어감). 마지막 묶음에는 없다.
+            if (rest.isNotEmpty() && !isLast) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.End) {
+                    TextButton(onClick = viewModel::skipGroup) { Text(stringResource(R.string.pick_next)) }
+                }
             }
             // 다 남기면 지울 게 없으니 "다음 묶음"으로 바뀐다(apply 가 건너뛴다).
             PotoqBigButton(
