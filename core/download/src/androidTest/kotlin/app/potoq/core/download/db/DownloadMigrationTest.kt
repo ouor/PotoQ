@@ -6,11 +6,16 @@ import androidx.sqlite.execSQL
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.google.common.truth.Truth.assertThat
+import org.junit.After
+import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 
-/** download.db 마이그레이션(파괴적 대체 없음). 버전을 올릴 때마다 시험을 하나 더한다. */
+/**
+ * download.db 마이그레이션(파괴적 대체 없음). 버전을 올릴 때마다 시험을 하나 더한다.
+ * 시험마다 같은 파일 이름을 쓰므로 앞뒤로 지운다(남아 있으면 다음 시험의 createDatabase 가 옛 버전 파일을 만난다).
+ */
 @RunWith(AndroidJUnit4::class)
 class DownloadMigrationTest {
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
@@ -22,6 +27,17 @@ class DownloadMigrationTest {
         driver = BundledSQLiteDriver(),
         databaseClass = DownloadDatabase::class,
     )
+
+    @Before
+    fun clearBefore() = deleteTestDb()
+
+    @After
+    fun clearAfter() = deleteTestDb()
+
+    private fun deleteTestDb() {
+        val file = instrumentation.targetContext.getDatabasePath(TEST_DB)
+        listOf("", "-wal", "-shm", "-journal").forEach { java.io.File(file.path + it).delete() }
+    }
 
     /** v1 네트워크 기록은 남고, 보낸 헤더는 빈 값(기록 없음)이 된다. */
     @Test
