@@ -8,7 +8,8 @@ import app.potoq.core.index.classify.Prompts
  * 묶음이 없으면(설치 전) 단계가 열리지 않으므로 값이 쓰이지 않는다.
  */
 internal object StageVersions {
-    const val EMBED_LOGIC = 1
+    /** 2: 넓은 파노라마 조각 벡터(S2-60). */
+    const val EMBED_LOGIC = 2
     const val QUALITY_LOGIC = 1
     const val CLASSIFY_LOGIC = 1
 
