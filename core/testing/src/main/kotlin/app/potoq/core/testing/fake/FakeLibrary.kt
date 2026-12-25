@@ -19,7 +19,9 @@ import app.potoq.core.model.MediaRef
 import app.potoq.core.model.PlatformRequest
 import app.potoq.core.model.TimelineLayout
 import app.potoq.core.model.TimelineRow
+import app.potoq.core.model.FlaggedPhoto
 import app.potoq.core.model.TrashSummary
+import app.potoq.core.model.WarnedAlbum
 import app.potoq.core.model.TrashedItem
 import app.potoq.core.testing.paging.asPagingFlow
 import kotlinx.coroutines.flow.Flow
@@ -161,15 +163,22 @@ class FakeMediaActions @Inject constructor(private val world: FakeWorld) : Media
 
     override suspend fun deletionWarnings(refs: Collection<MediaRef>): DeletionWarnings {
         val s = world.current
-        val list = refs.mapNotNull { s.byId[it.id] }
+        val list = refs.distinctBy { it.id }.mapNotNull { s.byId[it.id] }
         val userAlbums = s.albums.values.filter { it.type == AlbumType.USER }
         val fav = list.filter { it.item.isFavorite }
         val inUser = list.filter { m -> userAlbums.any { m.id in it.members } }
         val prot = list.filter { world.isProtected(s, it) }
         val protAlbums = s.albums.values.filter { a -> a.isProtected && prot.any { it.id in world.albumMembers(s, a) } }
             .map { AlbumId.Stored(it.id) }
-        val flagged = (fav + inUser + prot).map { it.item.ref }.toSet()
-        return DeletionWarnings(refs.size, fav.size, inUser.size, prot.size, protAlbums, flagged)
+        val flaggedMedia = list.filter { it in fav || it in inUser || it in prot }
+        val photos = flaggedMedia.map { m ->
+            val albums = s.albums.values.filter { a -> (a.type == AlbumType.USER || a.isProtected) && m.id in world.albumMembers(s, a) }
+                .sortedWith(compareBy({ it.type != AlbumType.USER }, { it.name.orEmpty() }))
+                .map { WarnedAlbum(AlbumId.Stored(it.id), it.name.orEmpty(), it.isProtected) } +
+                listOfNotNull(if (m.bucketId in s.protectedFolders) WarnedAlbum(AlbumId.Folder(m.bucketId), m.bucketName, true) else null)
+            FlaggedPhoto(m.item.ref, m.item.isFavorite, world.isProtected(s, m), albums)
+        }
+        return DeletionWarnings(list.size, fav.size, inUser.size, prot.size, protAlbums, flaggedMedia.map { it.item.ref }.toSet(), photos)
     }
 }
 

@@ -17,8 +17,10 @@ import app.potoq.core.model.ActionResult
 import app.potoq.core.model.AlbumId
 import app.potoq.core.model.DeletionWarnings
 import app.potoq.core.model.FailReason
+import app.potoq.core.model.FlaggedPhoto
 import app.potoq.core.model.MediaRef
 import app.potoq.core.model.PlatformRequest
+import app.potoq.core.model.WarnedAlbum
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicLong
 import javax.inject.Inject
@@ -149,13 +151,22 @@ class RealMediaActions @Inject constructor(
             ).forEach { protectedAlbums += AlbumId.Folder(it.id) }
         }
         val flaggedIds = favorite + inUser + protectedIds
+        val albumsOf = HashMap<Long, MutableList<WarnedAlbum>>()
+        for (chunk in flaggedIds.toList().chunked(500)) {
+            dao.warnedAlbums(chunk).forEach { albumsOf.getOrPut(it.mediaId) { ArrayList() } += WarnedAlbum(AlbumId.Stored(it.albumId), it.name, it.isProtected) }
+            dao.protectedFolders(chunk).forEach { albumsOf.getOrPut(it.mediaId) { ArrayList() } += WarnedAlbum(AlbumId.Folder(it.albumId), it.name, true) }
+        }
+        val flaggedRefs = refs.filter { it.id in flaggedIds }.distinctBy { it.id }
         DeletionWarnings(
-            total = refs.size,
+            total = refs.distinctBy { it.id }.size,
             favoriteCount = favorite.size,
             inUserAlbumCount = inUser.size,
             protectedCount = protectedIds.size,
             protectedAlbumIds = protectedAlbums.toList(),
-            flagged = refs.filter { it.id in flaggedIds }.toSet(),
+            flagged = flaggedRefs.toSet(),
+            photos = flaggedRefs.map { r ->
+                FlaggedPhoto(r, r.id in favorite, r.id in protectedIds, albumsOf[r.id].orEmpty().distinctBy { it.id })
+            },
         )
     }
 

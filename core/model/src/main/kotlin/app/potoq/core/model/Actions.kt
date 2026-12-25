@@ -41,10 +41,18 @@ sealed interface ActionResult {
     data class Failed(val reason: FailReason) : ActionResult
 }
 
+/** 경고에 붙는 앨범(S2-12). [isProtected] 면 삭제 방지 앨범·폴더, 아니면 내 앨범. 이름은 사용자가 붙인 그대로(폴더는 폴더 이름). */
+data class WarnedAlbum(val id: AlbumId, val name: String, val isProtected: Boolean)
+
+/** 경고 시트의 한 장: 즐겨찾기인지, 삭제 방지인지, 들어 있는 내 앨범·보호 앨범. */
+data class FlaggedPhoto(val ref: MediaRef, val isFavorite: Boolean, val isProtected: Boolean, val albums: List<WarnedAlbum>)
+
 /**
  * 지우기 전 경고(O-09, A-09). [flagged] 를 빼고 진행하는 선택지에 쓴다.
  *
  * @property protectedAlbumIds 걸린 보호 앨범(이름은 UI 가 [AlbumId] 로 조회해 만든다).
+ * @property photos 걸린 사진 한 장씩(S2-12): 썸네일 + 이유 + 앨범 이름. 한 사진이 여러 이유·앨범에 걸려도 한 번만, [flagged] 와 같은 사진.
+ *   머리 숫자는 [flaggedCount](사진 수)를 쓴다. 이유별 수(favoriteCount 등)는 겹칠 수 있다.
  */
 data class DeletionWarnings(
     val total: Int,
@@ -53,8 +61,10 @@ data class DeletionWarnings(
     val protectedCount: Int,
     val protectedAlbumIds: List<AlbumId>,
     val flagged: Set<MediaRef>,
+    val photos: List<FlaggedPhoto> = emptyList(),
 ) {
     val hasWarnings: Boolean get() = flagged.isNotEmpty()
+    val flaggedCount: Int get() = flagged.size
 
     companion object {
         fun none(total: Int) = DeletionWarnings(total, 0, 0, 0, emptyList(), emptySet())

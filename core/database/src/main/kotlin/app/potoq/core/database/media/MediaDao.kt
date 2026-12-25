@@ -180,6 +180,20 @@ interface MediaDao {
     @RawQuery(observedEntities = [MediaEntity::class])
     suspend fun ids(query: RoomRawQuery): List<IdType>
 
+    /** 지우기 경고(S2-12): 사진이 든 내 앨범·보호 앨범(물질화 항목). 내 앨범 먼저, 이름순. */
+    @Query(
+        "SELECT ai.media_id AS media_id, a.id AS album_id, a.name AS name, a.is_protected AS is_protected FROM album_item ai " +
+            "JOIN album a ON a.id = ai.album_id WHERE ai.media_id IN (:ids) AND (a.type = 1 OR a.is_protected = 1) ORDER BY a.type, a.name, a.id",
+    )
+    suspend fun warnedAlbums(ids: List<Long>): List<WarnedAlbumRow>
+
+    /** 지우기 경고(S2-12): 보호 폴더에 든 사진과 그 폴더. */
+    @Query(
+        "SELECT m.id AS media_id, m.bucket_id AS album_id, COALESCE(m.bucket_name, '') AS name, 1 AS is_protected FROM media m " +
+            "JOIN folder_attr fa ON fa.bucket_id = m.bucket_id WHERE fa.is_protected = 1 AND m.id IN (:ids)",
+    )
+    suspend fun protectedFolders(ids: List<Long>): List<WarnedAlbumRow>
+
     @RawQuery(observedEntities = [MediaEntity::class])
     suspend fun countOf(query: RoomRawQuery): Int
 
@@ -198,3 +212,11 @@ data class AppCount(val app: String, val count: Int)
 data class CountBytes(val count: Int, val bytes: Long)
 
 data class IdType(val id: Long, @ColumnInfo(name = "media_type") val mediaType: Int)
+
+/** [MediaDao.warnedAlbums]·[MediaDao.protectedFolders] 한 줄(폴더면 album_id = bucket_id). */
+data class WarnedAlbumRow(
+    @ColumnInfo(name = "media_id") val mediaId: Long,
+    @ColumnInfo(name = "album_id") val albumId: Long,
+    val name: String,
+    @ColumnInfo(name = "is_protected") val isProtected: Boolean,
+)
