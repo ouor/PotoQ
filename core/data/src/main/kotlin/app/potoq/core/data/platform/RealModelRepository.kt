@@ -9,6 +9,7 @@ import app.potoq.core.model.ActionResult
 import app.potoq.core.model.FailReason
 import app.potoq.core.model.ModelFailReason
 import app.potoq.core.model.ModelRequirements
+import app.potoq.core.model.ModelSource
 import app.potoq.core.model.ModelState
 import app.potoq.core.common.di.ApplicationScope
 import app.potoq.core.common.log.PotoqLog
@@ -57,7 +58,10 @@ internal class RealModelRepository @Inject constructor(
     }
 
     override suspend fun requirements(): ModelRequirements =
-        installer.requirements().let { ModelRequirements(it.downloadBytes, it.installedBytes, it.freeBytes) }
+        installer.requirements().let {
+            val s = it.source
+            ModelRequirements(it.downloadBytes, it.installedBytes, it.freeBytes, ModelSource(s.host, s.redirectHosts, s.version, s.sha256, s.sha256sums))
+        }
 
     override suspend fun start(allowMetered: Boolean): ActionResult = installer.start(allowMetered).toAction()
 

@@ -127,8 +127,35 @@ sealed interface ModelState {
  * 받기 전 보여줄 크기(2.2, 팀장 판정 Q-A2): 받는 양 약 370 MB, 설치 후 약 620 MB.
  * [enoughSpace] = 남은 공간 ≥ 설치 후 크기 × 2.
  */
-data class ModelRequirements(val downloadBytes: Long, val installedBytes: Long, val freeBytes: Long) {
+data class ModelRequirements(
+    val downloadBytes: Long,
+    val installedBytes: Long,
+    val freeBytes: Long,
+    val source: ModelSource = ModelSource.NONE,
+) {
     val enoughSpace: Boolean get() = freeBytes >= installedBytes * 2
+}
+
+/**
+ * 분석 파일을 받는 곳(2B-17). 받기 화면의 호스트 한 줄, 설정 › 분석 파일 상세의 해시·판.
+ *
+ * @property host 받기의 첫 요청이 가는 호스트("github.com"). 네트워크 기록 첫 줄의 호스트와 같다.
+ * @property redirectHosts 거기서 리다이렉트로 갈 수 있는 호스트(허용 목록의 나머지).
+ * @property version 릴리스 판("models-v1").
+ * @property sha256 [checksums] 글의 SHA-256(소문자 64자). 릴리스의 SHA256SUMS 에 `sha256sum` 을 돌린 값과 같다.
+ * @property checksums 받는 파일마다 `<sha256>  <파일 이름>` 한 줄, 이름순. 받은 파일들에 `sha256sum` 을 돌린 출력과 같다.
+ */
+data class ModelSource(
+    val host: String,
+    val redirectHosts: List<String>,
+    val version: String,
+    val sha256: String,
+    val checksums: String,
+) {
+    companion object {
+        /** 묶음이 정해지지 않음(미리보기·시험). */
+        val NONE = ModelSource("", emptyList(), "", "", "")
+    }
 }
 
 /** 기능별 준비 상태("준비 중" 표시 근거). */

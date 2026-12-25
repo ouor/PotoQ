@@ -3,7 +3,8 @@ package app.potoq.core.download
 import kotlinx.coroutines.flow.StateFlow
 
 /**
- * 모델 묶음 설치기(2.8). `:core:download` 가 밖에 내놓는 유일한 받기 API. 주소·호스트·소켓은 밖으로 나가지 않는다.
+ * 모델 묶음 설치기(2.8). `:core:download` 가 밖에 내놓는 유일한 받기 API. 주소·소켓은 밖으로 나가지 않는다
+ * (호스트 이름·판·해시는 표시용으로 [InstallRequirements.source] 에 나간다, 2B-17).
  * `:core:data` 가 이것을 도메인 `ModelRepository` 로 옮긴다.
  *
  * 스레드: 모든 함수 main-safe. [state] 는 받는 중 최대 초당 2번 바뀐다.
@@ -11,7 +12,7 @@ import kotlinx.coroutines.flow.StateFlow
 interface ModelInstaller {
     val state: StateFlow<InstallState>
 
-    /** 받기 전 보여줄 크기와 남은 공간. */
+    /** 받기 전 보여줄 크기, 남은 공간, 받는 곳. */
     fun requirements(): InstallRequirements
 
     /**
@@ -37,7 +38,7 @@ enum class StartResult {
     SYSTEM_REJECTED,
 }
 
-data class InstallRequirements(val downloadBytes: Long, val installedBytes: Long, val freeBytes: Long)
+data class InstallRequirements(val downloadBytes: Long, val installedBytes: Long, val freeBytes: Long, val source: BundleSource)
 
 enum class InstallFailure { NETWORK, STORAGE_FULL, CORRUPTED, HOST_NOT_ALLOWED, SERVER, SYSTEM_REJECTED, UNKNOWN }
 

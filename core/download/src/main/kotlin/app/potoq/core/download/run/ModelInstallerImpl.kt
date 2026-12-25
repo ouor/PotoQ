@@ -69,7 +69,7 @@ internal class ModelInstallerImpl @Inject constructor(
         val spec = specs.current()
         val download = spec.downloadBytes.takeIf { it > 0 } ?: ModelManifest.DISPLAY_DOWNLOAD_BYTES
         val installedSize = spec.installedBytes.takeIf { it > 0 } ?: ModelManifest.DISPLAY_INSTALLED_BYTES
-        return InstallRequirements(download, installedSize, freeBytes(dirs.root))
+        return InstallRequirements(download, installedSize, freeBytes(dirs.root), spec.source())
     }
 
     override suspend fun start(allowMetered: Boolean): StartResult = withContext(Dispatchers.IO) {
