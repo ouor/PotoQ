@@ -1,6 +1,7 @@
 package app.potoq.feature.viewer
 
 import app.potoq.core.ui.review.ReviewMarksBridge
+import java.util.Optional
 import app.potoq.core.common.diag.UsageLog
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
@@ -90,18 +91,20 @@ class ViewerViewModel @Inject constructor(
     val actionsFlow: SelectionActions,
     /** 사용 기록(ADR-0012, 디버그만). SelectionActions 가 남기는 공통 동작은 여기서 다시 남기지 않는다. */
     private val usageLog: UsageLog,
-    /** 정리 검토 표지(SC-12R): 검토에서 길게 눌러 열었을 때만 쓴다. */
-    private val reviewMarks: ReviewMarksBridge,
+    /** 정리 검토 표지(SC-12R): 검토에서 길게 눌러 열었을 때만 쓴다. 없으면(정리 기능이 빠진 조립) 보통 뷰어(ARCHITECTURE r8 3.2-6). */
+    reviewMarksOptional: Optional<ReviewMarksBridge>,
 ) : ViewModel() {
+    private val reviewMarks: ReviewMarksBridge? = reviewMarksOptional.orElse(null)
     private val reviewToken = MutableStateFlow<String?>(null)
 
     /** 검토 묶음의 남길 사진. 검토에서 연 게 아니면 null(보통 동작 막대). */
-    val reviewKeep: StateFlow<Set<MediaRef>?> = reviewToken.flatMapLatest { t -> if (t == null) flowOf(null) else reviewMarks.keep(t) }
+    val reviewKeep: StateFlow<Set<MediaRef>?> = reviewToken.flatMapLatest { t -> if (t == null || reviewMarks == null) flowOf(null) else reviewMarks.keep(t) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     fun setReviewKeep(ref: MediaRef, keep: Boolean) {
         val t = reviewToken.value ?: return
-        reviewMarks.setKeep(t, ref, keep)
+        val marks = reviewMarks ?: return
+        marks.setKeep(t, ref, keep)
         usageLog.action(if (keep) "viewer_review_keep" else "viewer_review_discard")
     }
 
