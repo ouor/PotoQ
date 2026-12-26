@@ -20,7 +20,7 @@
 
 ## 설치
 
-1. [Releases](https://github.com/ouor/PotoQ/releases/latest)에서 `PotoQ-0.8.2.apk`를 받아 설치합니다.
+1. [Releases](https://github.com/ouor/PotoQ/releases/latest)에서 `PotoQ-0.9.0.apk`를 받아 설치합니다.
 2. 처음 실행하면 찾기 기능 파일(약 370MB)을 한 번 받습니다. 받는 동안에도 갤러리와 정리는 쓸 수 있습니다.
 
 Android 14 이상, 64비트 ARM 폰에서 동작합니다. Snapdragon 폰은 NPU로 분석하고, 그 밖의 폰은 CPU로 분석해 더 느립니다.
@@ -34,6 +34,7 @@ Android 14 이상, 64비트 ARM 폰에서 동작합니다. Snapdragon 폰은 NPU
 | 글자 찾기 | 영수증, 캡처, 문서 사진 속 한글·영문 글자로 찾습니다. |
 | 비슷한 사진 | 한 장을 열면 닮은 사진이 이어서 나옵니다. |
 | 정리 | 큰 동영상, 비슷한 컷, 오래된 캡처, 흐린 사진, 중복을 모아 보여 줍니다. 지운 사진은 30일 동안 휴지통에 남습니다. |
+| 분석할 폴더 | 설정 › 사진 분석에서 분석할 폴더만 고를 수 있습니다. 빼도 갤러리에는 그대로 보입니다. |
 
 얼굴이나 인물로 찾는 기능은 아직 없습니다.
 
@@ -51,7 +52,7 @@ b1a41b5e2a943ef45d6a1f077cae18059b80b32d0bdc87e88005d2e0b1e75e11
 ```
 
 ```sh
-apksigner verify --print-certs PotoQ-0.8.2.apk
+apksigner verify --print-certs PotoQ-0.9.0.apk
 ```
 
 ## 직접 빌드
