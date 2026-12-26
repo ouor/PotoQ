@@ -18,7 +18,7 @@ from potoq_bundle.common import BUNDLE_ID, REPO  # noqa: E402
 
 def main() -> None:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--org", default="<org>")
+    ap.add_argument("--org", default="ouor")
     ap.add_argument("--tag", default="models-v1")
     a = ap.parse_args()
     m = json.loads((REPO / "models" / f"{BUNDLE_ID}.manifest.json").read_text(encoding="utf-8"))
@@ -26,7 +26,7 @@ def main() -> None:
     for f in m["files"]:
         if "asset" not in f:
             sys.exit("manifest has no gzip assets: run build_bundle.py --gzip")
-        url = f"https://github.com/{a.org}/potoq/releases/download/{a.tag}/{f['asset']}"
+        url = f"https://github.com/{a.org}/PotoQ/releases/download/{a.tag}/{f['asset']}"
         lines.append(
             f'        ModelFile("{f["path"]}", {f["size"]:_}L, "{f["sha256"]}", listOf("{url}"), '
             f'Compression.GZIP, {f["compressedSize"]:_}L, "{f["compressedSha256"]}"),'
