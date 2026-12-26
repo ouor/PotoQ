@@ -6,6 +6,11 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.ListItem
+import androidx.compose.material3.Text
+import androidx.compose.material3.TriStateCheckbox
+import androidx.compose.foundation.clickable
+import androidx.compose.ui.state.ToggleableState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
@@ -62,6 +67,19 @@ class AnalysisFoldersViewModel @Inject constructor(
         analysis.setFolderAnalyzed(bucketId, included)
         usageLog.action(if (included) "analysis_folder_on" else "analysis_folder_off")
     }
+
+    /** 모든 폴더 켜기·끄기(0.9.1). 바뀌는 폴더만 저장한다. */
+    fun setAllIncluded(included: Boolean) = viewModelScope.launch {
+        folders.value.orEmpty().filter { it.included != included }.forEach { analysis.setFolderAnalyzed(it.bucketId, included) }
+        usageLog.action(if (included) "analysis_folder_all_on" else "analysis_folder_all_off")
+    }
+}
+
+/** 모든 폴더 체크 상태: 다 켜짐 / 다 꺼짐 / 섞임. */
+internal fun allState(rows: List<AnalysisFolderRow>): ToggleableState = when {
+    rows.isNotEmpty() && rows.all { it.included } -> ToggleableState.On
+    rows.none { it.included } -> ToggleableState.Off
+    else -> ToggleableState.Indeterminate
 }
 
 @Composable
@@ -70,6 +88,19 @@ fun AnalysisFoldersScreen(nav: SettingsNav, viewModel: AnalysisFoldersViewModel 
     Column(Modifier.fillMaxSize()) {
         PotoqTopBar(title = stringResource(R.string.st_analysis_folders), onBack = nav.back)
         LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(bottom = 24.dp)) {
+            val rows = folders.orEmpty()
+            if (rows.isNotEmpty()) {
+                item(key = "all") {
+                    val state = allState(rows)
+                    // 섞였거나 다 꺼졌으면 모두 켜고, 다 켜졌으면 모두 끈다.
+                    val toggle = { viewModel.setAllIncluded(state != ToggleableState.On) }
+                    ListItem(
+                        modifier = Modifier.clickable(onClick = { toggle() }),
+                        headlineContent = { Text(stringResource(R.string.st_analysis_folders_all)) },
+                        trailingContent = { TriStateCheckbox(state = state, onClick = { toggle() }) },
+                    )
+                }
+            }
             items(folders.orEmpty(), key = { it.bucketId }) { f ->
                 AlbumListItem(
                     name = f.name,

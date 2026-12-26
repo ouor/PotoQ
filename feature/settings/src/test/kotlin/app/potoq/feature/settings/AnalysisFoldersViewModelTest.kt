@@ -49,4 +49,25 @@ class AnalysisFoldersViewModelTest {
         assertTrue(vm.folders.filterNotNull().first { rows -> rows.all { it.included } }.isNotEmpty())
         collect.cancel()
     }
+
+    @Test
+    fun selectAllAndNone() = runTest(UnconfinedTestDispatcher()) {
+        val f = FakeDomain()
+        val vm = AnalysisFoldersViewModel(f.library, f.analysis, UsageLog.None)
+        val collect = launch { vm.folders.collect {} }
+        val first = vm.folders.filterNotNull().first()
+        assertEquals(androidx.compose.ui.state.ToggleableState.On, allState(first))
+
+        vm.setAllIncluded(false).join()
+        val none = vm.folders.filterNotNull().first { rows -> rows.none { it.included } }
+        assertEquals(androidx.compose.ui.state.ToggleableState.Off, allState(none))
+
+        vm.setIncluded(first[0].bucketId, true).join()
+        val one = vm.folders.filterNotNull().first { rows -> rows.count { it.included } == 1 }
+        assertEquals(androidx.compose.ui.state.ToggleableState.Indeterminate, allState(one))
+
+        vm.setAllIncluded(true).join()
+        assertEquals(androidx.compose.ui.state.ToggleableState.On, allState(vm.folders.filterNotNull().first { rows -> rows.all { it.included } }))
+        collect.cancel()
+    }
 }

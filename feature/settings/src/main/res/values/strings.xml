@@ -7,6 +7,7 @@
     <string name="st_analysis_count">%1$s / %2$s장</string>
     <string name="st_analysis_failed">분석 못 함</string>
     <string name="st_analysis_folders">분석할 폴더</string>
+    <string name="st_analysis_folders_all">모든 폴더</string>
     <string name="st_analysis_folders_excluded">%1$d개 뺌</string>
     <string name="st_policy">분석 시점</string>
     <string name="st_policy_charging">충전할 때</string>
