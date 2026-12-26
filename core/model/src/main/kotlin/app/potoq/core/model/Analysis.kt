@@ -46,6 +46,11 @@ enum class AnalysisState {
 /**
  * 분석 진행(X-03). 사진 탭 배너 "분석 62% · 2만 6천/4만 2천 · 25분", 찾기·정리 진행 칩, 설정이 같은 값을 쓴다.
  *
+ * @property analyzed 의미 분석(EMBED)이 끝난 사진 수. 실패로 빠진 사진([failed])도 끝난 것으로 센다(100% 에 닿게).
+ * @property total 분석 대상 전체(동영상 포함, 숨김·분석 제외 폴더 빼고).
+ * @property step 지금 일하는 단계(IDLE 이면 null). 의미 분석이 끝나고 다른 단계가 남으면 그 단계.
+ * @property stepDone [step] 단계의 끝난 수(분모는 [total]). EMBED 면 [analyzed] 와 같다.
+ * @property failed 세 번 실패해 분석하지 못한 사진 수(설정 "분석 못 함").
  * @property pauseReason [state] 가 PAUSED 일 때만.
  * @property etaMs 최근 처리 속도로 추정한 남은 시간. 모르면 null.
  * @property justCompleted 방금 전부 끝났다 — "분석 준비 완료"를 한 번 보이고 사라지게 하는 신호.
@@ -62,9 +67,17 @@ data class AnalysisStatus(
     val etaMs: Long?,
     val policy: AnalysisPolicy,
     val justCompleted: Boolean = false,
+    val stepDone: Int = analyzed,
+    val failed: Int = 0,
 ) {
     val coverage: AnalysisCoverage get() = AnalysisCoverage(analyzed, total)
     val fraction: Float get() = coverage.fraction
+
+    /** 의미 분석 뒤 단계(품질·글자·분류)를 하는 중인가. 배너가 "글자 읽는 중 · 1,240 / 5,000" 으로 보인다. */
+    val isLaterStep: Boolean get() = step != null && step != AnalysisStep.EMBED && step != AnalysisStep.DECODE
+
+    /** 지금 단계의 진행(의미 분석이면 [fraction]). */
+    val stepFraction: Float get() = if (isLaterStep) AnalysisCoverage(stepDone, total).fraction else fraction
 }
 
 /** 모델(분석 파일) 받기 실패 사유. */

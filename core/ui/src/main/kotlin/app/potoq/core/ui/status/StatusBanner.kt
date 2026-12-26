@@ -10,6 +10,7 @@ import app.potoq.core.designsystem.component.ProgressBanner
 import app.potoq.core.designsystem.icon.PotoqIcons
 import app.potoq.core.model.AnalysisState
 import app.potoq.core.model.AnalysisStatus
+import app.potoq.core.model.AnalysisStep
 import app.potoq.core.model.ComputeBackend
 import app.potoq.core.model.ModelFailReason
 import app.potoq.core.model.ModelState
@@ -35,7 +36,16 @@ sealed interface StatusBannerKind {
     data class StorageFull(val total: Long) : StatusBannerKind
     /** 분석 파일은 준비됐고 분석은 아직(충전 대기, 0%). */
     data object ReadyToAnalyze : StatusBannerKind
-    data class Running(val fraction: Float, val etaMs: Long?, val charging: Boolean, val slowMode: Boolean) : StatusBannerKind
+    /** [laterStep] = 의미 분석 뒤 단계(품질·글자·분류)면 그 단계와 수("글자 읽는 중 · 1,240 / 5,000"), 의미 분석이면 null. */
+    data class Running(
+        val fraction: Float,
+        val etaMs: Long?,
+        val charging: Boolean,
+        val slowMode: Boolean,
+        val laterStep: AnalysisStep? = null,
+        val stepDone: Int = 0,
+        val stepTotal: Int = 0,
+    ) : StatusBannerKind
     data class PausedByUser(val fraction: Float) : StatusBannerKind
     data class Resting(val fraction: Float, val reason: PauseReason) : StatusBannerKind
     data class WaitingForCharger(val fraction: Float) : StatusBannerKind
@@ -62,11 +72,14 @@ sealed interface StatusBannerKind {
 
         private fun fromAnalysis(a: AnalysisStatus, slowMode: Boolean): StatusBannerKind? = when (a.state) {
             AnalysisState.IDLE -> if (a.justCompleted) JustCompleted else null
-            AnalysisState.RUNNING -> Running(a.fraction, a.etaMs, a.charging, slowMode || a.backend == ComputeBackend.CPU)
+            AnalysisState.RUNNING -> Running(
+                a.stepFraction, a.etaMs, a.charging, slowMode || a.backend == ComputeBackend.CPU,
+                laterStep = a.step.takeIf { a.isLaterStep }, stepDone = a.stepDone, stepTotal = a.total,
+            )
             AnalysisState.PAUSED -> when (val reason = a.pauseReason) {
-                PauseReason.USER -> PausedByUser(a.fraction)
-                PauseReason.THERMAL, PauseReason.BATTERY_HOT, PauseReason.BATTERY_LOW -> Resting(a.fraction, reason)
-                PauseReason.WAITING_FOR_CHARGER -> if (a.analyzed == 0) ReadyToAnalyze else WaitingForCharger(a.fraction)
+                PauseReason.USER -> PausedByUser(a.stepFraction)
+                PauseReason.THERMAL, PauseReason.BATTERY_HOT, PauseReason.BATTERY_LOW -> Resting(a.stepFraction, reason)
+                PauseReason.WAITING_FOR_CHARGER -> if (a.analyzed == 0) ReadyToAnalyze else WaitingForCharger(a.stepFraction)
                 PauseReason.MODEL_NOT_READY, PauseReason.NO_PERMISSION, null -> null
             }
         }
@@ -135,7 +148,10 @@ fun StatusBanner(kind: StatusBannerKind, actions: StatusBannerActions, modifier:
                 kind.charging -> PotoqIcons.Charging to kind.etaMs?.let(PotoqFormat::eta)
                 else -> PotoqIcons.Slow to stringResource(R.string.ui_slow)
             }
-            ProgressBanner(icon, p(stringResource(R.string.ui_analysis_percent, pct)), modifier, info = info, progress = kind.fraction, onClick = actions.onOpen)
+            val title = kind.laterStep?.let { step ->
+                stringResource(R.string.ui_analysis_step_count, stepLabel(step), PotoqFormat.number(kind.stepDone), PotoqFormat.number(kind.stepTotal))
+            } ?: stringResource(R.string.ui_analysis_percent, pct)
+            ProgressBanner(icon, p(title), modifier, info = info, progress = kind.fraction, onClick = actions.onOpen)
         }
         is StatusBannerKind.PausedByUser -> ProgressBanner(
             PotoqIcons.Paused, p(stringResource(R.string.ui_analysis_paused_percent, PotoqFormat.percent(kind.fraction))), modifier,
@@ -159,9 +175,18 @@ fun StatusBanner(kind: StatusBannerKind, actions: StatusBannerActions, modifier:
     }
 }
 
-/** 분석이 덜 끝났을 때만 보이는 진행 칩(찾기·결과·정리 상단). 끝났으면 아무것도 그리지 않는다. */
+/** 의미 분석 뒤 단계 이름(배너·설정). 의미 분석(EMBED)은 "분석 N%" 그대로. */
+@Composable
+fun stepLabel(step: AnalysisStep): String = when (step) {
+    AnalysisStep.QUALITY -> stringResource(R.string.ui_step_quality)
+    AnalysisStep.OCR -> stringResource(R.string.ui_step_ocr)
+    AnalysisStep.CLASSIFY, AnalysisStep.GROUP -> stringResource(R.string.ui_step_classify)
+    AnalysisStep.DECODE, AnalysisStep.EMBED -> ""
+}
+
+/** 분석이 덜 끝났을 때만 보이는 진행 칩(찾기·결과·정리 상단). 끝났으면(할 일이 없으면) 아무것도 그리지 않는다. */
 @Composable
 fun AnalysisProgressChip(status: AnalysisStatus?, onClick: () -> Unit, modifier: Modifier = Modifier, compact: Boolean = false) {
-    if (status == null || status.total == 0 || status.analyzed >= status.total) return
+    if (status == null || status.total == 0 || status.analyzed >= status.total || status.state == AnalysisState.IDLE) return
     AnalysisChip(PotoqFormat.percent(status.fraction), onClick, modifier, compact)
 }

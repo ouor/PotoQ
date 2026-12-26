@@ -10,7 +10,14 @@ import kotlinx.coroutines.flow.Flow
  * 분석 장부 접근(소유: 코어 C, 스키마 리뷰: 코어 B). 큐는 저장하지 않고 이 조회로 만든다(ARCHITECTURE 2.7):
  * 미러(`media`) LEFT JOIN 장부, 단계 버전이 현재 값과 다르고(합성 버전, r5 12) 실패 3회 미만, 휴지통·빠진 볼륨 제외.
  * 버전 인자를 0 으로 주면 그 단계는 조건에서 빠진다(준비 안 된 단계).
+ *
+ * 0.9.0: 분석 제외 폴더(`folder_attr.analysis_excluded`)의 사진은 큐·범위·진행률 어디에도 들지 않는다([NOT_EXCLUDED]).
+ * 실패 3회로 큐에서 빠진 사진은 범위·진행률에서 "끝난 것" 으로 센다(진행률이 100% 에 닿게, 수는 [ProgressRow.failed]).
  */
+/** 분석 제외 폴더가 아닌 사진(`m` = media 별칭). */
+internal const val NOT_EXCLUDED =
+    "NOT EXISTS(SELECT 1 FROM folder_attr fa WHERE fa.bucket_id = m.bucket_id AND fa.analysis_excluded = 1)"
+
 @Dao
 interface AnalysisDao {
     @Query(
@@ -22,7 +29,7 @@ interface AnalysisDao {
                COALESCE(a.ocr_ver, 0) AS ocrVer, COALESCE(a.classify_ver, 0) AS classifyVer,
                COALESCE(a.fail_count, 0) AS failCount
         FROM media m LEFT JOIN analysis a ON a.media_id = m.id
-        WHERE m.is_trashed = 0 AND m.volume_present = 1 AND COALESCE(a.fail_count, 0) < :maxFailures
+        WHERE m.is_trashed = 0 AND m.volume_present = 1 AND COALESCE(a.fail_count, 0) < :maxFailures AND $NOT_EXCLUDED
           AND ((:embed > 0 AND COALESCE(a.embed_ver, 0) <> :embed) OR (:quality > 0 AND COALESCE(a.quality_ver, 0) <> :quality)
                OR (:ocr > 0 AND COALESCE(a.ocr_ver, 0) <> :ocr) OR (:classify > 0 AND COALESCE(a.classify_ver, 0) <> :classify))
         ORDER BY (m.id IN (:priority)) DESC, (m.sort_key >= :recentFrom) DESC, m.sort_key DESC, m.id DESC
@@ -88,26 +95,72 @@ interface AnalysisDao {
     @Query("DELETE FROM analysis")
     suspend fun clear()
 
+    /** 의미 분석 범위: 현재 버전으로 끝났거나 실패로 빠진 사진 / 분석 대상 전체(동영상 포함, 제외 폴더 빼고). */
     @Query(
         """
         SELECT
           (SELECT COUNT(*) FROM media m JOIN analysis a ON a.media_id = m.id
-             WHERE m.is_trashed = 0 AND m.volume_present = 1 AND a.embed_ver = :embedVersion AND :embedVersion > 0) AS analyzed,
-          (SELECT COUNT(*) FROM media m WHERE m.is_trashed = 0 AND m.volume_present = 1) AS total
+             WHERE m.is_trashed = 0 AND m.volume_present = 1 AND $NOT_EXCLUDED AND :embedVersion > 0
+               AND (a.embed_ver = :embedVersion OR a.fail_count >= :maxFailures)) AS analyzed,
+          (SELECT COUNT(*) FROM media m WHERE m.is_trashed = 0 AND m.volume_present = 1 AND $NOT_EXCLUDED) AS total
         """,
     )
-    fun coverage(embedVersion: Int): Flow<CoverageRow>
+    fun coverage(embedVersion: Int, maxFailures: Int = 3): Flow<CoverageRow>
 
-    /** 글자 인식 범위(해당 없음으로 기록된 사진도 끝난 것으로 센다). */
+    /** 글자 인식 범위(해당 없음으로 기록된 사진, 실패로 빠진 사진도 끝난 것으로 센다). */
     @Query(
         """
         SELECT
           (SELECT COUNT(*) FROM media m JOIN analysis a ON a.media_id = m.id
-             WHERE m.is_trashed = 0 AND m.volume_present = 1 AND a.ocr_ver = :ocrVersion AND :ocrVersion > 0) AS analyzed,
-          (SELECT COUNT(*) FROM media m WHERE m.is_trashed = 0 AND m.volume_present = 1) AS total
+             WHERE m.is_trashed = 0 AND m.volume_present = 1 AND $NOT_EXCLUDED AND :ocrVersion > 0
+               AND (a.ocr_ver = :ocrVersion OR a.fail_count >= :maxFailures)) AS analyzed,
+          (SELECT COUNT(*) FROM media m WHERE m.is_trashed = 0 AND m.volume_present = 1 AND $NOT_EXCLUDED) AS total
         """,
     )
-    fun ocrCoverage(ocrVersion: Int): Flow<CoverageRow>
+    fun ocrCoverage(ocrVersion: Int, maxFailures: Int = 3): Flow<CoverageRow>
+
+    /**
+     * 단계별 진행(배너·설정). 단계마다 "끝남" = 현재 버전으로 기록됨 또는 실패로 빠짐. 버전 0(준비 안 된 단계)은 모두 끝난 것으로 센다.
+     * [ProgressRow.pending] = 큐([pending])에 남은 사진 수. 0 이면 할 일이 없다.
+     */
+    @Query(
+        """
+        SELECT COUNT(*) AS total,
+          COALESCE(SUM(COALESCE(a.fail_count, 0) >= :maxFailures), 0) AS failed,
+          COALESCE(SUM(:embed = 0 OR COALESCE(a.fail_count, 0) >= :maxFailures OR COALESCE(a.embed_ver, 0) = :embed), 0) AS embedDone,
+          COALESCE(SUM(:quality = 0 OR COALESCE(a.fail_count, 0) >= :maxFailures OR COALESCE(a.quality_ver, 0) = :quality), 0) AS qualityDone,
+          COALESCE(SUM(:ocr = 0 OR COALESCE(a.fail_count, 0) >= :maxFailures OR COALESCE(a.ocr_ver, 0) = :ocr), 0) AS ocrDone,
+          COALESCE(SUM(:classify = 0 OR COALESCE(a.fail_count, 0) >= :maxFailures OR COALESCE(a.classify_ver, 0) = :classify), 0) AS classifyDone,
+          COALESCE(SUM(COALESCE(a.fail_count, 0) < :maxFailures
+            AND ((:embed > 0 AND COALESCE(a.embed_ver, 0) <> :embed) OR (:quality > 0 AND COALESCE(a.quality_ver, 0) <> :quality)
+                 OR (:ocr > 0 AND COALESCE(a.ocr_ver, 0) <> :ocr) OR (:classify > 0 AND COALESCE(a.classify_ver, 0) <> :classify))), 0) AS pending
+        FROM media m LEFT JOIN analysis a ON a.media_id = m.id
+        WHERE m.is_trashed = 0 AND m.volume_present = 1 AND $NOT_EXCLUDED
+        """,
+    )
+    fun progress(embed: Int, quality: Int, ocr: Int, classify: Int, maxFailures: Int = 3): Flow<ProgressRow>
+
+    /** 분석 제외 폴더에 있는데 장부 기록이 남은 사진(결과를 지울 대상). 보통 비어 있다. */
+    @Query(
+        """
+        SELECT m.id AS mediaId, m.day_key AS dayKey FROM media m JOIN analysis a ON a.media_id = m.id
+        WHERE EXISTS(SELECT 1 FROM folder_attr fa WHERE fa.bucket_id = m.bucket_id AND fa.analysis_excluded = 1)
+        LIMIT :limit
+        """,
+    )
+    suspend fun excludedWithLedger(limit: Int): List<ExcludedRow>
+
+    @Query("DELETE FROM analysis WHERE media_id IN (:mediaIds)")
+    suspend fun deleteLedger(mediaIds: List<Long>)
+
+    /** 폴더 분석 제외 켜기·끄기. 보호·보관 값은 그대로 둔다. */
+    @Query(
+        """
+        INSERT INTO folder_attr(bucket_id, analysis_excluded) VALUES(:bucketId, :excluded)
+        ON CONFLICT(bucket_id) DO UPDATE SET analysis_excluded = :excluded
+        """,
+    )
+    suspend fun setFolderExcluded(bucketId: Long, excluded: Boolean)
 
     @Transaction
     suspend fun inTransaction(block: suspend AnalysisDao.() -> Unit) = block()
@@ -130,6 +183,18 @@ data class PendingRow(
     val ocrVer: Int,
     val classifyVer: Int,
     val failCount: Int,
+)
+
+data class ExcludedRow(val mediaId: Long, val dayKey: Int)
+
+data class ProgressRow(
+    val total: Int,
+    val failed: Int,
+    val embedDone: Int,
+    val qualityDone: Int,
+    val ocrDone: Int,
+    val classifyDone: Int,
+    val pending: Int,
 )
 
 data class CoverageRow(

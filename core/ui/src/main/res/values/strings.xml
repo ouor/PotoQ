@@ -18,6 +18,10 @@
     <string name="ui_analysis_percent">분석 %1$d%%</string>
     <string name="ui_analysis_paused_percent">분석 멈춤 %1$d%%</string>
     <string name="ui_analysis_resting_percent">분석 쉬는 중 %1$d%%</string>
+    <string name="ui_analysis_step_count">%1$s · %2$s / %3$s</string>
+    <string name="ui_step_quality">화질 보는 중</string>
+    <string name="ui_step_ocr">글자 읽는 중</string>
+    <string name="ui_step_classify">분류하는 중</string>
     <string name="ui_resume">다시 시작</string>
     <string name="ui_analyze_now">지금 분석</string>
     <string name="ui_slow">천천히</string>

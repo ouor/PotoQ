@@ -87,12 +87,16 @@ data class CategoryOverrideEntity(
     @ColumnInfo(name = "media_sig") val mediaSig: String?,
 )
 
-/** 폴더(버킷) 단위 보호·보관(A-09, A-10). */
+/**
+ * 폴더(버킷) 단위 보호·보관(A-09, A-10), 분석 제외(v2, 0.9.0).
+ * [analysisExcluded]: 그 폴더 사진은 분석하지 않고 결과도 지운다(큐·진행률·찾기·비슷한 사진·정리 묶음에서 빠짐). 사진 탭·앨범·뷰어에는 그대로 보인다.
+ */
 @Entity(tableName = "folder_attr")
 data class FolderAttrEntity(
     @PrimaryKey @ColumnInfo(name = "bucket_id") val bucketId: Long,
     @ColumnInfo(name = "is_protected", defaultValue = "0") val isProtected: Boolean = false,
     @ColumnInfo(name = "is_archived", defaultValue = "0") val isArchived: Boolean = false,
+    @ColumnInfo(name = "analysis_excluded", defaultValue = "0") val analysisExcluded: Boolean = false,
 )
 
 /** 사진 한 장의 앱 안 표시: 보관(L-16), 메모(L-18). */

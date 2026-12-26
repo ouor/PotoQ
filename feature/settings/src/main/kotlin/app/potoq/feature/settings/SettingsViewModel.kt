@@ -4,6 +4,7 @@ import app.potoq.core.common.diag.UsageLog
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.potoq.core.domain.AnalysisRepository
+import app.potoq.core.domain.LibraryRepository
 import app.potoq.core.domain.ModelRepository
 import app.potoq.core.domain.NetworkLogRepository
 import app.potoq.core.domain.PermissionState
@@ -19,6 +20,7 @@ import app.potoq.core.model.Settings
 import app.potoq.core.model.StorageUsage
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -33,6 +35,7 @@ class SettingsViewModel @Inject constructor(
     networkLog: NetworkLogRepository,
     private val storage: StorageRepository,
     permissions: PermissionState,
+    library: LibraryRepository,
     /** 사용 기록(ADR-0012, 디버그만). [usage] 는 저장 공간 사용량이라 이름을 달리 한다. */
     private val usageLog: UsageLog,
 ) : ViewModel() {
@@ -43,6 +46,10 @@ class SettingsViewModel @Inject constructor(
     val sentBytes: StateFlow<Long> = networkLog.totalBytesSent().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0L)
     val usage: StateFlow<StorageUsage?> = storage.usage().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
     val access: StateFlow<AccessLevel?> = permissions.media().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    /** 분석할 폴더에서 뺀 폴더 수(설정 › 사진 분석 › 분석할 폴더 값). */
+    val excludedFolders: StateFlow<Int> = library.folders().map { list -> list.count { it.isAnalysisExcluded } }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0)
 
     /** 분석 파일 크기: 첫 실행 화면과 같은 출처(받는 양, [ModelRepository.requirements]). 저장 공간 화면은 실제 차지 공간. */
     val modelSize: StateFlow<Long?> = kotlinx.coroutines.flow.flow { emit(models.requirements().downloadBytes) }

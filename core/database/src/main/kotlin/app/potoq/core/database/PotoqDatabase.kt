@@ -86,8 +86,11 @@ abstract class PotoqDatabase : RoomDatabase() {
     companion object {
         const val NAME = "potoq.db"
 
-        /** 스키마 버전. 첫 공개 전까지 1(DATABASE.md). */
-        const val VERSION = 1
+        /**
+         * 스키마 버전. v1 = 첫 공개(0.8.x). 올릴 때마다 [PotoqMigrations] 에 Migration 을 더하고 MigrationTest 에 시험을 더한다.
+         * v2(0.9.0): folder_attr.analysis_excluded(분석할 폴더).
+         */
+        const val VERSION = 2
 
         /** 라이브러리 보기에 영향을 주는 테이블(무효화 관찰 대상). */
         val LIBRARY_TABLES = arrayOf(

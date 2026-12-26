@@ -231,6 +231,10 @@ class FakeAnalysisRepository @Inject constructor(private val world: FakeWorld) :
     override suspend fun clearAll() {
         world.scenarios.update { it.copy(analysis = AnalysisScenario.NOT_STARTED) }
     }
+
+    override suspend fun setFolderAnalyzed(bucketId: Long, analyzed: Boolean) = world.update { s ->
+        s.copy(analysisExcludedFolders = if (analyzed) s.analysisExcludedFolders - bucketId else s.analysisExcludedFolders + bucketId)
+    }
 }
 
 /**

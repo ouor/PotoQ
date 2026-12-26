@@ -56,6 +56,20 @@ class AnalysisEngineForgetTest {
         assertEquals(listOf("QUALITY [1]"), events)
     }
 
+    /** 분석 제외 폴더: 모든 단계 forget, 장부 초기화 없음, 그 날짜의 정리 묶음 다시 계산. */
+    @Test
+    fun excludedIdsReachEveryStageThenPostBatch() = runBlocking<Unit> {
+        val post = object : app.potoq.core.analysis.api.PostBatchStage {
+            override val name = "groups"
+            override suspend fun afterBatch(changedDayKeys: Set<Int>) {
+                events += "post $changedDayKeys"
+            }
+        }
+        val engine = AnalysisEngine(linkedSetOf(stage(StageId.EMBED), stage(StageId.OCR)), setOf(post), ledger, decoder)
+        engine.forgetExcluded(listOf(4L, 5L), setOf(20261226))
+        assertEquals(listOf("EMBED [4, 5]", "OCR [4, 5]", "post [20261226]"), events)
+    }
+
     private inline fun <reified T> proxy(crossinline body: (String, Array<Any?>) -> Any?): T =
         Proxy.newProxyInstance(T::class.java.classLoader, arrayOf(T::class.java)) { _, m, args -> body(m.name, args ?: emptyArray()) } as T
 }

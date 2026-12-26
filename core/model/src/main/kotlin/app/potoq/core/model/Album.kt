@@ -48,6 +48,8 @@ data class FolderAlbum(
     val latestTakenAt: Long,
     val isProtected: Boolean = false,
     val isArchived: Boolean = false,
+    /** 설정 › 분석할 폴더에서 뺀 폴더(분석·찾기 대상 아님, 사진은 그대로 보인다). */
+    val isAnalysisExcluded: Boolean = false,
 )
 
 /** 스크린샷 앱별 칩(A-04). [app] = 파일명에서 얻은 앱 이름(예: "KakaoTalk"). */

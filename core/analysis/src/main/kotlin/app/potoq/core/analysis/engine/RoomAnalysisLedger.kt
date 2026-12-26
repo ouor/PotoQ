@@ -72,6 +72,39 @@ class RoomAnalysisLedger @Inject constructor(
     fun ocrCoverage(ocrVersion: Int): Flow<LedgerCoverage> =
         dao.ocrCoverage(ocrVersion).map { LedgerCoverage(it.analyzed, it.total) }
 
+    /** 단계별 진행([versions] 에 없는 단계는 버전 0 = 끝난 것으로 센다). */
+    fun progress(versions: Map<StageId, Int>): Flow<LedgerProgress> = dao.progress(
+        embed = versions[StageId.EMBED] ?: 0,
+        quality = versions[StageId.QUALITY] ?: 0,
+        ocr = versions[StageId.OCR] ?: 0,
+        classify = versions[StageId.CLASSIFY] ?: 0,
+    ).map { r ->
+        LedgerProgress(
+            total = r.total,
+            failed = r.failed,
+            done = mapOf(
+                StageId.EMBED to r.embedDone,
+                StageId.QUALITY to r.qualityDone,
+                StageId.OCR to r.ocrDone,
+                StageId.CLASSIFY to r.classifyDone,
+            ),
+            pending = r.pending,
+        )
+    }
+
+    /** 폴더 분석 제외 켜기·끄기. 결과 지우기는 실행기가 [excludedWithLedger] 로 따로 한다. */
+    suspend fun setFolderExcluded(bucketId: Long, excluded: Boolean) = dao.setFolderExcluded(bucketId, excluded)
+
+    /** 제외 폴더에 있는데 장부 기록이 남은 사진(id, day_key). 한 번에 [limit] 장까지. */
+    suspend fun excludedWithLedger(limit: Int = 900): List<Pair<Long, Int>> =
+        dao.excludedWithLedger(limit).map { it.mediaId to it.dayKey }
+
+    /** 장부 행을 지운다(다시 포함되면 처음부터 분석 대상). */
+    suspend fun deleteRows(mediaIds: Collection<Long>) {
+        if (mediaIds.isEmpty()) return
+        dao.inTransaction { mediaIds.toList().chunked(900).forEach { deleteLedger(it) } }
+    }
+
     /**
      * 최신 [limit]장을 다시 분석 대상으로(디버그 `analysis reindex`). [stage] 가 null 이면 모든 단계([reset] 과 같음),
      * 아니면 그 단계 버전만 0 으로. 결과 테이블은 다음 배치가 덮어쓴다. 바꾼 사진 수를 돌려준다.

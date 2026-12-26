@@ -63,9 +63,60 @@ class RoomAnalysisLedgerTest {
         repeat(3) { ledger.commit(listOf(StageRecord(1, StageId.EMBED, 1, RecordResult.Failed("DECODE_UNSUPPORTED")))) }
         val ids = ledger.nextBatch(v, 0, emptyList(), 10).map { it.media.ref.id }
         assertThat(ids).containsExactly(5L, 3L).inOrder()
-        assertThat(ledger.coverage(1).first().analyzed).isEqualTo(1)
+        // 0.9.0: 세 번 실패한 1 은 큐에서 빠지고 범위에서는 끝난 것으로 센다(2 + 1).
+        assertThat(ledger.coverage(1).first().analyzed).isEqualTo(2)
         assertThat(ledger.coverage(1).first().total).isEqualTo(4)
-        assertThat(ledger.ocrCoverage(1).first().analyzed).isEqualTo(1)
+        assertThat(ledger.ocrCoverage(1).first().analyzed).isEqualTo(2)
+        val p = ledger.progress(v).first()
+        assertThat(p.total).isEqualTo(4)
+        assertThat(p.failed).isEqualTo(1)
+        assertThat(p.doneOf(StageId.EMBED)).isEqualTo(2)
+        assertThat(p.pending).isEqualTo(2)
+    }
+
+    /** 큐가 빌 때까지(실패 포함) 기록하면 진행은 100%, 남은 일 0. */
+    @Test fun failuresDoNotBlockCompletion() = runBlocking<Unit> {
+        listOf(2L, 3L, 5L).forEach { id ->
+            ledger.commit(listOf(StageRecord(id, StageId.EMBED, 1, RecordResult.Done(ComputeBackend.NPU)), StageRecord(id, StageId.OCR, 1, RecordResult.NotApplicable)))
+        }
+        repeat(3) { ledger.commit(listOf(StageRecord(1, StageId.EMBED, 1, RecordResult.Failed("DECODE_UNSUPPORTED")))) }
+        assertThat(ledger.nextBatch(v, 0, emptyList(), 10)).isEmpty()
+        val p = ledger.progress(v).first()
+        assertThat(p.pending).isEqualTo(0)
+        assertThat(p.doneOf(StageId.EMBED)).isEqualTo(p.total)
+        assertThat(p.doneOf(StageId.OCR)).isEqualTo(p.total)
+        assertThat(p.failed).isEqualTo(1)
+        // 등록되지 않은 단계(버전 0)는 끝난 것으로 센다.
+        assertThat(p.doneOf(StageId.QUALITY)).isEqualTo(p.total)
+    }
+
+    /** 분석 제외 폴더: 큐·범위·진행률에서 빠지고, 장부가 남은 사진은 지울 대상으로 잡힌다. 켜면 다시 큐에 든다. */
+    @Test fun excludedFolderLeavesQueueAndTotals() = runBlocking<Unit> {
+        db.mediaDao().upsert(listOf(media(10, now - 2 * day, bucket = 2), media(11, now - 3 * day, bucket = 2)))
+        ledger.commit(listOf(StageRecord(10, StageId.EMBED, 1, RecordResult.Done(ComputeBackend.NPU))))
+        assertThat(ledger.progress(v).first().total).isEqualTo(6)
+
+        db.albumDao().putFolderAttr(app.potoq.core.database.user.FolderAttrEntity(bucketId = 2, isProtected = true))
+        ledger.setFolderExcluded(2, excluded = true)
+        assertThat(db.albumDao().folderAttr(2)?.isProtected).isTrue()
+        assertThat(db.albumDao().folderAttr(2)?.analysisExcluded).isTrue()
+        assertThat(ledger.nextBatch(v, 0, emptyList(), 10).map { it.media.ref.id }).containsNoneOf(10L, 11L)
+        assertThat(ledger.coverage(1).first().total).isEqualTo(4)
+        assertThat(ledger.ocrCoverage(1).first().total).isEqualTo(4)
+        val p = ledger.progress(v).first()
+        assertThat(p.total).isEqualTo(4)
+        assertThat(p.doneOf(StageId.EMBED)).isEqualTo(0)
+        assertThat(ledger.excludedWithLedger()).containsExactly(10L to 20260101)
+        ledger.deleteRows(listOf(10L))
+        assertThat(ledger.excludedWithLedger()).isEmpty()
+
+        // 보호 표시 같은 다른 폴더 값은 그대로 두고, 다시 켜면 처음부터 분석 대상.
+        ledger.setFolderExcluded(2, excluded = false)
+        assertThat(db.albumDao().folderAttr(2)?.isProtected).isTrue()
+        val again = ledger.nextBatch(v, 0, emptyList(), 10).associateBy { it.media.ref.id }
+        assertThat(again.keys).containsAtLeast(10L, 11L)
+        assertThat(again.getValue(10L).done[StageId.EMBED]).isEqualTo(0)
+        assertThat(ledger.progress(v).first().total).isEqualTo(6)
     }
 
     @Test fun versionBumpRequeuesAndResetClears() = runBlocking<Unit> {
@@ -90,15 +141,15 @@ class RoomAnalysisLedgerTest {
         assertThat(ledger.nextBatch(v, 0, emptyList(), 10).single { it.media.ref.id == 2L }.done[StageId.EMBED]).isEqualTo(0)
     }
 
-    private fun media(id: Long, sortKey: Long, trashed: Boolean = false, video: Boolean = false) = MediaEntity(
+    private fun media(id: Long, sortKey: Long, trashed: Boolean = false, video: Boolean = false, bucket: Long = 1) = MediaEntity(
         id = id,
         volumeName = "external_primary",
         mediaType = if (video) MediaTypes.VIDEO else MediaTypes.IMAGE,
         mime = if (video) "video/mp4" else "image/jpeg",
         displayName = "fake_$id.jpg",
         relativePath = "DCIM/Camera/",
-        bucketId = 1,
-        bucketName = "Camera",
+        bucketId = bucket,
+        bucketName = if (bucket == 1L) "Camera" else "Folder$bucket",
         dateTaken = sortKey,
         dateAdded = sortKey / 1000,
         dateModified = sortKey / 1000,

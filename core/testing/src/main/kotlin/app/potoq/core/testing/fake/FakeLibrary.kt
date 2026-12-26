@@ -99,7 +99,7 @@ class FakeLibraryRepository @Inject constructor(private val world: FakeWorld) : 
     override fun folders(): Flow<List<FolderAlbum>> = world.both.map { (s, _) ->
         s.visible.filter { world.accessible(s, it) }.groupBy { it.bucketId }.map { (bucket, list) ->
             FolderAlbum(bucket, list.first().bucketName, list.first().relativePath, list.size, list.first().item.ref,
-                list.first().item.takenAt, bucket in s.protectedFolders, bucket in s.archivedFolders)
+                list.first().item.takenAt, bucket in s.protectedFolders, bucket in s.archivedFolders, bucket in s.analysisExcludedFolders)
         }.sortedByDescending { it.latestTakenAt }
     }.distinctUntilChanged()
 

@@ -127,6 +127,8 @@ class FakeWorld(
         val albums: Map<Long, FakeAlbum> = emptyMap(),
         val protectedFolders: Set<Long> = emptySet(),
         val archivedFolders: Set<Long> = emptySet(),
+        /** 설정 › 분석할 폴더에서 뺀 폴더. */
+        val analysisExcludedFolders: Set<Long> = emptySet(),
         val basket: List<Long> = emptyList(),
         val memos: Map<Long, String> = emptyMap(),
         val sent: List<SentRecord> = emptyList(),

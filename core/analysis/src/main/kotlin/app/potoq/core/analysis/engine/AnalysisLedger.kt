@@ -29,7 +29,7 @@ interface AnalysisLedger {
     /** 사진이 바뀌었다: 단계 버전·실패 수를 0으로(다시 분석 대상). */
     suspend fun reset(mediaIds: Collection<Long>)
 
-    /** 분석 범위: [embedVersion] 으로 의미 분석이 끝난 사진 수 / 전체(동영상 포함, 숨김 제외). */
+    /** 분석 범위: [embedVersion] 으로 의미 분석이 끝났거나 실패로 빠진 사진 수 / 전체(동영상 포함, 숨김·제외 폴더 빼고). */
     fun coverage(embedVersion: Int): Flow<LedgerCoverage>
 }
 
@@ -37,6 +37,23 @@ interface AnalysisLedger {
 data class LedgerItem(val media: PendingMedia, val done: Map<StageId, Int>, val failCount: Int)
 
 data class LedgerCoverage(val analyzed: Int, val total: Int)
+
+/**
+ * 단계별 진행. [done] = 단계별 끝난 사진 수(현재 버전 기록 또는 실패로 빠짐), [failed] = 실패 3회로 빠진 사진,
+ * [pending] = 큐에 남은 사진(0 이면 할 일 없음). 모두 분석 대상(제외 폴더 빼고) 안에서 센다.
+ */
+data class LedgerProgress(
+    val total: Int,
+    val failed: Int,
+    val done: Map<StageId, Int>,
+    val pending: Int,
+) {
+    fun doneOf(stage: StageId): Int = done[stage] ?: total
+
+    companion object {
+        val EMPTY = LedgerProgress(0, 0, emptyMap(), 0)
+    }
+}
 
 data class StageRecord(val mediaId: Long, val stage: StageId, val version: Int, val result: RecordResult)
 

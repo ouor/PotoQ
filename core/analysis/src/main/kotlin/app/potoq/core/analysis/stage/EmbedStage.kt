@@ -73,11 +73,20 @@ class EmbedStage @Inject constructor(
         StageOutcome.Done(backend)
     }
 
-    /** 벡터와 그 사진이 든 정리 묶음(외래 키 없는 best_media_id 포함)을 지운다. 묶음은 다음 배치 후처리가 다시 만든다. */
+    /**
+     * 벡터와 그 사진이 든 정리 묶음(외래 키 없는 best_media_id 포함)을 지운다. 묶음은 다음 배치 후처리가 다시 만든다.
+     * 지워지는 중복 묶음의 남은 구성원은 씨앗으로 남긴다(다음 후처리가 그 사진들끼리 다시 묶는다).
+     */
     override suspend fun forget(mediaIds: List<Long>) {
+        val gone = mediaIds.toSet()
+        val partners = mediaIds.chunked(450).flatMap { chunk ->
+            val groups = dao.groupIdsContaining(IndexDao.GROUP_DUPLICATE, chunk)
+            if (groups.isEmpty()) emptyList() else groups.chunked(900).flatMap { dao.memberIdsOf(it) }
+        }.filterNot { it in gone }
         index.forget(mediaIds)
         journal.remove(mediaIds)
         mediaIds.chunked(450).forEach { dao.deleteGroupsWith(it) }
+        partners.forEach(journal::add)
     }
 
     override suspend fun endBatch() = meter.flush()

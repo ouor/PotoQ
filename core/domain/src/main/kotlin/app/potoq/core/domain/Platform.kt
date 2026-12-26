@@ -37,6 +37,12 @@ interface AnalysisRepository {
 
     /** 분석 결과 지우기(X-04). 사용자 데이터(앨범·메모·바구니)는 그대로, 파생 데이터만 지우고 처음부터 다시. */
     suspend fun clearAll()
+
+    /**
+     * 분석할 폴더(설정 › 분석할 폴더, 0.9.0). 바로 저장한다. 끄면 그 폴더 사진의 분석 결과를 지우고 찾기·비슷한 사진·정리 묶음·진행률에서
+     * 뺀다(사진 탭·앨범·뷰어에는 그대로). 켜면 다시 분석한다. 폴더 목록과 현재 값은 `LibraryRepository.folders()` 의 `isAnalysisExcluded`.
+     */
+    suspend fun setFolderAnalyzed(bucketId: Long, analyzed: Boolean)
 }
 
 /**

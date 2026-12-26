@@ -107,3 +107,7 @@ data object NetworkLogKey : NavKey
 
 @Serializable
 data object StorageKey : NavKey
+
+/** 설정 › 사진 분석 › 분석할 폴더(0.9.0). */
+@Serializable
+data object AnalysisFoldersKey : NavKey

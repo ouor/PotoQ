@@ -173,7 +173,8 @@ class RealLibraryRepository @Inject constructor(
                    (SELECT c.media_type FROM media c WHERE c.bucket_id = m.bucket_id AND c.volume_present = 1 AND c.is_trashed = 0 ORDER BY c.sort_key DESC, c.id DESC LIMIT 1) AS cover_type,
                    MAX(m.sort_key) AS latest,
                    COALESCE((SELECT fa.is_protected FROM folder_attr fa WHERE fa.bucket_id = m.bucket_id), 0) AS is_protected,
-                   COALESCE((SELECT fa.is_archived FROM folder_attr fa WHERE fa.bucket_id = m.bucket_id), 0) AS is_archived
+                   COALESCE((SELECT fa.is_archived FROM folder_attr fa WHERE fa.bucket_id = m.bucket_id), 0) AS is_archived,
+                   COALESCE((SELECT fa.analysis_excluded FROM folder_attr fa WHERE fa.bucket_id = m.bucket_id), 0) AS analysis_excluded
             FROM media m WHERE m.volume_present = 1 AND m.is_trashed = 0 AND m.bucket_id IS NOT NULL
             GROUP BY m.bucket_id ORDER BY latest DESC
         """.trimIndent()
@@ -189,4 +190,5 @@ private fun FolderRow.toFolder() = FolderAlbum(
     latestTakenAt = latest,
     isProtected = isProtected,
     isArchived = isArchived,
+    isAnalysisExcluded = analysisExcluded,
 )

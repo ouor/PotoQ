@@ -40,6 +40,8 @@ internal class RealAnalysisRepository @Inject constructor(
     override suspend fun acknowledgeCompletion() = controller.acknowledgeCompletion()
 
     override suspend fun clearAll() = controller.clearAll()
+
+    override suspend fun setFolderAnalyzed(bucketId: Long, analyzed: Boolean) = controller.setFolderAnalyzed(bucketId, analyzed)
 }
 
 /**

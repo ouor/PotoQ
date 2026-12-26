@@ -22,8 +22,8 @@ import kotlinx.coroutines.CoroutineDispatcher
 object PotoqDatabases {
     /**
      * 실제 DB. WAL + 번들 SQLite(기기 SQLite 버전 차이 제거).
-     * 첫 공개 배포 전까지 스키마는 v1 에 머문다(DATABASE.md). 그동안 스키마가 바뀌면 개발 설치본은 identity hash 가 달라
-     * 열리지 않으므로, **디버그 빌드(앱이 debuggable)에서만** 지우고 새로 만든다. 릴리스에는 파괴적 대체가 없다.
+     * v1 = 첫 공개(0.8.x), 그 뒤로는 [PotoqMigrations] 로 올린다(v2 = 0.9.0). 마이그레이션 경로가 없는 개발 설치본만
+     * **디버그 빌드(앱이 debuggable)에서** 지우고 새로 만든다. 릴리스에는 파괴적 대체가 없다.
      */
     fun build(context: Context, io: CoroutineDispatcher, name: String? = PotoqDatabase.NAME): PotoqDatabase {
         val builder = if (name == null) {
@@ -36,6 +36,7 @@ object PotoqDatabases {
             .setDriver(BundledSQLiteDriver())
             .setQueryCoroutineContext(io)
             .setJournalMode(RoomDatabase.JournalMode.WRITE_AHEAD_LOGGING)
+            .addMigrations(*PotoqMigrations.ALL)
             .addCallback(SeedCallback)
             .addCallback(log)
             .apply { if (isDebuggable(context)) fallbackToDestructiveMigration(dropAllTables = true) }

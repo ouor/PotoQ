@@ -53,6 +53,7 @@ data class FolderRow(
     @ColumnInfo(name = "latest") val latest: Long,
     @ColumnInfo(name = "is_protected") val isProtected: Boolean,
     @ColumnInfo(name = "is_archived") val isArchived: Boolean,
+    @ColumnInfo(name = "analysis_excluded") val analysisExcluded: Boolean = false,
 )
 
 /** 정렬 위치 계산용. */

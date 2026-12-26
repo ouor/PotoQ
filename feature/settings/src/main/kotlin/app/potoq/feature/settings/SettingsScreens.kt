@@ -63,6 +63,7 @@ import app.potoq.core.model.NetworkResult
 import app.potoq.core.model.SentHeader
 import app.potoq.core.ui.format.PotoqFormat
 import app.potoq.core.ui.permission.appSettingsIntent
+import app.potoq.core.ui.status.stepLabel
 import kotlinx.coroutines.launch
 import java.time.Instant
 import java.time.ZoneId
@@ -72,6 +73,7 @@ data class SettingsNav(
     val openPrivacy: () -> Unit,
     val openNetworkLog: () -> Unit,
     val openStorage: () -> Unit,
+    val openAnalysisFolders: () -> Unit = {},
 )
 
 /** SC-14 설정 홈. 부제목은 값만. */
@@ -86,6 +88,7 @@ fun SettingsScreen(nav: SettingsNav, viewModel: SettingsViewModel = hiltViewMode
     val usage by viewModel.usage.collectAsStateWithLifecycle()
     val modelSize by viewModel.modelSize.collectAsStateWithLifecycle()
     val access by viewModel.access.collectAsStateWithLifecycle()
+    val excludedFolders by viewModel.excludedFolders.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val chrome = app.potoq.core.ui.common.LocalAppChrome.current
     val scope = androidx.compose.runtime.rememberCoroutineScope()
@@ -100,17 +103,33 @@ fun SettingsScreen(nav: SettingsNav, viewModel: SettingsViewModel = hiltViewMode
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(bottom = 24.dp)) {
             SettingsGroupTitle(stringResource(R.string.st_analysis))
             status?.let { a ->
-                val done = a.state == AnalysisState.IDLE && a.analyzed >= a.total
+                // 할 일이 없으면(IDLE) 끝. 실패로 빠진 사진은 끝난 것으로 세고 "분석 못 함" 으로 따로 보인다.
+                val done = a.state == AnalysisState.IDLE
+                val later = !done && a.isLaterStep
                 SettingsItem(
-                    title = if (done) stringResource(R.string.st_analysis_done) else stringResource(R.string.st_analysis_progress, PotoqFormat.percent(a.fraction)),
+                    title = when {
+                        done -> stringResource(R.string.st_analysis_done)
+                        later -> stepLabel(a.step!!)
+                        else -> stringResource(R.string.st_analysis_progress, PotoqFormat.percent(a.fraction))
+                    },
                     value = buildString {
-                        append(stringResource(R.string.st_analysis_count, PotoqFormat.number(a.analyzed), PotoqFormat.number(a.total)))
+                        append(stringResource(R.string.st_analysis_count, PotoqFormat.number(if (later) a.stepDone else a.analyzed), PotoqFormat.number(a.total)))
                         a.etaMs?.takeIf { !done }?.let { append(" · ").append(PotoqFormat.eta(it)) }
                     },
                     icon = if (a.charging) PotoqIcons.Charging else PotoqIcons.Image,
                     below = if (done) null else {
-                        { LinearProgressIndicator(progress = { a.fraction }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) }
+                        { LinearProgressIndicator(progress = { a.stepFraction }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) }
                     },
+                )
+                if (a.failed > 0) {
+                    SettingsItem(title = stringResource(R.string.st_analysis_failed), value = PotoqFormat.photos(a.failed), icon = PotoqIcons.BrokenImage)
+                }
+                SettingsItem(
+                    title = stringResource(R.string.st_analysis_folders),
+                    value = if (excludedFolders == 0) stringResource(R.string.st_all) else stringResource(R.string.st_analysis_folders_excluded, excludedFolders),
+                    icon = PotoqIcons.Folder,
+                    trailing = SettingsTrailing.Chevron,
+                    onClick = nav.openAnalysisFolders,
                 )
                 SettingsItem(
                     title = stringResource(R.string.st_policy),
