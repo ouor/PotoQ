@@ -188,16 +188,6 @@ class AnalysisEngine @Inject constructor(
         if (modified.isNotEmpty()) ledger.reset(modified)
     }
 
-    /**
-     * 분석 제외 폴더로 옮겨 간 사진: 단계 결과를 버리고(단계별 forget) 그 날짜의 정리 묶음을 다시 만든다.
-     * 장부 행은 실행기가 지운다(다시 포함되면 처음부터).
-     */
-    suspend fun forgetExcluded(mediaIds: List<Long>, dayKeys: Set<Int>) {
-        if (mediaIds.isEmpty()) return
-        stages.forEach { it.forget(mediaIds) }
-        if (dayKeys.isNotEmpty()) postStages.forEach { runCatching { it.afterBatch(dayKeys) }.onFailure { e -> PotoqLog.w(TAG, e) { "post ${it.name}" } } }
-    }
-
     /** (사진, 단계) 별 연속 재시도 수. 프로세스 안에서만 센다(재시작하면 다시 [RETRY_LIMIT] 번). */
     private val retries = HashMap<Pair<Long, String>, Int>()
 

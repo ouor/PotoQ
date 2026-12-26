@@ -54,6 +54,8 @@ import org.json.JSONObject
  * 정리(O-01~O-10). 즐겨찾기·보호 사진은 처음부터 빠진다. 어떤 정리도 자동으로 실행하지 않는다.
  * 묶음(비슷한 컷·중복)은 분석 후처리(CleanupGroupsStage)가 미리 만든 `similar_group` 을 읽고,
  * 지금 정리 대상이 아닌 구성원(즐겨찾기·보호·휴지통)을 빼서 2장 미만이면 묶음을 숨긴다.
+ * 0.9.2: 분석 결과로 고르는 목록(묶음·흐림·오래된 캡처)은 분석 제외 폴더 사진도 같은 방식으로 뺀다([ELIGIBLE]).
+ * 큰 동영상은 분석 결과가 아니라(크기만 본다) 그대로 둔다.
  */
 @Singleton
 class RealCleanupRepository @Inject constructor(
@@ -210,7 +212,7 @@ class RealCleanupRepository @Inject constructor(
         }
     }
 
-    /** 정리 대상 조건: 보이고, 즐겨찾기 아님, 보호 아님(O-01). */
+    /** 정리 대상 조건: 보이고, 즐겨찾기 아님, 보호 아님(O-01), 분석 제외 폴더 아님(0.9.2). */
     private suspend fun eligibleIds(ids: Collection<Long>): Set<Long> = ids.chunked(900).flatMap { chunk ->
         queries.keys(rawQuery("SELECT m.id AS media_id, m.day_key, m.sort_key FROM media m WHERE m.id IN (${chunk.joinToString(",")}) AND $ELIGIBLE", emptyList()))
             .map { it.mediaId }
@@ -237,8 +239,9 @@ class RealCleanupRepository @Inject constructor(
             CleanupKind.LARGE_VIDEO -> "m.media_type = ${MediaTypes.VIDEO} AND m.size_bytes > $LARGE_VIDEO_BYTES" to "m.size_bytes DESC, m.id DESC"
             else -> throw IllegalArgumentException("$kind is grouped")
         }
+        val eligible = if (kind == CleanupKind.LARGE_VIDEO) ELIGIBLE_ANY_FOLDER else ELIGIBLE
         return queries.sizes(rawQuery(
-            "SELECT m.id AS media_id, COALESCE(m.size_bytes, 0) AS size_bytes, m.media_type FROM media m WHERE $ELIGIBLE AND $cond ORDER BY $order",
+            "SELECT m.id AS media_id, COALESCE(m.size_bytes, 0) AS size_bytes, m.media_type FROM media m WHERE $eligible AND $cond ORDER BY $order",
             emptyList(),
         )).map { MediaRef(it.mediaId, if (kind == CleanupKind.LARGE_VIDEO) MediaKind.VIDEO else MediaKind.IMAGE) to it.sizeBytes }
     }
@@ -265,7 +268,11 @@ class RealCleanupRepository @Inject constructor(
          */
         private val WATCHED = MediaFilterSql.ROW_TABLES + MediaFilterSql.CATEGORY_TABLES + setOf("folder_attr", "album", "album_item") +
             setOf("media_features", "similar_group", "similar_member", "vector_slot")
-        private val ELIGIBLE = "${MediaFilterSql.VISIBLE} AND m.is_favorite = 0 AND NOT ${MediaFilterSql.PROTECTED}"
+        /** 분석 결과를 쓰지 않는 목록(큰 동영상): 보이고, 즐겨찾기·보호 아님. */
+        private val ELIGIBLE_ANY_FOLDER = "${MediaFilterSql.VISIBLE} AND m.is_favorite = 0 AND NOT ${MediaFilterSql.PROTECTED}"
+
+        /** 분석 결과로 고르는 목록·묶음: 위 + 분석 제외 폴더 아님(숨김, 결과는 남아 있다). */
+        private val ELIGIBLE = "$ELIGIBLE_ANY_FOLDER AND ${MediaFilterSql.ANALYZED_FOLDER}"
         const val DAY_MS = 86_400_000L
         const val LARGE_VIDEO_BYTES = 100_000_000L
 

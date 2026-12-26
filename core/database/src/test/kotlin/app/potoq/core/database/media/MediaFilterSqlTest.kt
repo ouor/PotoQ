@@ -21,14 +21,26 @@ class MediaFilterSqlTest {
         MediaFilter(sent = SentFilter.NOT_SENT),
     )
     private val scopes = listOf(
-        null, AlbumScope.Items(1), AlbumScope.OfCategory(Category.SLIDE_NOTE), AlbumScope.Folder(2),
+        null, AlbumScope.Items(1), AlbumScope.Items(1, hideExcludedAuto = true), AlbumScope.OfCategory(Category.SLIDE_NOTE), AlbumScope.Folder(2),
         AlbumScope.Favorites, AlbumScope.Videos, AlbumScope.RecentlyAdded(0), AlbumScope.Archive, AlbumScope.Nothing,
     )
 
     @Test fun tablesMatchSql() {
-        for (f in filters) for (s in scopes) {
-            val w = MediaFilterSql.where(f, s)
+        for (f in filters) for (s in scopes) for (analysis in listOf(false, true)) {
+            val w = MediaFilterSql.where(f, s, analysisView = analysis)
             assertThat(w.tables).isEqualTo(tablesIn(w.clause) + "media")
+        }
+    }
+
+    /** 0.9.2: 분석 결과 화면(찾기)만 분석할 폴더 조건을 쓴다. 사진 탭·폴더·내 앨범은 쓰지 않는다. */
+    @Test fun analyzedFolderOnlyInAnalysisViews() {
+        assertThat(MediaFilterSql.where(MediaFilter(), null, analysisView = true).clause).contains(MediaFilterSql.ANALYZED_FOLDER)
+        assertThat(MediaFilterSql.where(MediaFilter(includeArchived = true), AlbumScope.OfCategory(Category.SLIDE_NOTE)).clause)
+            .contains(MediaFilterSql.ANALYZED_FOLDER)
+        assertThat(MediaFilterSql.where(MediaFilter(includeArchived = true), AlbumScope.Items(1, hideExcludedAuto = true)).clause)
+            .contains(MediaFilterSql.ANALYZED_FOLDER)
+        for (scope in listOf(null, AlbumScope.Items(1), AlbumScope.Folder(2), AlbumScope.Favorites)) {
+            assertThat(MediaFilterSql.where(MediaFilter(includeArchived = true), scope).clause).doesNotContain("analysis_excluded")
         }
     }
 

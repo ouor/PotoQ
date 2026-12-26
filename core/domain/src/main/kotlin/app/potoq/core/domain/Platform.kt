@@ -39,8 +39,9 @@ interface AnalysisRepository {
     suspend fun clearAll()
 
     /**
-     * 분석할 폴더(설정 › 분석할 폴더, 0.9.0). 바로 저장한다. 끄면 그 폴더 사진의 분석 결과를 지우고 찾기·비슷한 사진·정리 묶음·진행률에서
-     * 뺀다(사진 탭·앨범·뷰어에는 그대로). 켜면 다시 분석한다. 폴더 목록과 현재 값은 `LibraryRepository.folders()` 의 `isAnalysisExcluded`.
+     * 분석할 폴더(설정 › 분석할 폴더, 0.9.0). 바로 저장한다. 끄면 그 폴더 사진을 찾기·비슷한 사진·정리·분류 앨범·검색 저장 앨범·진행률에서
+     * 숨기고 새로 분석하지 않는다(사진 탭·폴더·내 앨범·뷰어에는 그대로). 0.9.2: 이미 분석한 결과는 지우지 않으므로 켜면 바로 다시 보이고,
+     * 한 번도 분석하지 않은 사진만 분석한다. 폴더 목록과 현재 값은 `LibraryRepository.folders()` 의 `isAnalysisExcluded`.
      */
     suspend fun setFolderAnalyzed(bucketId: Long, analyzed: Boolean)
 }

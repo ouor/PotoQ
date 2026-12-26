@@ -32,7 +32,10 @@ import javax.inject.Singleton
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-/** 비슷한 사진(R-01~R-04). 보이는 사진만 후보(휴지통 벡터는 남아 있어도 거른다). */
+/**
+ * 비슷한 사진(R-01~R-04). 보이는 사진만 후보(휴지통 벡터는 남아 있어도 거른다).
+ * 0.9.2: 분석 제외 폴더 사진도 후보에서 거르고(허용 비트셋, 순위 전에), 기준 사진이 제외 폴더면 분석 전과 같이 "쓸 수 없음".
+ */
 @Singleton
 class RealSimilarRepository @Inject constructor(
     private val queries: IndexQueryDao,
@@ -47,6 +50,7 @@ class RealSimilarRepository @Inject constructor(
     override suspend fun similarTo(refs: List<MediaRef>): SimilarResult = withContext(Dispatchers.IO) {
         require(refs.size in 1..MAX_BASIS) { "1..$MAX_BASIS refs" }
         val cov = coverage()
+        if (!allAnalyzedFolder(refs)) return@withContext unavailable(refs, cov)
         val basisVecs = refs.mapNotNull { vectors.vectors(it.id).firstOrNull() }
         if (basisVecs.size < refs.size) return@withContext unavailable(refs, cov)
         val basis = if (refs.size == 1) rows(listOf(refs[0].id)).firstOrNull()?.let(::basisOf) else null
@@ -68,6 +72,7 @@ class RealSimilarRepository @Inject constructor(
     }
 
     override suspend fun previewRow(ref: MediaRef, limit: Int): List<MediaItem> = withContext(Dispatchers.IO) {
+        if (!allAnalyzedFolder(listOf(ref))) return@withContext emptyList()
         val v = vectors.vectors(ref.id).firstOrNull() ?: return@withContext emptyList()
         val hits = vectors.search(v, visibleIds(), limit + 1, config.minCosine).filter { it.mediaId != ref.id }.take(limit)
         val items = core.items(hits.map { it.mediaId })
@@ -123,8 +128,18 @@ class RealSimilarRepository @Inject constructor(
         ))
     }
 
+    /** 후보: 보이고 분석 제외 폴더가 아닌 사진. */
     private suspend fun visibleIds(): List<Long> =
-        queries.keys(rawQuery("SELECT m.id AS media_id, m.day_key, m.sort_key FROM media m WHERE ${MediaFilterSql.VISIBLE}", emptyList())).map { it.mediaId }
+        queries.keys(rawQuery("SELECT m.id AS media_id, m.day_key, m.sort_key FROM media m WHERE ${MediaFilterSql.ANALYSIS_VISIBLE}", emptyList())).map { it.mediaId }
+
+    /** 기준 사진이 모두 분석 제외 폴더 밖인가(휴지통 여부는 보지 않는다: 예전과 같이 벡터로 판단). */
+    private suspend fun allAnalyzedFolder(refs: List<MediaRef>): Boolean {
+        val ids = refs.map { it.id }.distinct()
+        val inExcluded = queries.count(rawQuery(
+            "SELECT COUNT(*) FROM media m WHERE m.id IN (${ids.joinToString(",")}) AND NOT ${MediaFilterSql.ANALYZED_FOLDER}", emptyList(),
+        ))
+        return inExcluded == 0
+    }
 
     private suspend fun coverage() = queries.coverageNow().let { AnalysisCoverage(it.analyzed, it.total) }
 

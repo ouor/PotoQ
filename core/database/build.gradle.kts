@@ -18,6 +18,7 @@ dependencies {
     api(libs.androidx.sqlite.bundled)
     ksp(libs.androidx.room.compiler)
 
+    testImplementation(libs.sqlite.jdbc)
     androidTestImplementation(libs.androidx.test.ext.junit)
     androidTestImplementation(libs.androidx.test.runner)
     androidTestImplementation(libs.androidx.room.testing)

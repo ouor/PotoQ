@@ -32,6 +32,9 @@ import javax.inject.Singleton
 /**
  * 검색 계산(ARCHITECTURE 2.5 검색 흐름). [RealSearchRepository] 와 자동 앨범 갱신([SmartAlbumRefresher])이 같이 쓴다.
  * 모든 조회는 보이는 사진(MediaFilterSql.VISIBLE)만 본다 — 휴지통 사진 벡터는 지우지 않고 여기서 거른다.
+ * 0.9.2: 분석 제외 폴더 사진도 같은 방식으로 거른다([hideExcluded], MediaFilterSql.ANALYZED_FOLDER). 허용 집합을 SQL 에서 줄여
+ * 의미 검색은 순위를 매기기 전에(벡터 비트셋) 빠지므로 상위 K 는 보이는 사진으로 찬다.
+ * 검색 저장 앨범 물질화만 [hideExcluded] = false 로 계산하고, 앨범을 읽을 때 숨긴다(다시 켜면 바로 보이게).
  */
 @Singleton
 class SearchCore @Inject constructor(
@@ -50,15 +53,15 @@ class SearchCore @Inject constructor(
     /** 상대 기간을 지금 시각으로 풀어 filter.period 에 넣는다(DOMAIN_API 7.4). */
     fun effectiveFilter(q: SearchQuery) = q.relativePeriod?.let { p -> q.filter.copy(period = parser.rangeOf(p) ?: q.filter.period) } ?: q.filter
 
-    /** 조건(기간·종류·출처 …)을 통과한 보이는 사진. */
-    suspend fun allowed(q: SearchQuery): List<KeyRow> {
-        val w = where(q)
+    /** 조건(기간·종류·출처 …)을 통과한 보이는 사진. [hideExcluded] = 분석 제외 폴더 사진을 뺀다(찾기 화면은 언제나). */
+    suspend fun allowed(q: SearchQuery, hideExcluded: Boolean = true): List<KeyRow> {
+        val w = where(q, hideExcluded)
         return queries.keys(rawQuery("SELECT m.id AS media_id, m.day_key, m.sort_key FROM media m WHERE ${w.clause}", w.args))
     }
 
-    private fun where(q: SearchQuery) = MediaFilterSql.where(effectiveFilter(q), null)
+    private fun where(q: SearchQuery, hideExcluded: Boolean = true) = MediaFilterSql.where(effectiveFilter(q), null, analysisView = hideExcluded)
 
-    /** 이 질의의 결과가 읽는 테이블: 조건([app.potoq.core.database.media.SqlWhere.tables]) + 결과 행 + 메모 + 색인. */
+    /** 이 질의의 결과가 읽는 테이블: 조건([app.potoq.core.database.media.SqlWhere.tables], 분석할 폴더 포함) + 결과 행 + 메모 + 색인. */
     fun watchedTables(q: SearchQuery): Set<String> =
         where(q).tables + MediaFilterSql.ROW_TABLES + "media_flag" + setOf("vector_slot", "ocr_text", "search_fts")
 
@@ -69,10 +72,10 @@ class SearchCore @Inject constructor(
      *   (부분 일치 가산은 [TextMatcher] 가 다시 거른다). 1글자는 LIKE.
      * - 파일명: 숫자만인 질의·[FILENAME_MIN_CHARS] 글자 미만은 보지 않는다. 기본 카메라·캡처 이름의 숫자(날짜·시각)를 뺀 나머지에서만 찾는다.
      */
-    suspend fun textCandidates(text: String, q: SearchQuery, allow: Map<Long, KeyRow>): List<Candidate> {
+    suspend fun textCandidates(text: String, q: SearchQuery, allow: Map<Long, KeyRow>, hideExcluded: Boolean = true): List<Candidate> {
         val norm = TextNormalizer.normalize(text)
         if (norm.isEmpty() || allow.isEmpty()) return emptyList()
-        val w = where(q)
+        val w = where(q, hideExcluded)
         val out = ArrayList<Candidate>()
         for (row in ocrRows(norm, w)) {
             val k = allow[row.mediaId] ?: continue
@@ -165,12 +168,12 @@ class SearchCore @Inject constructor(
      * 찾기 마지막 결과(COMPLETE)와 저장한 검색 앨범이 함께 쓰는 계산(CYCLE2 S2-01: 장수 규칙 하나).
      * 글자 근거 [text] 를 이미 구했으면 넘긴다(점진 방출이 다시 읽지 않게).
      */
-    suspend fun complete(q: SearchQuery, allow: Map<Long, KeyRow>, text: List<Candidate>? = null): Complete {
+    suspend fun complete(q: SearchQuery, allow: Map<Long, KeyRow>, text: List<Candidate>? = null, hideExcluded: Boolean = true): Complete {
         if (q.text.isBlank()) {
             val all = allow.values.map { Candidate(it.mediaId, it.dayKey, it.sortKey) }
             return Complete(rank(q, all, conditionOnly = true), semantic = emptyList())
         }
-        val t = text ?: textCandidates(q.text, q, allow)
+        val t = text ?: textCandidates(q.text, q, allow, hideExcluded)
         val sem = semanticCandidates(q.text, allow)
         return Complete(rank(q, t + sem.orEmpty(), conditionOnly = false), sem)
     }

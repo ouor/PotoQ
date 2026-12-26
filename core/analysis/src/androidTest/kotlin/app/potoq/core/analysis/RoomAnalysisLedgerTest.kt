@@ -90,7 +90,10 @@ class RoomAnalysisLedgerTest {
         assertThat(p.doneOf(StageId.QUALITY)).isEqualTo(p.total)
     }
 
-    /** 분석 제외 폴더: 큐·범위·진행률에서 빠지고, 장부가 남은 사진은 지울 대상으로 잡힌다. 켜면 다시 큐에 든다. */
+    /**
+     * 분석 제외 폴더: 큐·범위·진행률에서 빠지지만 장부는 그대로(0.9.2 숨김, 지우지 않음).
+     * 다시 켜면 분석했던 사진(10)은 끝난 그대로이고, 한 번도 분석하지 않은 사진(11)만 큐에 든다.
+     */
     @Test fun excludedFolderLeavesQueueAndTotals() = runBlocking<Unit> {
         db.mediaDao().upsert(listOf(media(10, now - 2 * day, bucket = 2), media(11, now - 3 * day, bucket = 2)))
         ledger.commit(listOf(StageRecord(10, StageId.EMBED, 1, RecordResult.Done(ComputeBackend.NPU))))
@@ -106,17 +109,17 @@ class RoomAnalysisLedgerTest {
         val p = ledger.progress(v).first()
         assertThat(p.total).isEqualTo(4)
         assertThat(p.doneOf(StageId.EMBED)).isEqualTo(0)
-        assertThat(ledger.excludedWithLedger()).containsExactly(10L to 20260101)
-        ledger.deleteRows(listOf(10L))
-        assertThat(ledger.excludedWithLedger()).isEmpty()
+        assertThat(db.analysisDao().allIds()).contains(10L) // 장부 행이 남는다
 
-        // 보호 표시 같은 다른 폴더 값은 그대로 두고, 다시 켜면 처음부터 분석 대상.
+        // 보호 표시 같은 다른 폴더 값은 그대로 두고, 다시 켜면 분석했던 결과가 그대로 살아난다.
         ledger.setFolderExcluded(2, excluded = false)
         assertThat(db.albumDao().folderAttr(2)?.isProtected).isTrue()
         val again = ledger.nextBatch(v, 0, emptyList(), 10).associateBy { it.media.ref.id }
-        assertThat(again.keys).containsAtLeast(10L, 11L)
-        assertThat(again.getValue(10L).done[StageId.EMBED]).isEqualTo(0)
-        assertThat(ledger.progress(v).first().total).isEqualTo(6)
+        assertThat(again.keys).contains(11L)
+        assertThat(again.getValue(10L).done[StageId.EMBED]).isEqualTo(1) // OCR 만 남음(다시 의미 분석하지 않는다)
+        val back = ledger.progress(v).first()
+        assertThat(back.total).isEqualTo(6)
+        assertThat(back.doneOf(StageId.EMBED)).isEqualTo(1)
     }
 
     @Test fun versionBumpRequeuesAndResetClears() = runBlocking<Unit> {

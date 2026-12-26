@@ -159,7 +159,11 @@ class RealSearchRepository @Inject constructor(
     }
 }
 
-/** 자동 앨범에 넣을 사진 = 결과 장수의 사진([SearchCore.complete] 첫 화면, 접힌 "그 밖의 결과" 제외). 상대 기간은 지금 시각으로 푼다. */
-suspend fun SearchCore.matchingIds(q: SearchQuery): List<Long> = complete(q, allowed(q).associateBy { it.mediaId }).shownIds
+/**
+ * 자동 앨범에 넣을 사진 = 결과 장수의 사진([SearchCore.complete] 첫 화면, 접힌 "그 밖의 결과" 제외). 상대 기간은 지금 시각으로 푼다.
+ * 분석 제외 폴더 사진도 넣어 둔다(앨범을 읽을 때 `AlbumScope.Items.hideExcludedAuto` 로 숨긴다): 폴더를 다시 켜면 다시 계산 없이 바로 보인다.
+ */
+suspend fun SearchCore.matchingIds(q: SearchQuery): List<Long> =
+    complete(q, allowed(q, hideExcluded = false).associateBy { it.mediaId }, hideExcluded = false).shownIds
 
 

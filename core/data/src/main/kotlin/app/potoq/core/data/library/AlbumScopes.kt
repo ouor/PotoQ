@@ -26,6 +26,8 @@ class AlbumScopes @Inject constructor(private val albums: AlbumDao, private val 
                 album == null -> AlbumScope.Nothing
                 album.type == AlbumTypes.CATEGORY ->
                     album.queryJson?.toIntOrNull()?.let(CategoryCodes::toCategory)?.let { AlbumScope.OfCategory(it) } ?: AlbumScope.Nothing
+                // 검색 저장 앨범: 자동 항목 중 분석 제외 폴더 사진은 숨긴다(0.9.2).
+                album.type == AlbumTypes.SMART -> AlbumScope.Items(album.id, hideExcludedAuto = true)
                 else -> AlbumScope.Items(album.id)
             }
         }

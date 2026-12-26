@@ -1,6 +1,7 @@
 package app.potoq.core.database.media
 
 import app.potoq.core.database.CategoryCodes
+import app.potoq.core.database.user.AlbumOrigins
 import app.potoq.core.model.Category
 import app.potoq.core.model.KindChip
 import app.potoq.core.model.MediaFilter
@@ -12,10 +13,13 @@ import app.potoq.core.model.SentFilter
  * 리포지토리가 먼저 종류를 확인해 이 값으로 바꿔 넘긴다.
  */
 sealed interface AlbumScope {
-    /** `album_item` 에 든 사진(내 앨범, 물질화된 자동·장소 앨범). */
-    data class Items(val albumId: Long) : AlbumScope
+    /**
+     * `album_item` 에 든 사진(내 앨범, 물질화된 자동·장소 앨범).
+     * [hideExcludedAuto] = 검색 저장 앨범(SMART): 자동으로 들어간 항목 중 분석 제외 폴더 사진은 숨긴다(직접 넣은 항목은 그대로, 0.9.2).
+     */
+    data class Items(val albumId: Long, val hideExcludedAuto: Boolean = false) : AlbumScope
 
-    /** 분류 앨범: 분석 결과 + 사용자 수정. */
+    /** 분류 앨범: 분석 결과(분석 제외 폴더 사진은 숨김, 0.9.2) + 사용자 수정. */
     data class OfCategory(val category: Category) : AlbumScope
 
     data class Folder(val bucketId: Long) : AlbumScope
@@ -60,16 +64,32 @@ object MediaFilterSql {
             " OR EXISTS(SELECT 1 FROM album_item ai JOIN album a ON a.id = ai.album_id WHERE ai.media_id = m.id AND a.is_protected = 1)" +
             " OR EXISTS(SELECT 1 FROM album a WHERE a.type = 4 AND a.is_protected = 1 AND " + categoryOf("CAST(a.query_json AS INTEGER)") + "))"
 
+    /**
+     * 분석할 폴더(0.9.2 "숨기고 지우지 않는다"): 분석 제외 폴더(`folder_attr.analysis_excluded`)가 아닌 사진.
+     * 분석 결과를 읽는 곳(찾기·비슷한 사진·정리·분류·검색 저장 앨범)과 분석 큐·진행률이 모두 이 한 조각을 쓴다.
+     * 결과는 지우지 않으므로 다시 켜면 바로 다시 보인다. 사진 탭·폴더·내 앨범·뷰어는 이 조건을 쓰지 않는다.
+     */
+    const val ANALYZED_FOLDER =
+        "NOT EXISTS(SELECT 1 FROM folder_attr fa WHERE fa.bucket_id = m.bucket_id AND fa.analysis_excluded = 1)"
+
+    /** 분석 결과 화면에 보이는 행: [VISIBLE] + [ANALYZED_FOLDER]. */
+    const val ANALYSIS_VISIBLE = "$VISIBLE AND $ANALYZED_FOLDER"
+
     /** 보낸 기록 있음. */
     const val SENT = "EXISTS(SELECT 1 FROM sent_record s WHERE s.media_id = m.id)"
 
-    /** 분류 소속(사용자 수정이 우선): 넣기 수정이 있거나, 분석 결과가 그 분류이고 빼기 수정이 없다. */
-    fun categoryOf(codeExpr: String): String =
+    /**
+     * 분류 소속(사용자 수정이 우선): 넣기 수정이 있거나, 분석 결과가 그 분류이고 빼기 수정이 없다.
+     * [analyzedOnly] = 분석 결과 쪽은 분석 제외 폴더 사진을 빼고 본다(분류 앨범). 보호 판정([PROTECTED])은 빼지 않는다.
+     */
+    fun categoryOf(codeExpr: String, analyzedOnly: Boolean = false): String =
         "(EXISTS(SELECT 1 FROM category_override co WHERE co.media_id = m.id AND co.category = $codeExpr AND co.included = 1)" +
             " OR (EXISTS(SELECT 1 FROM media_features mf WHERE mf.media_id = m.id AND mf.category = $codeExpr)" +
+            (if (analyzedOnly) " AND $ANALYZED_FOLDER" else "") +
             " AND NOT EXISTS(SELECT 1 FROM category_override co WHERE co.media_id = m.id AND co.category = $codeExpr AND co.included = 0)))"
 
-    fun category(category: Category): String = categoryOf(CategoryCodes.of(category).toString())
+    fun category(category: Category, analyzedOnly: Boolean = false): String =
+        categoryOf(CategoryCodes.of(category).toString(), analyzedOnly)
 
     fun sourceCode(source: MediaSource): Int = when (source) {
         MediaSource.CAMERA -> SourceCodes.CAMERA
@@ -79,11 +99,18 @@ object MediaFilterSql {
         MediaSource.OTHER -> SourceCodes.OTHER
     }
 
-    fun where(filter: MediaFilter, scope: AlbumScope?): SqlWhere {
+    /**
+     * @param analysisView 분석 결과 화면(찾기·검색 저장 앨범 계산): 분석 제외 폴더 사진을 뺀다([ANALYZED_FOLDER]).
+     */
+    fun where(filter: MediaFilter, scope: AlbumScope?, analysisView: Boolean = false): SqlWhere {
         val parts = ArrayList<String>()
         val args = ArrayList<Any>()
         val tables = HashSet<String>(VISIBLE_TABLES)
         parts += VISIBLE
+        if (analysisView) {
+            parts += ANALYZED_FOLDER
+            tables += ANALYZED_FOLDER_TABLES
+        }
 
         filter.period?.let {
             parts += "m.sort_key >= ? AND m.sort_key < ?"
@@ -125,13 +152,19 @@ object MediaFilterSql {
         when (scope) {
             null -> Unit
             is AlbumScope.Items -> {
-                parts += "EXISTS(SELECT 1 FROM album_item ai WHERE ai.album_id = ? AND ai.media_id = m.id)"
+                if (scope.hideExcludedAuto) {
+                    parts += "EXISTS(SELECT 1 FROM album_item ai WHERE ai.album_id = ? AND ai.media_id = m.id" +
+                        " AND (ai.origin = ${AlbumOrigins.USER} OR $ANALYZED_FOLDER))"
+                    tables += ANALYZED_FOLDER_TABLES
+                } else {
+                    parts += "EXISTS(SELECT 1 FROM album_item ai WHERE ai.album_id = ? AND ai.media_id = m.id)"
+                }
                 args += scope.albumId
                 tables += "album_item"
             }
             is AlbumScope.OfCategory -> {
-                parts += category(scope.category)
-                tables += CATEGORY_TABLES
+                parts += category(scope.category, analyzedOnly = true)
+                tables += CATEGORY_TABLES + ANALYZED_FOLDER_TABLES
             }
             is AlbumScope.Folder -> {
                 parts += "m.bucket_id = ?"
@@ -157,6 +190,7 @@ object MediaFilterSql {
     val ARCHIVED_TABLES = setOf("media_flag", "folder_attr", "album_item", "album")
     val CATEGORY_TABLES = setOf("category_override", "media_features")
     val SENT_TABLES = setOf("sent_record")
+    val ANALYZED_FOLDER_TABLES = setOf("folder_attr")
 
     /** [ROW_COLUMNS] 가 읽는 테이블. */
     val ROW_TABLES = VISIBLE_TABLES + SENT_TABLES

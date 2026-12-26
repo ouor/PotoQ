@@ -92,18 +92,11 @@ class RoomAnalysisLedger @Inject constructor(
         )
     }
 
-    /** 폴더 분석 제외 켜기·끄기. 결과 지우기는 실행기가 [excludedWithLedger] 로 따로 한다. */
+    /**
+     * 폴더 분석 제외 켜기·끄기(0.9.2: 숨김일 뿐). 장부·단계 결과는 남기고, 읽는 곳이 `MediaFilterSql.ANALYZED_FOLDER` 로 숨긴다.
+     * 다시 켜면 결과가 바로 다시 보이고, 한 번도 분석하지 않은 사진만 큐에 든다.
+     */
     suspend fun setFolderExcluded(bucketId: Long, excluded: Boolean) = dao.setFolderExcluded(bucketId, excluded)
-
-    /** 제외 폴더에 있는데 장부 기록이 남은 사진(id, day_key). 한 번에 [limit] 장까지. */
-    suspend fun excludedWithLedger(limit: Int = 900): List<Pair<Long, Int>> =
-        dao.excludedWithLedger(limit).map { it.mediaId to it.dayKey }
-
-    /** 장부 행을 지운다(다시 포함되면 처음부터 분석 대상). */
-    suspend fun deleteRows(mediaIds: Collection<Long>) {
-        if (mediaIds.isEmpty()) return
-        dao.inTransaction { mediaIds.toList().chunked(900).forEach { deleteLedger(it) } }
-    }
 
     /**
      * 최신 [limit]장을 다시 분석 대상으로(디버그 `analysis reindex`). [stage] 가 null 이면 모든 단계([reset] 과 같음),

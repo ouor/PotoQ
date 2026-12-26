@@ -9,6 +9,7 @@ import androidx.room.RoomRawQuery
 import androidx.room.Transaction
 import androidx.room.Upsert
 import app.potoq.core.database.media.MediaEntity
+import app.potoq.core.database.media.MediaFilterSql
 import app.potoq.core.database.user.MediaFlagEntity
 import app.potoq.core.database.user.PickProgressEntity
 import app.potoq.core.database.user.SearchHistoryEntity
@@ -88,21 +89,19 @@ interface IndexQueryDao {
     @RawQuery(observedEntities = [MediaEntity::class])
     suspend fun sizes(query: RoomRawQuery): List<IdSize>
 
-    /** 분석 범위(S-11): 보이는 사진 수와 그중 벡터가 있는 사진 수. */
-    @Query(
-        "SELECT (SELECT COUNT(*) FROM media m WHERE m.volume_present = 1 AND m.is_trashed = 0) AS total, " +
-            "(SELECT COUNT(DISTINCT v.media_id) FROM vector_slot v JOIN media m ON m.id = v.media_id " +
-            "WHERE m.volume_present = 1 AND m.is_trashed = 0) AS analyzed",
-    )
+    /** 분석 범위(S-11): 보이는 사진 수와 그중 벡터가 있는 사진 수(분석 제외 폴더 빼고, [COVERAGE_SQL]). */
+    @Query(COVERAGE_SQL)
     fun coverage(): Flow<CoverageRow>
 
-    @Query(
-        "SELECT (SELECT COUNT(*) FROM media m WHERE m.volume_present = 1 AND m.is_trashed = 0) AS total, " +
-            "(SELECT COUNT(DISTINCT v.media_id) FROM vector_slot v JOIN media m ON m.id = v.media_id " +
-            "WHERE m.volume_present = 1 AND m.is_trashed = 0) AS analyzed",
-    )
+    @Query(COVERAGE_SQL)
     suspend fun coverageNow(): CoverageRow
 }
+
+/** 분석 범위 조회(찾기·정리 칩). 분석 제외 폴더 사진은 분모·분자 모두에서 뺀다(0.9.2, 벡터는 남아 있다). */
+internal const val COVERAGE_SQL =
+    "SELECT (SELECT COUNT(*) FROM media m WHERE ${MediaFilterSql.ANALYSIS_VISIBLE}) AS total, " +
+        "(SELECT COUNT(DISTINCT v.media_id) FROM vector_slot v JOIN media m ON m.id = v.media_id " +
+        "WHERE ${MediaFilterSql.ANALYSIS_VISIBLE}) AS analyzed"
 
 data class OcrHit(
     @ColumnInfo(name = "media_id") val mediaId: Long,

@@ -120,7 +120,6 @@ class AnalysisController @Inject constructor(
     fun start() {
         if (!started.compareAndSet(false, true)) return
         scope.launch { consumeMediaChanges() }
-        scope.launch { runLock.withLock { sweepExcluded() } } // 지난 실행에서 못 지운 제외 폴더 결과
         scope.launch { inAppLoop() }
         scope.launch {
             policyStore.policy.distinctUntilChanged().collect { scheduler.schedule(it) }
@@ -140,17 +139,14 @@ class AnalysisController @Inject constructor(
 
     /**
      * 분석할 폴더 켜기·끄기(설정 › 분석할 폴더). 바로 저장한다.
-     * 끄면 그 폴더 사진의 결과를 지운다(실행 중이면 지금 배치가 끝난 뒤 실행기가, 아니면 바로). 켜면 다시 분석 대상.
+     * 0.9.2: 끄면 숨김일 뿐 결과는 지우지 않는다(찾기·비슷한 사진·정리·분류가 읽을 때 숨긴다). 큐에서는 빠진다.
+     * 다시 켜면 결과가 바로 다시 보이고, 한 번도 분석하지 않은 사진만 분석한다.
      */
     suspend fun setFolderAnalyzed(bucketId: Long, analyzed: Boolean) {
         ledger.setFolderExcluded(bucketId, excluded = !analyzed)
         PotoqLog.i(TAG) { "folder ${if (analyzed) "included" else "excluded"}" }
         wakeUp()
-        if (analyzed) {
-            inputs.value.policy.takeIf { it != AnalysisPolicy.PAUSED }?.let(scheduler::schedule)
-        } else {
-            scope.launch { runLock.withLock { sweepExcluded() } }
-        }
+        if (analyzed) inputs.value.policy.takeIf { it != AnalysisPolicy.PAUSED }?.let(scheduler::schedule)
     }
     fun acknowledgeCompletion() = runtime.update { it.copy(justCompleted = false) }
 
@@ -218,8 +214,6 @@ class AnalysisController @Inject constructor(
                 )
                 eta.record(result.processed, android.os.SystemClock.elapsedRealtime() - t0)
                 processedTotal += result.processed
-                // 배치 도중 제외된 폴더의 사진이 방금 기록됐을 수 있다.
-                sweepExcluded()
                 val p = ledger.progress(engine.versions()).first()
                 setRuntime(force = false) { it.copy(backend = result.backend ?: it.backend, etaMs = eta.etaMs(p.pending)) }
                 if (result.exhausted) {
@@ -263,26 +257,6 @@ class AnalysisController @Inject constructor(
         if (!force && now - lastRuntimeEmit < 1_000) return
         lastRuntimeEmit = now
         runtime.update(transform)
-    }
-
-    /** 제외 폴더에 남은 결과를 지운다(단계 결과 → 장부 행). [runLock] 안에서 부른다. 보통 조회 한 번으로 끝난다. */
-    private suspend fun sweepExcluded() {
-        try {
-            var swept = 0
-            while (true) {
-                val rows = ledger.excludedWithLedger()
-                if (rows.isEmpty()) break
-                val ids = rows.map { it.first }
-                engine.forgetExcluded(ids, rows.mapTo(HashSet()) { it.second })
-                ledger.deleteRows(ids)
-                swept += ids.size
-            }
-            if (swept > 0) PotoqLog.i(TAG) { "excluded folders: forgot $swept" }
-        } catch (e: kotlinx.coroutines.CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            PotoqLog.w(TAG, e) { "excluded sweep failed" }
-        }
     }
 
     private fun toStatus(i: Inputs, p: LedgerProgress, r: Runtime): AnalysisStatus =

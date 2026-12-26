@@ -4,6 +4,7 @@ import androidx.room.ColumnInfo
 import androidx.room.Dao
 import androidx.room.Query
 import androidx.room.Transaction
+import app.potoq.core.database.media.MediaFilterSql
 import kotlinx.coroutines.flow.Flow
 
 /**
@@ -12,11 +13,33 @@ import kotlinx.coroutines.flow.Flow
  * 버전 인자를 0 으로 주면 그 단계는 조건에서 빠진다(준비 안 된 단계).
  *
  * 0.9.0: 분석 제외 폴더(`folder_attr.analysis_excluded`)의 사진은 큐·범위·진행률 어디에도 들지 않는다([NOT_EXCLUDED]).
+ * 0.9.2: 제외해도 장부·단계 결과는 지우지 않는다(읽는 곳이 [MediaFilterSql.ANALYZED_FOLDER] 로 숨긴다). 다시 켜면 장부가 남아 있어
+ * 한 번도 분석하지 않은 사진만 큐에 든다.
  * 실패 3회로 큐에서 빠진 사진은 범위·진행률에서 "끝난 것" 으로 센다(진행률이 100% 에 닿게, 수는 [ProgressRow.failed]).
  */
-/** 분석 제외 폴더가 아닌 사진(`m` = media 별칭). */
-internal const val NOT_EXCLUDED =
-    "NOT EXISTS(SELECT 1 FROM folder_attr fa WHERE fa.bucket_id = m.bucket_id AND fa.analysis_excluded = 1)"
+/** 분석 제외 폴더가 아닌 사진(`m` = media 별칭). 읽는 곳과 같은 한 조각. */
+internal const val NOT_EXCLUDED = MediaFilterSql.ANALYZED_FOLDER
+
+/** 단계별 진행([AnalysisDao.progress]). 상수로 둬서 JVM 시험이 같은 SQL 을 돌린다. */
+internal const val PROGRESS_SQL = """
+        SELECT COUNT(*) AS total,
+          COALESCE(SUM(COALESCE(a.fail_count, 0) >= :maxFailures), 0) AS failed,
+          COALESCE(SUM(:embed = 0 OR COALESCE(a.fail_count, 0) >= :maxFailures OR COALESCE(a.embed_ver, 0) = :embed), 0) AS embedDone,
+          COALESCE(SUM(:quality = 0 OR COALESCE(a.fail_count, 0) >= :maxFailures OR COALESCE(a.quality_ver, 0) = :quality), 0) AS qualityDone,
+          COALESCE(SUM(:ocr = 0 OR COALESCE(a.fail_count, 0) >= :maxFailures OR COALESCE(a.ocr_ver, 0) = :ocr), 0) AS ocrDone,
+          COALESCE(SUM(:classify = 0 OR COALESCE(a.fail_count, 0) >= :maxFailures OR COALESCE(a.classify_ver, 0) = :classify), 0) AS classifyDone,
+          COALESCE(SUM(COALESCE(a.fail_count, 0) < :maxFailures
+            AND ((:embed > 0 AND COALESCE(a.embed_ver, 0) <> :embed) OR (:quality > 0 AND COALESCE(a.quality_ver, 0) <> :quality)
+                 OR (:ocr > 0 AND COALESCE(a.ocr_ver, 0) <> :ocr) OR (:classify > 0 AND COALESCE(a.classify_ver, 0) <> :classify))), 0) AS pending
+        FROM media m LEFT JOIN analysis a ON a.media_id = m.id
+        WHERE m.is_trashed = 0 AND m.volume_present = 1 AND $NOT_EXCLUDED
+        """
+
+/** 폴더 분석 제외 켜기·끄기([AnalysisDao.setFolderExcluded]). 보호·보관 값은 그대로 둔다. */
+internal const val SET_FOLDER_EXCLUDED_SQL = """
+        INSERT INTO folder_attr(bucket_id, analysis_excluded) VALUES(:bucketId, :excluded)
+        ON CONFLICT(bucket_id) DO UPDATE SET analysis_excluded = :excluded
+        """
 
 @Dao
 interface AnalysisDao {
@@ -123,43 +146,11 @@ interface AnalysisDao {
      * 단계별 진행(배너·설정). 단계마다 "끝남" = 현재 버전으로 기록됨 또는 실패로 빠짐. 버전 0(준비 안 된 단계)은 모두 끝난 것으로 센다.
      * [ProgressRow.pending] = 큐([pending])에 남은 사진 수. 0 이면 할 일이 없다.
      */
-    @Query(
-        """
-        SELECT COUNT(*) AS total,
-          COALESCE(SUM(COALESCE(a.fail_count, 0) >= :maxFailures), 0) AS failed,
-          COALESCE(SUM(:embed = 0 OR COALESCE(a.fail_count, 0) >= :maxFailures OR COALESCE(a.embed_ver, 0) = :embed), 0) AS embedDone,
-          COALESCE(SUM(:quality = 0 OR COALESCE(a.fail_count, 0) >= :maxFailures OR COALESCE(a.quality_ver, 0) = :quality), 0) AS qualityDone,
-          COALESCE(SUM(:ocr = 0 OR COALESCE(a.fail_count, 0) >= :maxFailures OR COALESCE(a.ocr_ver, 0) = :ocr), 0) AS ocrDone,
-          COALESCE(SUM(:classify = 0 OR COALESCE(a.fail_count, 0) >= :maxFailures OR COALESCE(a.classify_ver, 0) = :classify), 0) AS classifyDone,
-          COALESCE(SUM(COALESCE(a.fail_count, 0) < :maxFailures
-            AND ((:embed > 0 AND COALESCE(a.embed_ver, 0) <> :embed) OR (:quality > 0 AND COALESCE(a.quality_ver, 0) <> :quality)
-                 OR (:ocr > 0 AND COALESCE(a.ocr_ver, 0) <> :ocr) OR (:classify > 0 AND COALESCE(a.classify_ver, 0) <> :classify))), 0) AS pending
-        FROM media m LEFT JOIN analysis a ON a.media_id = m.id
-        WHERE m.is_trashed = 0 AND m.volume_present = 1 AND $NOT_EXCLUDED
-        """,
-    )
+    @Query(PROGRESS_SQL)
     fun progress(embed: Int, quality: Int, ocr: Int, classify: Int, maxFailures: Int = 3): Flow<ProgressRow>
 
-    /** 분석 제외 폴더에 있는데 장부 기록이 남은 사진(결과를 지울 대상). 보통 비어 있다. */
-    @Query(
-        """
-        SELECT m.id AS mediaId, m.day_key AS dayKey FROM media m JOIN analysis a ON a.media_id = m.id
-        WHERE EXISTS(SELECT 1 FROM folder_attr fa WHERE fa.bucket_id = m.bucket_id AND fa.analysis_excluded = 1)
-        LIMIT :limit
-        """,
-    )
-    suspend fun excludedWithLedger(limit: Int): List<ExcludedRow>
-
-    @Query("DELETE FROM analysis WHERE media_id IN (:mediaIds)")
-    suspend fun deleteLedger(mediaIds: List<Long>)
-
-    /** 폴더 분석 제외 켜기·끄기. 보호·보관 값은 그대로 둔다. */
-    @Query(
-        """
-        INSERT INTO folder_attr(bucket_id, analysis_excluded) VALUES(:bucketId, :excluded)
-        ON CONFLICT(bucket_id) DO UPDATE SET analysis_excluded = :excluded
-        """,
-    )
+    /** 폴더 분석 제외 켜기·끄기. 장부·결과는 건드리지 않는다(0.9.2: 숨김일 뿐). */
+    @Query(SET_FOLDER_EXCLUDED_SQL)
     suspend fun setFolderExcluded(bucketId: Long, excluded: Boolean)
 
     @Transaction
@@ -184,8 +175,6 @@ data class PendingRow(
     val classifyVer: Int,
     val failCount: Int,
 )
-
-data class ExcludedRow(val mediaId: Long, val dayKey: Int)
 
 data class ProgressRow(
     val total: Int,

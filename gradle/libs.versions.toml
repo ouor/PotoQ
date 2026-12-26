@@ -56,6 +56,7 @@ androidxTestRunner = "1.7.0"
 truth = "1.4.5"
 turbine = "1.2.1"
 mockk = "1.14.13"
+sqliteJdbc = "3.41.2.2"
 
 [libraries]
 # 빌드 로직(컨벤션 플러그인)용
@@ -147,6 +148,8 @@ androidx-test-runner = { group = "androidx.test", name = "runner", version.ref =
 truth = { group = "com.google.truth", name = "truth", version.ref = "truth" }
 turbine = { group = "app.cash.turbine", name = "turbine", version.ref = "turbine" }
 mockk = { group = "io.mockk", name = "mockk", version.ref = "mockk" }
+# JVM 단위 시험에서 Room 스키마(schemas/*.json)와 SQL 조각을 실제 SQLite 로 돌린다(:core:database testImplementation 전용).
+sqlite-jdbc = { group = "org.xerial", name = "sqlite-jdbc", version.ref = "sqliteJdbc" }
 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "androidGradlePlugin" }
