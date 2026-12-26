@@ -25,8 +25,8 @@ android {
 
     defaultConfig {
         applicationId = "com.ouor.potoq"
-        versionCode = 801
-        versionName = "0.8.1"
+        versionCode = 802
+        versionName = "0.8.2"
     }
 
     buildTypes {

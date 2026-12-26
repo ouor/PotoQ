@@ -8,6 +8,7 @@ import app.potoq.core.database.media.MediaTypes
 import app.potoq.core.media.store.MediaStoreScanner
 import app.potoq.core.model.MediaKind
 import app.potoq.core.model.MediaRef
+import coil3.ComponentRegistry
 import coil3.ImageLoader
 import coil3.asImage
 import coil3.decode.DataSource
@@ -79,27 +80,28 @@ object MediaThumbnails {
      * 디스크 캐시는 끈다(시스템 썸네일 캐시를 쓴다, ARCHITECTURE 2.9 r4). 네트워크 Fetcher 없음(ADR-0007).
      * [configure] 는 `:app` 이 덧붙일 것(디버그 가짜 이미지 등). 디스크 캐시를 다시 켜지 않는다.
      */
-    fun newImageLoader(context: Context, configure: ImageLoader.Builder.() -> Unit = {}): ImageLoader {
-        // Coil 의 components {} 는 등록부를 통째로 바꾼다. configure 를 먼저 적용해 만든 뒤,
-        // 그 등록부에 우리 Fetcher·Keyer 를 덧붙여 다시 만든다(:app 의 인터셉터 등은 그대로 남는다).
-        val base = ImageLoader.Builder(context)
+    fun newImageLoader(
+        context: Context,
+        /** `:app` 이 덧붙일 구성요소(디버그 가짜 이미지 인터셉터 등). 우리 Fetcher·Keyer 와 같은 등록부에 들어간다. */
+        components: ComponentRegistry.Builder.() -> Unit = {},
+        configure: ImageLoader.Builder.() -> Unit = {},
+    ): ImageLoader =
+        // 로더는 한 번만 만든다. 만든 로더의 components 는 그 로더의 EngineInterceptor 까지 담은 완성본이라,
+        // 그것으로 다시 만들면 앞 로더의 엔진이 먼저 요청을 받아 MediaRef Fetcher 를 못 찾는다(0.8.1 썸네일 전부 깨짐).
+        ImageLoader.Builder(context)
             .memoryCache { MemoryCache.Builder().maxSizePercent(context, 0.25).build() }
             .apply(configure)
-            .build()
-        return base.newBuilder()
-            .components(
-                base.components.newBuilder()
-                    .add(ThumbnailFetcher.Factory(context.contentResolver))
-                    .add(ThumbnailKeyer())
-                    .add(ForeignImageFetcher.Factory(context.contentResolver))
-                    .add(ForeignImageKeyer())
-                    .build(),
-            )
+            .components {
+                components()
+                add(ThumbnailFetcher.Factory(context.contentResolver))
+                add(ThumbnailKeyer())
+                add(ForeignImageFetcher.Factory(context.contentResolver))
+                add(ForeignImageKeyer())
+            }
             .diskCache(null)
             .fetcherCoroutineContext(gridDispatcher)
             .build()
             .also { loaders += java.lang.ref.WeakReference(it) }
-    }
 
     private val loaders = java.util.concurrent.CopyOnWriteArrayList<java.lang.ref.WeakReference<ImageLoader>>()
 
