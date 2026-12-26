@@ -20,7 +20,7 @@
 
 ## 설치
 
-1. [Releases](https://github.com/ouor/PotoQ/releases/latest)에서 `PotoQ-0.8.0.apk`를 받아 설치합니다.
+1. [Releases](https://github.com/ouor/PotoQ/releases/latest)에서 `PotoQ-0.8.1.apk`를 받아 설치합니다.
 2. 처음 실행하면 찾기 기능 파일(약 370MB)을 한 번 받습니다. 받는 동안에도 갤러리와 정리는 쓸 수 있습니다.
 
 Android 14 이상, 64비트 ARM 폰에서 동작합니다. Snapdragon 폰은 NPU로 분석하고, 그 밖의 폰은 CPU로 분석해 더 느립니다.
@@ -51,7 +51,7 @@ b1a41b5e2a943ef45d6a1f077cae18059b80b32d0bdc87e88005d2e0b1e75e11
 ```
 
 ```sh
-apksigner verify --print-certs PotoQ-0.8.0.apk
+apksigner verify --print-certs PotoQ-0.8.1.apk
 ```
 
 ## 직접 빌드
