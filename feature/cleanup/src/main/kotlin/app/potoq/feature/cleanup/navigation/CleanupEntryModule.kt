@@ -1,5 +1,11 @@
 package app.potoq.feature.cleanup.navigation
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.ui.Modifier
+import app.potoq.core.ui.motion.ContainerKey
+import app.potoq.core.ui.motion.containerDestination
 import app.potoq.core.model.CleanupKind
 import app.potoq.core.model.MediaRefs
 import app.potoq.core.model.ViewerContext
@@ -58,33 +64,36 @@ object CleanupEntryModule {
             val closeTrashed: (List<app.potoq.core.model.MediaRef>) -> Unit = { refs ->
                 navigator.goBack(NavResult(REVIEW_TRASHED_RESULT, MediaRefs.encode(refs)))
             }
-            // 묶음 종류(비슷한 컷·중복)는 모든 묶음을 한 번에 보는 검토(SC-12R), 흐림·오래된 캡처는 한 묶음짜리 검토.
-            // 큰 동영상만 미리 고르지 않는 목록.
-            if (kind.isGrouped) {
-                ReviewScreen(
-                    kind,
-                    ReviewNav(
+            // 정리 카드에서 열면 그 카드가 이 화면으로 커진다(컨테이너 변형).
+            Box(Modifier.fillMaxSize().containerDestination(ContainerKey.Cleanup(key.kind), MaterialTheme.colorScheme.background)) {
+                // 묶음 종류(비슷한 컷·중복)는 모든 묶음을 한 번에 보는 검토(SC-12R), 흐림·오래된 캡처는 한 묶음짜리 검토.
+                // 큰 동영상만 미리 고르지 않는 목록.
+                if (kind.isGrouped) {
+                    ReviewScreen(
+                        kind,
+                        ReviewNav(
+                            close = navigator::goBack,
+                            closeTrashed = closeTrashed,
+                            openBundle = { k, id -> navigator.navigate(PickKey(k.name, id, fromReview = true)) },
+                            openViewer = openViewer,
+                            openReviewViewer = { refs, start, token ->
+                                navigator.navigate(ViewerKey(ViewerContext.Refs(refs, start).encode(), review = token))
+                            },
+                        ),
+                    )
+                } else if (kind == CleanupKind.BLURRY || kind == CleanupKind.OLD_CAPTURE) {
+                    SingleReviewScreen(
+                        kind,
                         close = navigator::goBack,
                         closeTrashed = closeTrashed,
-                        openBundle = { k, id -> navigator.navigate(PickKey(k.name, id, fromReview = true)) },
                         openViewer = openViewer,
                         openReviewViewer = { refs, start, token ->
                             navigator.navigate(ViewerKey(ViewerContext.Refs(refs, start).encode(), review = token))
                         },
-                    ),
-                )
-            } else if (kind == CleanupKind.BLURRY || kind == CleanupKind.OLD_CAPTURE) {
-                SingleReviewScreen(
-                    kind,
-                    close = navigator::goBack,
-                    closeTrashed = closeTrashed,
-                    openViewer = openViewer,
-                    openReviewViewer = { refs, start, token ->
-                        navigator.navigate(ViewerKey(ViewerContext.Refs(refs, start).encode(), review = token))
-                    },
-                )
-            } else {
-                CleanupListScreen(kind, back = navigator::goBack, openViewer = openViewer)
+                    )
+                } else {
+                    CleanupListScreen(kind, back = navigator::goBack, openViewer = openViewer)
+                }
             }
         }
         entry<PickKey> { key ->

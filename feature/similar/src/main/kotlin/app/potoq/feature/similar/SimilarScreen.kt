@@ -1,5 +1,7 @@
 package app.potoq.feature.similar
 
+import app.potoq.core.ui.motion.ContainerKey
+import app.potoq.core.ui.motion.containerSource
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -240,7 +242,7 @@ private fun OriginalCard(c: OriginalCandidate, open: (MediaItem) -> Unit, addToB
         onOpen = { open(item) },
         onAddToBasket = { addToBasket(item.ref) },
         modifier = modifier,
-    ) { MediaThumbnail(item.ref, sizePx = MediaImages.LARGE) }
+    ) { MediaThumbnail(item.ref, Modifier.containerSource(ContainerKey.Media(item.ref)), sizePx = MediaImages.LARGE) }
 }
 
 private val MediaSource.label: Int

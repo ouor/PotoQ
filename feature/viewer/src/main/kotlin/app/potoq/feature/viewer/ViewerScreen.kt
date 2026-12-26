@@ -1,5 +1,8 @@
 package app.potoq.feature.viewer
 
+import app.potoq.core.ui.motion.ContainerKey
+import app.potoq.core.ui.motion.LocalContainerTransform
+import app.potoq.core.ui.motion.containerDestination
 import androidx.compose.ui.text.style.TextOverflow
 import android.content.ClipData
 import androidx.activity.compose.BackHandler
@@ -49,16 +52,13 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -95,6 +95,7 @@ import app.potoq.core.designsystem.component.ConfirmDialog
 import app.potoq.core.designsystem.component.FactChip
 import app.potoq.core.designsystem.component.MenuAction
 import app.potoq.core.designsystem.component.OverflowMenu
+import app.potoq.core.designsystem.component.PotoqSheet
 import app.potoq.core.designsystem.component.PotoqTopBar
 import app.potoq.core.designsystem.component.SectionHeader
 import app.potoq.core.designsystem.component.SelectionActionBar
@@ -198,6 +199,9 @@ private fun ViewerContent(nav: ViewerNav, viewModel: ViewerViewModel, tapped: Me
     // 페이저 순번(1부터)과 전체 장수. 고르기·검토 뷰어 머리글 "2/3"(2B-16).
     var position by remember { mutableStateOf<Pair<Int, Int>?>(null) }
     var pagerMoving by remember { mutableStateOf(false) }
+    // 넘겨서 멈춘 사진: 닫을 때 그 사진 칸으로 줄어든다(컨테이너 변형의 짝). 목록 준비 전에는 누른 사진.
+    var settledRef by remember { mutableStateOf(tapped) }
+    val containerTransform = LocalContainerTransform.current
 
     val launcher = rememberPlatformRequestLauncher { }
     // 시스템 확인·휴지통 되돌리기 스낵바·실패 문구.
@@ -235,6 +239,8 @@ private fun ViewerContent(nav: ViewerNav, viewModel: ViewerViewModel, tapped: Me
     BoxWithConstraints(
         Modifier
             .fillMaxSize()
+            // 사진 칸에서 열고 닫을 때 칸 ↔ 뷰어 컨테이너 변형(짝 칸이 화면에 없으면 페이드).
+            .containerDestination(settledRef?.let(ContainerKey::Media), background = null)
             .background(PotoqTheme.colors.viewerBackground)
             // 확대 안 했을 때만: 위로 밀면 정보, 아래로 쓸면 닫기(SCREENS SC-02).
             .verticalSwipe(enabled = { !zoomed }, onUp = { showInfo = true }, onDown = { if (showInfo) showInfo = false else nav.back() }),
@@ -259,7 +265,13 @@ private fun ViewerContent(nav: ViewerNav, viewModel: ViewerViewModel, tapped: Me
                 // 번호만 보면 현재 항목이 지운 사진에 묶여 막대가 사라진다.
                 snapshotFlow { pager.settledPage.let { i -> pages.itemSnapshotList.getOrNull(i)?.ref } }
                     .distinctUntilChanged()
-                    .collect { ref -> if (ref != null) viewModel.onPage(ref) }
+                    .collect { ref ->
+                        if (ref != null) {
+                            viewModel.onPage(ref)
+                            settledRef = ref
+                            containerTransform?.viewerRef = ref
+                        }
+                    }
             }
             LaunchedEffect(pager.settledPage) { zoomPercent = null }
             LaunchedEffect(pager) { snapshotFlow { pager.settledPage + 1 to pager.pageCount }.collect { position = it } }
@@ -974,17 +986,14 @@ private fun InfoRow(
 }
 
 /** 사진 속 글자: 줄 목록(누르면 그 글자로 찾기), 모두 복사. */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun TextSheet(blocks: OcrBlocks, onSearch: (String) -> Unit, onDismiss: () -> Unit) {
     val context = LocalContext.current
-    val scope = rememberCoroutineScope()
-    val state = rememberModalBottomSheetState()
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = state) {
-        Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 24.dp)) {
+    PotoqSheet(onDismissRequest = onDismiss, containerColor = MaterialTheme.colorScheme.surfaceContainerLow) {
+        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).navigationBarsPadding().padding(bottom = 24.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(stringResource(R.string.v_text_lines, blocks.lines.size), style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
-                TextButton(onClick = { context.copy(blocks.fullText); scope.launch { state.hide(); onDismiss() } }) {
+                TextButton(onClick = { context.copy(blocks.fullText); onDismiss() }) {
                     Text(stringResource(R.string.v_copy_all))
                 }
             }

@@ -1,5 +1,7 @@
 package app.potoq.feature.cleanup
 
+import app.potoq.core.ui.motion.ContainerKey
+import app.potoq.core.ui.motion.containerSource
 import androidx.compose.runtime.LaunchedEffect
 import app.potoq.core.ui.common.LocalAppChrome
 import app.potoq.core.ui.selection.SelectionEffects
@@ -139,6 +141,7 @@ fun CleanupScreen(nav: CleanupNav, viewModel: CleanupViewModel = hiltViewModel()
                         // 묶음 종류는 모든 묶음을 한 번에 보는 검토 화면(SC-12R)으로. 나머지는 목록.
                         nav.openList(card.kind)
                     },
+                    modifier = Modifier.containerSource(ContainerKey.Cleanup(card.kind.name), MaterialTheme.shapes.large),
                 ) { i -> MediaThumbnail(card.previews[i]) }
             }
             if (trash.count > 0) {

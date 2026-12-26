@@ -1,5 +1,7 @@
 package app.potoq.feature.albums
 
+import app.potoq.core.ui.motion.ContainerKey
+import app.potoq.core.ui.motion.containerSource
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -143,6 +145,7 @@ fun TrashScreen(back: () -> Unit, openViewer: (MediaRef) -> Unit, viewModel: Tra
                                             selected = t.item.ref in selected,
                                             durationText = t.item.durationMs?.takeIf { t.item.kind == MediaKind.VIDEO }?.let(PotoqFormat::duration),
                                         ),
+                                        Modifier.containerSource(ContainerKey.Media(t.item.ref)),
                                     ) { MediaThumbnail(t.item.ref, sizePx = MediaImages.SMALL) }
                                 }
                             }

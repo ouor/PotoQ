@@ -1,5 +1,7 @@
 package app.potoq.feature.albums
 
+import app.potoq.core.ui.motion.ContainerKey
+import app.potoq.core.ui.motion.containerSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -218,6 +220,7 @@ private fun LazyGridScope.albumCells(
                 count = PotoqFormat.photos(album.count),
                 onClick = { nav.openAlbum(album.id) },
                 onLongClick = onLong?.let { { it(album) } },
+                modifier = Modifier.containerSource(ContainerKey.Album(album.id.encode())),
             ) { Cover(album) }
         } else {
             AlbumTile(
@@ -226,6 +229,7 @@ private fun LazyGridScope.albumCells(
                 onClick = { nav.openAlbum(album.id) },
                 mark = album.mark(),
                 onLongClick = onLong?.let { { it(album) } },
+                modifier = Modifier.containerSource(ContainerKey.Album(album.id.encode())),
             ) { Cover(album) }
         }
     }
@@ -242,6 +246,7 @@ private fun LazyGridScope.albumRow(key: String, albums: List<AlbumSummary>, nav:
                     mark = album.mark(),
                     width = 112.dp,
                     onLongClick = { onLong(album) },
+                    modifier = Modifier.containerSource(ContainerKey.Album(album.id.encode())),
                 ) { Cover(album) }
             }
         }

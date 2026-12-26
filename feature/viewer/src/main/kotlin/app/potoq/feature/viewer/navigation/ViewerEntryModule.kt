@@ -9,13 +9,6 @@ import app.potoq.core.navigation.SimilarKey
 import app.potoq.core.navigation.ViewerKey
 import app.potoq.feature.viewer.ViewerNav
 import app.potoq.feature.viewer.ViewerScreen
-import androidx.compose.animation.EnterTransition
-import androidx.compose.animation.ExitTransition
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.togetherWith
-import androidx.navigation3.ui.NavDisplay
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -29,7 +22,8 @@ object ViewerEntryModule {
     @Provides
     @IntoSet
     fun entries(): EntryProviderInstaller = EntryProviderInstaller { navigator ->
-        entry<ViewerKey>(metadata = ViewerTransitions.metadata) { key ->
+        // 전환(사진 칸 ↔ 뷰어 컨테이너 변형)은 :app 의 NavMotion 이 고른다.
+        entry<ViewerKey> { key ->
             ViewerScreen(
                 contextArg = key.context,
                 review = key.review,
@@ -44,15 +38,3 @@ object ViewerEntryModule {
     }
 }
 
-/**
- * 뷰어 전환: 기본(양쪽 700 ms 교차 페이드)은 열기 내내 그리드와 뷰어를 반투명 레이어 두 장으로 다시 그린다.
- * 열 때는 뷰어만 짧게 나타나고 그리드는 그대로 둔다. 닫을 때는 그리드를 아래에 두고 뷰어만 사라진다.
- */
-private object ViewerTransitions {
-    private const val MS = 150
-    val metadata: Map<String, Any> =
-        NavDisplay.transitionSpec { fadeIn(tween(MS)) togetherWith ExitTransition.KeepUntilTransitionsFinished } +
-            NavDisplay.popTransitionSpec {
-                (EnterTransition.None togetherWith fadeOut(tween(MS))).apply { targetContentZIndex = -1f }
-            }
-}

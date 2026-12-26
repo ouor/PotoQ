@@ -60,7 +60,11 @@ fun NavigationState.toEntries(entryProvider: (NavKey) -> NavEntry<NavKey>): Snap
     return topLevelStack.flatMap { decorated[it].orEmpty() }.toMutableStateList()
 }
 
-class PotoqNavigator(private val state: NavigationState) : Navigator {
+class PotoqNavigator(
+    private val state: NavigationState,
+    /** 이동 종류·컨테이너 변형 짝(전환 사양이 읽는다). */
+    val motion: NavMotionTracker = NavMotionTracker(),
+) : Navigator {
     private val resultChannels = mutableMapOf<String, Channel<String>>()
     private val _tabSignals = MutableSharedFlow<NavKey>(extraBufferCapacity = 1, onBufferOverflow = BufferOverflow.DROP_OLDEST)
     override val tabSignals: Flow<NavKey> = _tabSignals
@@ -71,6 +75,7 @@ class PotoqNavigator(private val state: NavigationState) : Navigator {
             switchTab(key)
             _tabSignals.tryEmit(key)
         } else {
+            motion.onPush(state.currentSubStack.lastOrNull(), key)
             state.currentSubStack.apply {
                 remove(key)
                 add(key)
@@ -86,6 +91,7 @@ class PotoqNavigator(private val state: NavigationState) : Navigator {
     }
 
     private fun switchTab(key: NavKey) {
+        motion.onTab()
         if (key == state.currentTopLevelKey) {
             state.currentSubStack.run { if (size > 1) subList(1, size).clear() }
         } else {
@@ -98,8 +104,14 @@ class PotoqNavigator(private val state: NavigationState) : Navigator {
 
     override fun goBack() {
         when {
-            !state.isAtTopLevel -> state.currentSubStack.removeLastOrNull()
-            state.currentTopLevelKey != state.startKey -> state.topLevelStack.removeLastOrNull()
+            !state.isAtTopLevel -> {
+                motion.onBack(state.currentSubStack.lastOrNull(), state.currentSubStack.getOrNull(state.currentSubStack.size - 2))
+                state.currentSubStack.removeLastOrNull()
+            }
+            state.currentTopLevelKey != state.startKey -> {
+                motion.onTab() // 탭 맨 아래에서 뒤로 = 앞 탭으로: 탭 전환과 같은 페이드 스루
+                state.topLevelStack.removeLastOrNull()
+            }
             else -> Unit // 사진 탭 맨 아래: 시스템이 앱을 닫는다(NavDisplay onBack 이 처리하지 않음)
         }
     }

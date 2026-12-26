@@ -1,5 +1,7 @@
 package app.potoq.feature.search
 
+import app.potoq.core.ui.motion.ContainerKey
+import app.potoq.core.ui.motion.containerSource
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -204,6 +206,7 @@ fun SearchHomeScreen(nav: SearchNav, viewModel: SearchHomeViewModel = hiltViewMo
                                 onClick = { nav.openAlbum(album.id) },
                                 mark = AlbumMark.SAVED_SEARCH,
                                 width = 112.dp,
+                                modifier = Modifier.containerSource(ContainerKey.Album(album.id.encode())),
                             ) { album.cover?.let { MediaThumbnail(it) } }
                         }
                     }

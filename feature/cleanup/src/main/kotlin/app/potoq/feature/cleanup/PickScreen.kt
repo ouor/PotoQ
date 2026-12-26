@@ -1,5 +1,7 @@
 package app.potoq.feature.cleanup
 
+import app.potoq.core.ui.motion.ContainerKey
+import app.potoq.core.ui.motion.containerSource
 import app.potoq.core.ui.format.isRaw
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
@@ -208,6 +210,7 @@ private fun Grid(g: CleanupGroup, keep: Set<MediaRef>, discard: Set<MediaRef>, o
                     raw = m.item.isRaw,
                 ),
                 Modifier
+                    .containerSource(ContainerKey.Media(ref))
                     // L-marks-delete: 체크 = 지울 사진. TalkBack 은 "지울 사진" / "남길 사진".
                     .semantics {
                         role = Role.Checkbox

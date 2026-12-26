@@ -76,6 +76,7 @@ private fun OnboardingHost(installers: Set<EntryProviderInstaller>, onDone: () -
         }
     }
     val provider = remember(installers, navigator) { entryProvider<NavKey> { installers.forEach { with(it) { install(navigator) } } } }
+    // 화면 하나뿐: 전환 없음.
     NavDisplay(backStack = listOf<NavKey>(OnboardingKey), onBack = {}, entryProvider = provider)
 }
 
@@ -121,8 +122,9 @@ private fun MainHost(installers: Set<EntryProviderInstaller>, viewModel: AppView
             },
         ) { padding ->
             Box(Modifier.fillMaxSize().padding(bottom = padding.calculateBottomPadding())) {
-                NavDisplay(
+                PotoqNavDisplay(
                     entries = state.toEntries(provider),
+                    motion = navigator.motion,
                     onBack = { navigator.goBack() },
                     modifier = Modifier.fillMaxSize(),
                 )

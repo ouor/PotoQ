@@ -62,6 +62,8 @@ import app.potoq.core.ui.common.ViewerOpenTrace
 import app.potoq.core.ui.format.PotoqFormat
 import app.potoq.core.ui.image.MediaImages
 import app.potoq.core.ui.image.MediaThumbnail
+import app.potoq.core.ui.motion.ContainerKey
+import app.potoq.core.ui.motion.containerSource
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -296,6 +298,8 @@ private fun GridCell(
         ),
         placeholder = false,
         modifier = Modifier
+            // 뷰어를 열고 닫을 때 이 칸이 짝이면 컨테이너 변형(짝이 아닌 칸은 아무것도 달지 않는다).
+            .containerSource(remember(item.ref) { ContainerKey.Media(item.ref) })
             // 설명 문자열은 접근성 서비스가 물을 때만 만든다(칸마다 날짜 서식을 돌리지 않게).
             .semantics(mergeDescendants = true) {
                 contentDescription = cellDescription(item)

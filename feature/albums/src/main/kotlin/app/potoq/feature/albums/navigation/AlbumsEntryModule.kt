@@ -1,5 +1,11 @@
 package app.potoq.feature.albums.navigation
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.ui.Modifier
+import app.potoq.core.ui.motion.ContainerKey
+import app.potoq.core.ui.motion.containerDestination
 import app.potoq.core.model.AlbumId
 import app.potoq.core.model.MediaFilter
 import app.potoq.core.model.ViewerContext
@@ -38,16 +44,19 @@ object AlbumsEntryModule {
             )
         }
         entry<AlbumDetailKey> { key ->
-            AlbumDetailScreen(
-                albumArg = key.album,
-                nav = AlbumDetailNav(
-                    back = { navigator.goBack() },
-                    openViewer = { id, ref ->
-                        val filter = MediaFilter(album = id, includeArchived = true)
-                        navigator.navigate(ViewerKey(ViewerContext.Timeline(filter, ref).encode()))
-                    },
-                ),
-            )
+            // 앨범 타일에서 열면 그 타일이 이 화면으로 커진다(컨테이너 변형).
+            Box(Modifier.fillMaxSize().containerDestination(ContainerKey.Album(key.album), MaterialTheme.colorScheme.background)) {
+                AlbumDetailScreen(
+                    albumArg = key.album,
+                    nav = AlbumDetailNav(
+                        back = { navigator.goBack() },
+                        openViewer = { id, ref ->
+                            val filter = MediaFilter(album = id, includeArchived = true)
+                            navigator.navigate(ViewerKey(ViewerContext.Timeline(filter, ref).encode()))
+                        },
+                    ),
+                )
+            }
         }
         entry<PlaceSuggestionKey> { key -> PlaceSuggestionScreen(key.suggestionId, back = { navigator.goBack() }) }
         entry<TrashKey> {

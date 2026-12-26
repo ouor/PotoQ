@@ -1,5 +1,7 @@
 package app.potoq.feature.cleanup
 
+import app.potoq.core.ui.motion.ContainerKey
+import app.potoq.core.ui.motion.containerSource
 import app.potoq.core.ui.format.isRaw
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -298,6 +300,7 @@ internal fun ReviewCell(
             raw = item.isRaw,
         ),
         modifier
+            .containerSource(ContainerKey.Media(item.ref), CellShape)
             .clip(CellShape)
             .combinedClickable(
                 onClick = {

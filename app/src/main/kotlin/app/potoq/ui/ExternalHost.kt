@@ -28,6 +28,8 @@ import app.potoq.core.navigation.TopLevelKeys
 import app.potoq.core.navigation.ViewerKey
 import app.potoq.core.ui.common.AppChrome
 import app.potoq.core.ui.common.LocalAppChrome
+import app.potoq.navigation.NavMotion
+import app.potoq.navigation.NavMotionTracker
 
 /** 다른 앱이 보낸 요청. 받은 사진은 저장하지 않는다(R-04). */
 sealed interface ExternalRequest {
@@ -143,14 +145,25 @@ fun ExternalHost(
         }
         backStack.add(first)
     }
+    val motion = remember { NavMotionTracker() }
     val navigator = remember(backStack) {
         object : Navigator {
             override fun navigate(key: NavKey) {
-                if (key in TopLevelKeys) openMainApp() else backStack.add(key)
+                if (key in TopLevelKeys) {
+                    openMainApp()
+                } else {
+                    motion.onPush(backStack.lastOrNull(), key)
+                    backStack.add(key)
+                }
             }
 
             override fun goBack() {
-                if (backStack.size > 1) backStack.removeAt(backStack.lastIndex) else finish()
+                if (backStack.size > 1) {
+                    motion.onBack(backStack.last(), backStack.getOrNull(backStack.lastIndex - 1))
+                    backStack.removeAt(backStack.lastIndex)
+                } else {
+                    finish()
+                }
             }
         }
     }
@@ -170,7 +183,19 @@ fun ExternalHost(
                 // 문맥을 찾는 동안(수십 ms): 뷰어 바탕과 같은 검은 화면.
                 Box(Modifier.fillMaxSize().padding(padding).background(Color.Black))
             } else {
-                NavDisplay(backStack = backStack, onBack = { navigator.goBack() }, entryProvider = provider, modifier = Modifier.fillMaxSize().padding(padding))
+                // 본 화면과 같은 전환(NavMotion). 첫 화면은 전환 없이.
+                PotoqTransitionLayout(motion, Modifier.fillMaxSize().padding(padding)) {
+                    NavDisplay(
+                        backStack = backStack,
+                        onBack = { navigator.goBack() },
+                        entryProvider = provider,
+                        modifier = Modifier.fillMaxSize(),
+                        sharedTransitionScope = this,
+                        transitionSpec = { NavMotion.transition(motion.move, pop = false) },
+                        popTransitionSpec = { NavMotion.transition(motion.move, pop = true) },
+                        predictivePopTransitionSpec = { NavMotion.transition(motion.move, pop = true) },
+                    )
+                }
             }
         }
     }

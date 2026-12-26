@@ -1,4 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <style name="Theme.Potoq" parent="android:Theme.Material.Light.NoActionBar" />
+    <style name="Theme.Potoq" parent="android:Theme.Material.Light.NoActionBar">
+        <!-- Compose 대화상자(AlertDialog·DatePickerDialog·PotoqSheet)는 창 애니메이션을 따로 정하지 않아 이 값을 쓴다: 페이드만. -->
+        <item name="android:windowAnimationStyle">@style/Animation.Potoq</item>
+    </style>
+
+    <!-- 액티비티 전환은 플랫폼 기본(Animation.Activity) 그대로, 창(대화상자) 들어오기·나가기만 페이드. -->
+    <style name="Animation.Potoq" parent="android:Animation.Activity">
+        <item name="android:windowEnterAnimation">@anim/potoq_dialog_fade_in</item>
+        <item name="android:windowExitAnimation">@anim/potoq_dialog_fade_out</item>
+    </style>
 </resources>

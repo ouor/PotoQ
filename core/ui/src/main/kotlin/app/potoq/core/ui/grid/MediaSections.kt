@@ -25,6 +25,8 @@ import app.potoq.core.model.MotionKind
 import app.potoq.core.ui.format.PotoqFormat
 import app.potoq.core.ui.image.MediaImages
 import app.potoq.core.ui.image.MediaThumbnail
+import app.potoq.core.ui.motion.ContainerKey
+import app.potoq.core.ui.motion.containerSource
 
 /*
  * 목록(List<MediaItem>) 기반 그리드 섹션. 검색 결과·비슷한 사진·정리 목록처럼 Paging 타임라인이 아닌 결과 화면용.
@@ -98,6 +100,7 @@ fun LazyGridScope.mediaCells(
                     raw = item.isRaw,
                 ),
                 modifier = Modifier
+                    .containerSource(remember(item.ref) { ContainerKey.Media(item.ref) })
                     .semantics(mergeDescendants = true) {
                         contentDescription = spoken
                         this.selected = selected

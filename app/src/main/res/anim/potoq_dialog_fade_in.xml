@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 대화상자·시트 창이 나타날 때: 페이드만(크기·위치 변화 없음). 길이 = PotoqMotion.DIALOG_FADE_MS. -->
+<alpha xmlns:android="http://schemas.android.com/apk/res/android"
+    android:duration="150"
+    android:fromAlpha="0.0"
+    android:interpolator="@android:interpolator/linear_out_slow_in"
+    android:toAlpha="1.0" />

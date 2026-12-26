@@ -1,5 +1,7 @@
 package app.potoq.feature.cleanup
 
+import app.potoq.core.ui.motion.ContainerKey
+import app.potoq.core.ui.motion.containerSource
 import app.potoq.core.ui.format.isRaw
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
@@ -105,6 +107,7 @@ fun CleanupListScreen(
                             raw = item.isRaw,
                         ),
                         Modifier
+                            .containerSource(ContainerKey.Media(item.ref))
                             .semantics {
                                 role = Role.Checkbox
                                 this.selected = selected
