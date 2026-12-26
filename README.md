@@ -64,7 +64,9 @@ JDK 21과 Android SDK가 필요합니다.
 
 디버그 빌드는 `com.ouor.potoq.debug`로 따로 설치됩니다. 찾기 기능 파일은 `scripts/dev/push-models.ps1`로 adb를 통해 넣을 수 있고, 파일 묶음은 `tools/model-bundle`로 다시 만들 수 있습니다.
 
-## 모델
+## 라이선스
+
+앱 코드는 [MIT](LICENSE)입니다. 모델은 아래 라이선스를 따릅니다.
 
 | 용도 | 모델 | 라이선스 |
 |---|---|---|
