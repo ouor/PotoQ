@@ -25,7 +25,7 @@ android {
 
     defaultConfig {
         applicationId = "com.ouor.potoq"
-        versionCode = 902
+        versionCode = 903
         versionName = "0.9.2"
     }
 

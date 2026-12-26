@@ -87,7 +87,9 @@ class AnalysisFolderVisibilitySqlTest {
         setExcluded(2, true)
         assertThat(ids("SELECT m.id AS id FROM media m WHERE ${search.clause}")).containsExactly(1L, 2L)
         assertThat(fts(search)).containsExactly(2L, 1L).inOrder()
-        assertThat(ids("SELECT m.id AS id FROM media m WHERE ${MediaFilterSql.where(MediaFilter(), null).clause}")).containsExactly(1L, 2L, 3L, 4L, 5L)
+        // 0.9.3: 사진 탭도 숨긴다. 폴더 앨범 안에서는 보인다.
+        assertThat(ids("SELECT m.id AS id FROM media m WHERE ${MediaFilterSql.where(MediaFilter(), null).clause}")).containsExactly(1L, 2L)
+        assertThat(ids("SELECT m.id AS id FROM media m WHERE ${MediaFilterSql.where(MediaFilter(includeArchived = true), app.potoq.core.database.media.AlbumScope.Folder(2)).clause}", listOf(2L))).isNotEmpty()
         assertThat(coverage()).isEqualTo(2 to 2)
 
         setExcluded(2, false)

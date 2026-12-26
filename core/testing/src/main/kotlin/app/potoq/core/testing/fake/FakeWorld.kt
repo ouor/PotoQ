@@ -243,6 +243,8 @@ class FakeWorld(
         if (f.photosOnly && (item.source == MediaSource.SCREENSHOT || Category.RECEIPT_DOCUMENT in categoriesOf(s, m))) return false
         val album = f.album
         if (!f.includeArchived && album != AlbumId.Basic(BasicAlbum.ARCHIVE) && isArchived(s, m)) return false
+        // 사진 탭: 분석할 폴더에서 뺀 폴더도 숨긴다(0.9.3, MediaFilterSql 과 같다).
+        if (!f.includeArchived && album == null && m.bucketId in s.analysisExcludedFolders) return false
         return when (album) {
             null -> true
             is AlbumId.Folder -> m.bucketId == album.bucketId

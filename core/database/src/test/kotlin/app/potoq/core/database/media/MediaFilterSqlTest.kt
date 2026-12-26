@@ -44,6 +44,14 @@ class MediaFilterSqlTest {
         }
     }
 
+    /** 0.9.3: 사진 탭(앨범 범위 없음, 보관 숨김)도 분석할 폴더에서 뺀 폴더를 숨긴다. 폴더 앨범 안에서는 보인다. */
+    @Test fun photosTabHidesExcludedFolders() {
+        assertThat(MediaFilterSql.where(MediaFilter(), null).clause).contains(MediaFilterSql.ANALYZED_FOLDER)
+        assertThat(MediaFilterSql.where(MediaFilter(photosOnly = true), null).clause).contains(MediaFilterSql.ANALYZED_FOLDER)
+        assertThat(MediaFilterSql.where(MediaFilter(includeArchived = true), AlbumScope.Folder(2)).clause).doesNotContain("analysis_excluded")
+        assertThat(MediaFilterSql.where(MediaFilter(), AlbumScope.Folder(2)).clause).doesNotContain("analysis_excluded")
+    }
+
     @Test fun defaultPhotosTabDoesNotWatchAnalysisTables() {
         val w = MediaFilterSql.where(MediaFilter(), null)
         assertThat(w.tables).doesNotContain("media_features")

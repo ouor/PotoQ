@@ -147,6 +147,11 @@ object MediaFilterSql {
         if (!filter.includeArchived && scope != AlbumScope.Archive) {
             parts += "NOT $ARCHIVED"
             tables += ARCHIVED_TABLES
+            // 사진 탭(앨범 범위 없음, 보관 숨김): 분석할 폴더에서 뺀 폴더도 숨긴다(0.9.3). 폴더 앨범 안에서는 보인다(보관과 같다).
+            if (scope == null) {
+                parts += ANALYZED_FOLDER
+                tables += ANALYZED_FOLDER_TABLES
+            }
         }
 
         when (scope) {
