@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.animation.core.Animatable
 import kotlin.math.abs
 import androidx.compose.runtime.rememberUpdatedState
+import app.potoq.core.common.log.PotoqLog
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -85,6 +86,9 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.ui.compose.PlayerSurface
+import androidx.media3.ui.compose.SURFACE_TYPE_SURFACE_VIEW
+import androidx.media3.ui.compose.SURFACE_TYPE_TEXTURE_VIEW
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.paging.compose.collectAsLazyPagingItems
 import androidx.paging.compose.itemKey
 import app.potoq.core.designsystem.PotoqTheme
@@ -126,6 +130,12 @@ import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 import me.saket.telephoto.zoomable.ZoomSpec
+import me.saket.telephoto.zoomable.DynamicZoomSpec
+import me.saket.telephoto.zoomable.DynamicZoomSpecInputs
+import me.saket.telephoto.zoomable.DynamicZoomSpecScope
+import androidx.compose.ui.geometry.isUnspecified
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.unit.IntSize
 import app.potoq.core.ui.format.isRaw
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.runtime.produceState
@@ -540,7 +550,7 @@ private fun ZoomablePhoto(
     onTap: () -> Unit,
     onZoomedChange: (Boolean) -> Unit = {},
     current: Boolean = true,
-    /** 원본 긴 변(px). 모르면 null: 1:1 단계와 % 표지 없음. */
+    /** 원본 긴 변(px). 모르면 null: % 표지 없음. */
     originalLongPx: Int? = null,
     /** 확대 비율(%) 알림. 확대 안 했거나 모르면 null. */
     onZoomPercent: (Int?) -> Unit = {},
@@ -550,7 +560,7 @@ private fun ZoomablePhoto(
     openElsewhere: (() -> Unit)? = null,
 ) {
     val context = LocalContext.current
-    val zoomState = rememberZoomableState(zoomSpec = ZoomSpec(maxZoomFactor = 8f))
+    val zoomState = rememberZoomableState(zoomSpec = StepsZoomSpec)
     val currentOnZoomedChange by rememberUpdatedState(onZoomedChange)
     LaunchedEffect(zoomState) {
         snapshotFlow { (zoomState.zoomFraction ?: 0f) > 0.01f }.collect { currentOnZoomedChange(it) }
@@ -572,13 +582,14 @@ private fun ZoomablePhoto(
         withFrameNanos { }
         ViewerOpenTrace.end()
     }
+    var viewport by remember { mutableStateOf(IntSize.Zero) }
     ZoomableAsyncImage(
         model = request,
         contentDescription = null,
-        modifier = Modifier.fillMaxSize(),
+        modifier = Modifier.fillMaxSize().onSizeChanged { viewport = it },
         state = imageState,
         onClick = { onTap() },
-        onDoubleClick = remember(originalLongPx) { FitOrActualSize(originalLongPx) },
+        onDoubleClick = remember { FitCoverTwice { viewport } },
     )
     ZoomPercentReporter(zoomState, originalLongPx, onZoomPercent)
     if (failed) BrokenPhoto(brokenName, openElsewhere)
@@ -644,17 +655,38 @@ private fun ZoomableState.originalScale(originalLongPx: Int?): Float? {
 }
 
 /**
- * 두 번 탭(S2-52): 맞춤 ↔ 원본 크기(100%, 원본 1픽셀 = 화면 1픽셀). 맞춤이 이미 100% 이상인 작은 사진, 또는 원본 크기를
- * 모르면(다른 앱 파일) 2배. 확대 중이면 맞춤으로. 최대 확대(8배)를 넘는 아주 큰 사진은 8배까지.
+ * 두 번 탭(0.9.2): 맞춤 → 꽉 채움(빈 띠 없음) → 꽉 채움 × 2 → 맞춤. 사진마다 같은 규칙([ZoomSteps]).
+ * 손가락으로 확대한 뒤에는 지금 배율보다 큰 다음 단계로, 이미 마지막 단계 이상이면 맞춤으로. 누른 곳을 중심으로(가장자리에서 멈춘다).
  */
-private class FitOrActualSize(private val originalLongPx: Int?) : DoubleClickToZoomListener {
+private class FitCoverTwice(private val viewport: () -> IntSize) : DoubleClickToZoomListener {
     override suspend fun onDoubleClick(state: ZoomableState, centroid: Offset) {
-        if ((state.zoomFraction ?: 0f) > 0.01f) {
-            state.resetZoom()
-            return
-        }
-        val target = ZoomMath.doubleTapZoom(state.originalScale(originalLongPx), state.zoomSpec.maxZoomFactor)
-        state.zoomTo(zoomFactor = target, centroid = centroid)
+        if (!state.contentTransformation.isSpecified) return
+        val current = state.contentTransformation.scaleMetadata.userZoom
+        // 맞춤 대비 꽉 채움 배율: 화면에 그려진 사진의 비율과 사진 칸(뷰포트) 비율로 구한다.
+        val r = state.transformedContentBounds
+        val v = viewport()
+        val target = ZoomSteps.next(current, ZoomSteps.coverRatio(r.width, r.height, v.width.toFloat(), v.height.toFloat()))
+        if (target <= 1f) state.resetZoom() else state.zoomTo(zoomFactor = target, centroid = centroid)
+    }
+}
+
+/**
+ * 최대 확대: 기존 8배(원본 픽셀 기준, telephoto 권장 규칙 그대로) 이상이면서 꽉 채움 × 2 까지는 반드시 닿게.
+ * 파노라마처럼 cover 가 큰 사진도 마지막 단계가 잘리지 않는다.
+ */
+private val StepsZoomSpec = object : DynamicZoomSpec {
+    private val base = ZoomSpec(maxZoomFactor = 8f)
+    override fun DynamicZoomSpecScope.compute(inputs: DynamicZoomSpecInputs): ZoomSpec {
+        val unscaled = inputs.unscaledContentSize
+        val fitted = inputs.scaledContentBounds
+        val viewport = inputs.paddedViewportBounds
+        if (unscaled.isUnspecified || unscaled.maxDimension <= 0f || fitted.isEmpty) return base
+        // 맞춤 배율(원본 대비). telephoto 권장: 맞춤이 원본보다 크면(작은 사진) 최대도 그만큼 올린다.
+        val fitScale = fitted.size.maxDimension / unscaled.maxDimension
+        val recommended = 8f * maxOf(1f, fitScale)
+        val cover = ZoomSteps.coverRatio(fitted.width, fitted.height, viewport.width, viewport.height)
+        val needed = fitScale * ZoomSteps.requiredMaxZoom(cover)
+        return ZoomSpec(maxZoomFactor = maxOf(recommended, needed))
     }
 }
 
@@ -763,7 +795,7 @@ private fun VideoPlayerPage(key: Any, uri: Uri, current: Boolean, onTap: () -> U
                 poster()
                 Icon(PotoqIcons.BrokenImage, null, tint = Color.White, modifier = Modifier.size(56.dp))
             } else {
-                PlayerSurface(player = player, modifier = Modifier.fillMaxSize())
+                FittedPlayerSurface(player, SURFACE_TYPE_SURFACE_VIEW)
                 PlayButton(playing) { if (player.isPlaying) player.pause() else player.play() }
             }
         } else {
@@ -773,7 +805,14 @@ private fun VideoPlayerPage(key: Any, uri: Uri, current: Boolean, onTap: () -> U
     }
 }
 
-/** 움직이는 사진: 사진 위에서 동영상 구간을 한 번 재생하고 사라진다. 누르면 멈춤. */
+/**
+ * 움직이는 사진: 사진 위에서 동영상 구간을 한 번 재생하고 사라진다(끝나면 사진으로). 누르면 멈춤.
+ *
+ * TextureView 로 그린다(0.9.2). SurfaceView 는 앱 창 *아래* 별도 층에 그려지고 창에 구멍을 뚫어야 보이는데, 이 겹은 사진 겹 위에
+ * 따로 놓여 있어서 구멍이 사진(telephoto 타일·페이저 층)을 뚫지 못하면 소리만 나고 화면은 사진 그대로였다.
+ * TextureView 는 보통 뷰처럼 Compose 순서대로 사진 위에 합성된다. 첫 프레임이 그려질 때까지는 비어(투명) 사진이 그대로 보이고,
+ * 그 뒤 뷰어 배경 위에 원본 비율로 맞춰 보인다.
+ */
 @Composable
 @androidx.annotation.OptIn(UnstableApi::class)
 private fun MotionOverlay(ref: MediaRef, motion: MotionVideo, onEnd: () -> Unit) {
@@ -784,13 +823,30 @@ private fun MotionOverlay(ref: MediaRef, motion: MotionVideo, onEnd: () -> Unit)
             playWhenReady = true
         }
     }
+    var firstFrame by remember(player) { mutableStateOf(false) }
+    val currentOnEnd by rememberUpdatedState(onEnd)
     DisposableEffect(player) {
         val listener = object : Player.Listener {
             override fun onPlaybackStateChanged(state: Int) {
-                if (state == Player.STATE_ENDED) onEnd()
+                if (state == Player.STATE_ENDED) currentOnEnd()
             }
 
-            override fun onPlayerError(error: androidx.media3.common.PlaybackException) = onEnd()
+            override fun onRenderedFirstFrame() {
+                firstFrame = true
+                PotoqLog.d("Viewer") { "motion first frame ${player.videoSize.width}x${player.videoSize.height}" }
+            }
+
+            override fun onTracksChanged(tracks: androidx.media3.common.Tracks) {
+                // 진단(디버그 logcat): 동영상 트랙이 골라졌는지. 소리만 나면 여기서 video=none.
+                val video = tracks.groups.firstOrNull { it.type == androidx.media3.common.C.TRACK_TYPE_VIDEO && it.isSelected }
+                    ?.let { g -> (0 until g.length).firstOrNull { g.isTrackSelected(it) }?.let { g.getTrackFormat(it) } }
+                PotoqLog.d("Viewer") { "motion tracks video=${video?.sampleMimeType ?: "none"} ${video?.width}x${video?.height} groups=${tracks.groups.size}" }
+            }
+
+            override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
+                PotoqLog.d("Viewer") { "motion error ${error.errorCodeName}" }
+                currentOnEnd()
+            }
         }
         player.addListener(listener)
         onDispose {
@@ -799,8 +855,42 @@ private fun MotionOverlay(ref: MediaRef, motion: MotionVideo, onEnd: () -> Unit)
         }
     }
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) { onEnd() }
-    Box(Modifier.fillMaxSize().clickable(onClick = onEnd)) {
-        PlayerSurface(player = player, modifier = Modifier.fillMaxSize())
+    Box(
+        Modifier
+            .fillMaxSize()
+            // 첫 프레임 전: 배경 없음 + 빈 TextureView(투명) → 사진이 그대로 보인다. 그 뒤 뷰어 배경 위 동영상.
+            .background(if (firstFrame) PotoqTheme.colors.viewerBackground else Color.Transparent)
+            .clickable(onClick = onEnd),
+    ) {
+        FittedPlayerSurface(player, SURFACE_TYPE_TEXTURE_VIEW)
+    }
+}
+
+/**
+ * 동영상 면을 원본 비율 그대로 화면 안에 맞춘다(0.9.2: 전엔 화면 가득 늘어났다). 남는 곳은 뒤 배경이 보인다.
+ * 비율은 media3 [androidx.media3.common.VideoSize](폭·높이·픽셀 비율, 회전)로, 바뀌면 다시 잰다. 화면 회전은 레이아웃이 다시 맞춘다.
+ */
+@Composable
+@androidx.annotation.OptIn(UnstableApi::class)
+private fun FittedPlayerSurface(player: Player, surfaceType: Int) {
+    var size by remember(player) { mutableStateOf(player.videoSize) }
+    DisposableEffect(player) {
+        val listener = object : Player.Listener {
+            override fun onVideoSizeChanged(videoSize: androidx.media3.common.VideoSize) {
+                size = videoSize
+            }
+        }
+        player.addListener(listener)
+        onDispose { player.removeListener(listener) }
+    }
+    @Suppress("DEPRECATION") // unappliedRotationDegrees: API 21+ 에서는 늘 0 이지만 남아 있으면 반영한다.
+    val aspect = VideoFit.aspect(size.width, size.height, size.pixelWidthHeightRatio, size.unappliedRotationDegrees)
+    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        PlayerSurface(
+            player = player,
+            modifier = if (aspect != null) Modifier.aspectRatio(aspect) else Modifier.fillMaxSize(),
+            surfaceType = surfaceType,
+        )
     }
 }
 

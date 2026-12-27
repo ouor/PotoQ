@@ -21,11 +21,4 @@ class ZoomMathTest {
         assertNull(ZoomMath.percent(true, ZoomMath.originalScale(2000f, null))) // 다른 앱 파일
         assertNull(ZoomMath.percent(true, ZoomMath.originalScale(0f, 4000))) // 배치 전
     }
-
-    @Test fun doubleTapGoesToActualSizeOrTwice() {
-        assertEquals(4000f / 1440f, ZoomMath.doubleTapZoom(1440f / 4000f, 8f), 1e-4f)
-        assertEquals(2f, ZoomMath.doubleTapZoom(1440f / 640f, 8f), 0f) // 작은 사진
-        assertEquals(2f, ZoomMath.doubleTapZoom(null, 8f), 0f) // 원본 모름
-        assertEquals(8f, ZoomMath.doubleTapZoom(1440f / 16000f, 8f), 0f) // 아주 큰 사진
-    }
 }
