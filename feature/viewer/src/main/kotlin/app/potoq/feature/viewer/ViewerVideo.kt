@@ -1,6 +1,7 @@
 package app.potoq.feature.viewer
 
 import android.net.Uri
+import androidx.annotation.VisibleForTesting
 import androidx.compose.animation.EnterExitState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -65,7 +66,8 @@ import app.potoq.core.ui.motion.LocalSharedTransitionScope
 
 /** 미리 보기 썸네일. 틀 안에서도, 비율을 모를 때 화면 전체에서도 원본 비율 그대로(Fit): 어디서도 잘리지 않는다. */
 @Composable
-private fun VideoPoster(ref: MediaRef) {
+@VisibleForTesting(otherwise = VisibleForTesting.PRIVATE)
+internal fun VideoPoster(ref: MediaRef) {
     MediaThumbnail(ref, sizePx = MediaImages.LARGE, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
 }
 
@@ -197,9 +199,11 @@ internal fun TappedVideoPlaceholder(ref: MediaRef) {
     VideoFrame(aspect = null, player = null, surfaceType = SURFACE_TYPE_SURFACE_VIEW, coverVisible = true, cover = { VideoPoster(ref) })
 }
 
+/** 목록·다른 앱 동영상 페이지의 본체. 시험(androidTest)은 MediaStore 없이 앱 전용 파일 uri 로 이것을 직접 띄운다. */
 @Composable
 @androidx.annotation.OptIn(UnstableApi::class)
-private fun VideoPlayerPage(
+@VisibleForTesting(otherwise = VisibleForTesting.PRIVATE)
+internal fun VideoPlayerPage(
     key: Any,
     uri: Uri,
     priorAspect: Float?,
@@ -267,12 +271,17 @@ private fun VideoPlayerPage(
  * 사진 페이지 안(페이저 안)에 겹친다: 누르면 멈추고, 좌우로 밀면 페이저가 넘긴다(페이지가 바뀌면 뷰어가 끈다).
  */
 @Composable
+internal fun MotionOverlay(ref: MediaRef, motion: MotionVideo, onEnd: () -> Unit) = MotionOverlay(MediaImages.contentUri(ref), motion, onEnd)
+
+/** [MotionOverlay] 의 본체(사진 파일 [uri] 의 동영상 구간). 시험(androidTest)은 앱 전용 파일 uri 로 직접 띄운다. */
+@Composable
 @androidx.annotation.OptIn(UnstableApi::class)
-internal fun MotionOverlay(ref: MediaRef, motion: MotionVideo, onEnd: () -> Unit) {
+@VisibleForTesting(otherwise = VisibleForTesting.PRIVATE)
+internal fun MotionOverlay(uri: Uri, motion: MotionVideo, onEnd: () -> Unit) {
     val context = LocalContext.current
-    val session = remember(ref, motion) { VideoSession(VideoUi.Preparing(playWhenReady = true), 0L) }
-    val player = remember(ref, motion) {
-        localPlayer(context, MediaImages.contentUri(ref), motion.offset to motion.length).apply {
+    val session = remember(uri, motion) { VideoSession(VideoUi.Preparing(playWhenReady = true), 0L) }
+    val player = remember(uri, motion) {
+        localPlayer(context, uri, motion.offset to motion.length).apply {
             prepare()
             playWhenReady = true
         }

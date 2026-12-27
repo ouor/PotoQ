@@ -545,7 +545,8 @@ private fun ViewerContent(nav: ViewerNav, viewModel: ViewerViewModel, tapped: Me
 
 /** 원본 content:// 를 Coil 기본 경로로, telephoto 가 큰 사진을 타일로 나눠 그린다. 썸네일이 자리 그림. */
 @Composable
-private fun ZoomablePhoto(
+@androidx.annotation.VisibleForTesting(otherwise = androidx.annotation.VisibleForTesting.PRIVATE)
+internal fun ZoomablePhoto(
     /** MediaStore 사진은 content:// [Uri], 다른 앱 파일은 [ForeignImage]. */
     uri: Any,
     placeholderKey: String?,
