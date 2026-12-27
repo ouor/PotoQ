@@ -2,6 +2,7 @@ package app.potoq.core.testing
 
 import kotlinx.coroutines.flow.first
 import app.potoq.core.model.MediaFilter
+import app.potoq.core.model.MediaSurface
 import app.potoq.core.model.MediaRef
 import app.potoq.core.testing.contract.AlbumRepositoryContract
 import app.potoq.core.testing.contract.BasketRepositoryContract
@@ -18,7 +19,7 @@ private fun fakes(confirm: Boolean = false) =
     FakeDomain(FakeScenario(library = LibrarySize.SMALL, requireSystemConfirmation = confirm))
 
 private suspend fun FakeDomain.refs(count: Int): List<MediaRef> =
-    world.filtered(world.current, MediaFilter.ALL).take(count).map { it.item.ref }
+    world.filtered(world.current, MediaFilter(MediaSurface.PHOTOS_TAB)).take(count).map { it.item.ref }
 
 class FakeLibraryContractTest : LibraryRepositoryContract() {
     private val f = fakes()

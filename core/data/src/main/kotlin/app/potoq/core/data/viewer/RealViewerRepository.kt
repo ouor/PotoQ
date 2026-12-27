@@ -29,6 +29,7 @@ import app.potoq.core.model.ActionResult
 import app.potoq.core.model.AlbumId
 import app.potoq.core.model.FailReason
 import app.potoq.core.model.MediaFilter
+import app.potoq.core.model.MediaSurface
 import app.potoq.core.model.MediaItem
 import app.potoq.core.model.MediaKind
 import app.potoq.core.model.MediaRef
@@ -217,7 +218,7 @@ class RealViewerRepository @Inject constructor(
         }
         if (row == null || row.isTrashed || !row.volumePresent) return@withContext ViewerContext.Foreign(uri, mime)
         val ref = MediaRef(row.id, if (row.mediaType == 3) MediaKind.VIDEO else MediaKind.IMAGE)
-        val filter = row.bucketId?.let { MediaFilter(album = AlbumId.Folder(it), includeArchived = true) } ?: MediaFilter(includeArchived = true)
+        val filter = row.bucketId?.let { MediaFilter(MediaSurface.ALBUM, album = AlbumId.Folder(it)) } ?: MediaFilter(MediaSurface.LIBRARY)
         ViewerContext.Timeline(filter, ref)
     }
 

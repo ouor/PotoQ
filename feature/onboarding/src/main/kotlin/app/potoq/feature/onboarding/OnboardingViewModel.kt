@@ -9,6 +9,7 @@ import app.potoq.core.domain.PermissionState
 import app.potoq.core.model.AccessLevel
 import app.potoq.core.model.ActionResult
 import app.potoq.core.model.MediaFilter
+import app.potoq.core.model.MediaSurface
 import app.potoq.core.model.ModelRequirements
 import app.potoq.core.model.ModelState
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -32,7 +33,8 @@ class OnboardingViewModel @Inject constructor(
 ) : ViewModel() {
     val access: StateFlow<AccessLevel?> = permissions.media().stateIn(viewModelScope, SharingStarted.Eagerly, null)
     val modelState: StateFlow<ModelState?> = models.state().stateIn(viewModelScope, SharingStarted.Eagerly, null)
-    val partialCount: StateFlow<Int> = library.layout(MediaFilter.ALL).map { it.mediaCount }
+    /** 일부만 허용: 고른 장 수. 앱 안 숨김(보관·분석 제외 폴더)과 상관없이 볼 수 있게 된 사진 전부를 센다. */
+    val partialCount: StateFlow<Int> = library.layout(MediaFilter(MediaSurface.LIBRARY)).map { it.mediaCount }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0)
 
     private val _requirements = MutableStateFlow<ModelRequirements?>(null)

@@ -3,6 +3,7 @@ package app.potoq.core.database.media
 import app.potoq.core.model.Category
 import app.potoq.core.model.KindChip
 import app.potoq.core.model.MediaFilter
+import app.potoq.core.model.MediaSurface
 import app.potoq.core.model.SentFilter
 import com.google.common.truth.Truth.assertThat
 import org.junit.Test
@@ -10,15 +11,14 @@ import org.junit.Test
 /** [SqlWhere.tables] 가 SQL 이 실제로 읽는 테이블과 같은지 대조한다(무효화 구독이 이 목록을 쓴다). */
 class MediaFilterSqlTest {
 
-    private val filters = listOf(
-        MediaFilter(),
-        MediaFilter(includeArchived = true),
-        MediaFilter(photosOnly = true),
-        MediaFilter(kinds = setOf(KindChip.RECEIPT_DOCUMENT), includeArchived = true),
-        MediaFilter(kinds = setOf(KindChip.SLIDE_NOTE, KindChip.CHAT_CAPTURE, KindChip.SHOPPING_CAPTURE)),
-        MediaFilter(kinds = setOf(KindChip.PHOTO, KindChip.VIDEO), includeArchived = true),
-        MediaFilter(sent = SentFilter.SENT, includeArchived = true),
-        MediaFilter(sent = SentFilter.NOT_SENT),
+    private val conditions = listOf(
+        MediaFilter(MediaSurface.PHOTOS_TAB),
+        MediaFilter(MediaSurface.PHOTOS_TAB, photosOnly = true),
+        MediaFilter(MediaSurface.PHOTOS_TAB, kinds = setOf(KindChip.RECEIPT_DOCUMENT)),
+        MediaFilter(MediaSurface.PHOTOS_TAB, kinds = setOf(KindChip.SLIDE_NOTE, KindChip.CHAT_CAPTURE, KindChip.SHOPPING_CAPTURE)),
+        MediaFilter(MediaSurface.PHOTOS_TAB, kinds = setOf(KindChip.PHOTO, KindChip.VIDEO)),
+        MediaFilter(MediaSurface.PHOTOS_TAB, sent = SentFilter.SENT),
+        MediaFilter(MediaSurface.PHOTOS_TAB, sent = SentFilter.NOT_SENT),
     )
     private val scopes = listOf(
         null, AlbumScope.Items(1), AlbumScope.Items(1, hideExcludedAuto = true), AlbumScope.OfCategory(Category.SLIDE_NOTE), AlbumScope.Folder(2),
@@ -26,34 +26,31 @@ class MediaFilterSqlTest {
     )
 
     @Test fun tablesMatchSql() {
-        for (f in filters) for (s in scopes) for (analysis in listOf(false, true)) {
-            val w = MediaFilterSql.where(f, s, analysisView = analysis)
+        for (c in conditions) for (surface in MediaSurface.entries) for (s in scopes) {
+            val w = MediaFilterSql.where(c.copy(surface = surface), s)
             assertThat(w.tables).isEqualTo(tablesIn(w.clause) + "media")
         }
     }
 
-    /** 0.9.2: 분석 결과 화면(찾기)만 분석할 폴더 조건을 쓴다. 사진 탭·폴더·내 앨범은 쓰지 않는다. */
-    @Test fun analyzedFolderOnlyInAnalysisViews() {
-        assertThat(MediaFilterSql.where(MediaFilter(), null, analysisView = true).clause).contains(MediaFilterSql.ANALYZED_FOLDER)
-        assertThat(MediaFilterSql.where(MediaFilter(includeArchived = true), AlbumScope.OfCategory(Category.SLIDE_NOTE)).clause)
-            .contains(MediaFilterSql.ANALYZED_FOLDER)
-        assertThat(MediaFilterSql.where(MediaFilter(includeArchived = true), AlbumScope.Items(1, hideExcludedAuto = true)).clause)
-            .contains(MediaFilterSql.ANALYZED_FOLDER)
-        for (scope in listOf(null, AlbumScope.Items(1), AlbumScope.Folder(2), AlbumScope.Favorites)) {
-            assertThat(MediaFilterSql.where(MediaFilter(includeArchived = true), scope).clause).doesNotContain("analysis_excluded")
+    /** 보관·분석 제외 폴더 숨김은 보여 주는 곳([MediaSurface])만 정한다. 범위가 없다고 사진 탭 규칙이 되지 않는다. */
+    @Test fun surfaceAloneDecidesArchivedAndExcludedFolders() {
+        for (surface in MediaSurface.entries) for (scope in listOf(null, AlbumScope.Items(1), AlbumScope.Folder(2), AlbumScope.Favorites)) {
+            val clause = MediaFilterSql.where(MediaFilter(surface), scope).clause
+            assertThat(clause.contains("NOT ${MediaFilterSql.ARCHIVED}")).isEqualTo(surface.hidesArchived)
+            assertThat(clause.contains("analysis_excluded")).isEqualTo(surface.hidesAnalysisExcluded)
         }
     }
 
-    /** 0.9.3: 사진 탭(앨범 범위 없음, 보관 숨김)도 분석할 폴더에서 뺀 폴더를 숨긴다. 폴더 앨범 안에서는 보인다. */
-    @Test fun photosTabHidesExcludedFolders() {
-        assertThat(MediaFilterSql.where(MediaFilter(), null).clause).contains(MediaFilterSql.ANALYZED_FOLDER)
-        assertThat(MediaFilterSql.where(MediaFilter(photosOnly = true), null).clause).contains(MediaFilterSql.ANALYZED_FOLDER)
-        assertThat(MediaFilterSql.where(MediaFilter(includeArchived = true), AlbumScope.Folder(2)).clause).doesNotContain("analysis_excluded")
-        assertThat(MediaFilterSql.where(MediaFilter(), AlbumScope.Folder(2)).clause).doesNotContain("analysis_excluded")
+    /** 분류·검색 저장 앨범은 앨범 안(보관·제외 폴더 보임)에서도 범위가 분석 결과 쪽 제외 폴더 숨김을 더한다. */
+    @Test fun analysisScopesAddExcludedFolderRule() {
+        assertThat(MediaFilterSql.where(MediaFilter(MediaSurface.ALBUM), AlbumScope.OfCategory(Category.SLIDE_NOTE)).clause)
+            .contains(MediaFilterSql.ANALYZED_FOLDER)
+        assertThat(MediaFilterSql.where(MediaFilter(MediaSurface.ALBUM), AlbumScope.Items(1, hideExcludedAuto = true)).clause)
+            .contains(MediaFilterSql.ANALYZED_FOLDER)
     }
 
     @Test fun defaultPhotosTabDoesNotWatchAnalysisTables() {
-        val w = MediaFilterSql.where(MediaFilter(), null)
+        val w = MediaFilterSql.where(MediaFilter(MediaSurface.PHOTOS_TAB), null)
         assertThat(w.tables).doesNotContain("media_features")
         assertThat(w.tables + MediaFilterSql.ROW_TABLES).containsExactly(
             "media", "media_flag", "folder_attr", "album_item", "album", "sent_record",
@@ -70,7 +67,7 @@ class MediaFilterSqlTest {
     /** S2-07: 분류 칩은 같은 이름의 자동 분류 조건을 그대로 쓴다. */
     @Test fun categoryKindChipsUseCategoryCondition() {
         for (chip in KindChip.entries.filter { it.category != null }) {
-            val w = MediaFilterSql.where(MediaFilter(kinds = setOf(chip)), null)
+            val w = MediaFilterSql.where(MediaFilter(MediaSurface.PHOTOS_TAB, kinds = setOf(chip)), null)
             assertThat(w.clause).contains(MediaFilterSql.category(chip.category!!))
         }
     }

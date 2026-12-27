@@ -19,6 +19,7 @@ dependencies {
     ksp(libs.androidx.room.compiler)
 
     testImplementation(libs.sqlite.jdbc)
+    testImplementation(projects.core.testing) // 필터 규칙 계약(FilterRuleContract)
     androidTestImplementation(libs.androidx.test.ext.junit)
     androidTestImplementation(libs.androidx.test.runner)
     androidTestImplementation(libs.androidx.room.testing)

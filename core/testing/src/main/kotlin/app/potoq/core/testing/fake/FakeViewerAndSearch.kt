@@ -11,6 +11,7 @@ import app.potoq.core.model.AnalysisCoverage
 import app.potoq.core.model.DateRange
 import app.potoq.core.model.FailReason
 import app.potoq.core.model.MediaFilter
+import app.potoq.core.model.MediaSurface
 import app.potoq.core.model.MediaItem
 import app.potoq.core.model.MediaRef
 import app.potoq.core.model.OcrBlocks
@@ -82,7 +83,7 @@ class FakeViewerRepository @Inject constructor(
         world.latency()
         val id = uri.substringAfterLast('/').toLongOrNull()
         val m = id?.let { world.current.byId[it] } ?: return ViewerContext.Foreign(uri, mime)
-        return ViewerContext.Timeline(MediaFilter(album = app.potoq.core.model.AlbumId.Folder(m.bucketId), includeArchived = true), m.item.ref)
+        return ViewerContext.Timeline(MediaFilter(MediaSurface.ALBUM, album = app.potoq.core.model.AlbumId.Folder(m.bucketId)), m.item.ref)
     }
 
     /** 가짜 사진에는 실제 파일이 없어 재생할 구간이 없다(뷰어는 사진만 보여 준다). */

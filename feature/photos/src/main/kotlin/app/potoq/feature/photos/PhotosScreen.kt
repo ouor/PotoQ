@@ -30,6 +30,7 @@ import app.potoq.core.designsystem.component.TopBarIcon
 import app.potoq.core.designsystem.icon.PotoqIcons
 import app.potoq.core.model.AccessLevel
 import app.potoq.core.model.MediaFilter
+import app.potoq.core.model.MediaSurface
 import app.potoq.core.model.MediaItem
 import app.potoq.core.model.MediaRef
 import app.potoq.core.ui.R as UiR
@@ -140,7 +141,7 @@ fun PhotosScreen(nav: PhotosNav, viewModel: PhotosViewModel = hiltViewModel()) {
                     step = step,
                     selection = selection,
                     selectionMode = selectionMode,
-                    onOpen = { item: MediaItem, _ -> nav.openViewer(MediaFilter(photosOnly = photosOnly), item.ref) },
+                    onOpen = { item: MediaItem, _ -> nav.openViewer(MediaFilter(MediaSurface.PHOTOS_TAB, photosOnly = photosOnly), item.ref) },
                     onSelectionChange = viewModel::setSelection,
                     onStepChange = viewModel::setStep,
                     onToggleDay = viewModel::toggleDay,

@@ -8,6 +8,7 @@ import app.potoq.core.ui.motion.ContainerKey
 import app.potoq.core.ui.motion.containerDestination
 import app.potoq.core.model.AlbumId
 import app.potoq.core.model.MediaFilter
+import app.potoq.core.model.MediaSurface
 import app.potoq.core.model.ViewerContext
 import app.potoq.core.navigation.AlbumDetailKey
 import app.potoq.core.navigation.AlbumsKey
@@ -51,7 +52,7 @@ object AlbumsEntryModule {
                     nav = AlbumDetailNav(
                         back = { navigator.goBack() },
                         openViewer = { id, ref ->
-                            val filter = MediaFilter(album = id, includeArchived = true)
+                            val filter = MediaFilter(MediaSurface.ALBUM, album = id)
                             navigator.navigate(ViewerKey(ViewerContext.Timeline(filter, ref).encode()))
                         },
                     ),

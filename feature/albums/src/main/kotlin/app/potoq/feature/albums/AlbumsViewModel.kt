@@ -4,6 +4,7 @@ import app.potoq.core.domain.LibraryRepository
 import app.potoq.core.domain.PermissionState
 import app.potoq.core.model.AccessLevel
 import app.potoq.core.model.MediaFilter
+import app.potoq.core.model.MediaSurface
 import app.potoq.core.common.diag.UsageLog
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -41,8 +42,8 @@ class AlbumsViewModel @Inject constructor(
     val access: StateFlow<AccessLevel?> = library.accessLevel()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
-    /** 일부만 허용일 때 보이는 장 수(사진 탭 카드와 같은 숫자). */
-    val visibleCount: StateFlow<Int> = library.layout(MediaFilter()).map { it.mediaCount }
+    /** 일부만 허용일 때 보이는 장 수(사진 탭 카드와 같은 숫자: 사진 탭 규칙). */
+    val visibleCount: StateFlow<Int> = library.layout(MediaFilter(MediaSurface.PHOTOS_TAB)).map { it.mediaCount }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0)
 
     fun refreshPermission() = viewModelScope.launch { permissions.refresh(); library.refresh() }

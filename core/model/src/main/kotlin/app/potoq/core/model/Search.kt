@@ -1,6 +1,9 @@
 package app.potoq.core.model
 
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.jsonObject
 
 /** 결과 정렬(S-04). */
 @Serializable
@@ -19,7 +22,8 @@ enum class SearchSort {
 @Serializable
 data class SearchQuery(
     val text: String = "",
-    val filter: MediaFilter = MediaFilter(includeArchived = true),
+    /** 조건. 검색은 언제나 [MediaSurface.SEARCH] 규칙으로 본다(보관 보임, 분석 제외 폴더 숨김). */
+    val filter: MediaFilter = DEFAULT_FILTER,
     val sort: SearchSort = SearchSort.RELEVANCE,
     /** 상대 기간("지난달"이 매달 바뀜). null 이 아니면 filter.period 는 null 이어야 한다. 검색·자동 앨범 갱신 때마다 지금 시각으로 푼다. */
     val relativePeriod: PeriodPreset? = null,
@@ -27,9 +31,10 @@ data class SearchQuery(
     init {
         require(relativePeriod == null || filter.period == null) { "relativePeriod and filter.period are exclusive" }
         require(relativePeriod == null || relativePeriod in RELATIVE) { "not a relative preset: $relativePeriod" }
+        require(filter.surface == MediaSurface.SEARCH) { "search filter must use MediaSurface.SEARCH: ${filter.surface}" }
     }
 
-    val isEmpty: Boolean get() = text.isBlank() && filter == MediaFilter(includeArchived = true) && relativePeriod == null
+    val isEmpty: Boolean get() = text.isBlank() && filter == DEFAULT_FILTER && relativePeriod == null
 
     fun encode(): String = ModelJson.encodeToString(serializer(), this)
 
@@ -40,7 +45,20 @@ data class SearchQuery(
             PeriodPreset.LAST_MONTH, PeriodPreset.THIS_YEAR, PeriodPreset.LAST_YEAR, PeriodPreset.YEAR_BEFORE_LAST,
         )
 
-        fun decode(text: String): SearchQuery = ModelJson.decodeFromString(serializer(), text)
+        /** 조건 없는 검색 조건. */
+        val DEFAULT_FILTER = MediaFilter(MediaSurface.SEARCH)
+
+        /**
+         * 0.9.3 전에 저장한 질의(검색 저장 앨범 `query_json`, 최근 검색)는 filter 에 surface 가 없다(그때는 `includeArchived = true`).
+         * 검색 조건은 언제나 [MediaSurface.SEARCH] 이므로 그 값을 채워 읽는다.
+         */
+        fun decode(text: String): SearchQuery {
+            val root = ModelJson.parseToJsonElement(text).jsonObject
+            val filter = root["filter"]?.jsonObject
+            val fixed = if (filter == null || "surface" in filter) root
+            else JsonObject(root + ("filter" to JsonObject(filter - "includeArchived" + ("surface" to JsonPrimitive(MediaSurface.SEARCH.name)))))
+            return ModelJson.decodeFromJsonElement(serializer(), fixed)
+        }
     }
 }
 

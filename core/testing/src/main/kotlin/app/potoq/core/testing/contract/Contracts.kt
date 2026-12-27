@@ -11,6 +11,7 @@ import app.potoq.core.model.ActionResult
 import app.potoq.core.model.AlbumId
 import app.potoq.core.model.FailReason
 import app.potoq.core.model.MediaFilter
+import app.potoq.core.model.MediaSurface
 import app.potoq.core.model.MediaRef
 import app.potoq.core.model.PeriodPreset
 import app.potoq.core.model.SearchQuery
@@ -46,7 +47,7 @@ abstract class LibraryRepositoryContract {
 
     @Test
     fun layoutCountsAreConsistent() = runTest {
-        val layout = subject().layout(MediaFilter.ALL).first()
+        val layout = subject().layout(MediaFilter(MediaSurface.PHOTOS_TAB)).first()
         assertFalse("contract needs a non-empty library", layout.isEmpty)
         assertEquals(layout.mediaCount + layout.dayCount, layout.totalItems)
         for (d in 1 until layout.dayCount) {
@@ -58,8 +59,8 @@ abstract class LibraryRepositoryContract {
     @Test
     fun timelineRowsFollowLayout() = runTest {
         val repo = subject()
-        val layout = repo.layout(MediaFilter.ALL).first()
-        val rows = repo.timeline(MediaFilter.ALL).asSnapshot()
+        val layout = repo.layout(MediaFilter(MediaSurface.PHOTOS_TAB)).first()
+        val rows = repo.timeline(MediaFilter(MediaSurface.PHOTOS_TAB)).asSnapshot()
         val first = rows.first()
         assertTrue(first is TimelineRow.DayHeader)
         assertEquals(layout.days[0], (first as TimelineRow.DayHeader).dayKey)
@@ -77,9 +78,9 @@ abstract class LibraryRepositoryContract {
     fun indexOfPointsAtTheItem() = runTest {
         val repo = subject()
         val ref = knownRefs(3).last()
-        val index = repo.indexOf(MediaFilter.ALL, ref)
+        val index = repo.indexOf(MediaFilter(MediaSurface.PHOTOS_TAB), ref)
         assertNotNull(index)
-        val rows = repo.timeline(MediaFilter.ALL).asSnapshot()
+        val rows = repo.timeline(MediaFilter(MediaSurface.PHOTOS_TAB)).asSnapshot()
         assertEquals(ref, (rows[index!!] as TimelineRow.Cell).item.ref)
     }
 
@@ -94,8 +95,8 @@ abstract class LibraryRepositoryContract {
     @Test
     fun refsInDayMatchesHeaderCount() = runTest {
         val repo = subject()
-        val layout = repo.layout(MediaFilter.ALL).first()
-        assertEquals(layout.counts[0], repo.refsInDay(MediaFilter.ALL, layout.days[0]).size)
+        val layout = repo.layout(MediaFilter(MediaSurface.PHOTOS_TAB)).first()
+        assertEquals(layout.counts[0], repo.refsInDay(MediaFilter(MediaSurface.PHOTOS_TAB), layout.days[0]).size)
     }
 }
 
@@ -197,7 +198,7 @@ abstract class AlbumRepositoryContract {
         albums.add(id, refs.take(1)) // 중복 무시
         assertEquals(3, albums.album(AlbumId.Stored(id)).first()?.count)
         albums.remove(id, refs.take(1))
-        assertEquals(2, albums.refs(AlbumId.Stored(id), MediaFilter.ALL).size)
+        assertEquals(2, albums.refs(AlbumId.Stored(id), MediaFilter(MediaSurface.ALBUM)).size)
         albums.rename(id, "새 이름")
         assertEquals("새 이름", albums.album(AlbumId.Stored(id)).first()?.name)
         albums.delete(id)

@@ -24,7 +24,7 @@ class TimelineLayoutTest {
 
     @Test
     fun codecsRoundTrip() {
-        val filter = MediaFilter(kinds = setOf(KindChip.VIDEO), album = AlbumId.Basic(BasicAlbum.FAVORITES), sent = SentFilter.NOT_SENT)
+        val filter = MediaFilter(MediaSurface.SEARCH, kinds = setOf(KindChip.VIDEO), album = AlbumId.Basic(BasicAlbum.FAVORITES), sent = SentFilter.NOT_SENT)
         assertEquals(filter, MediaFilter.decode(filter.encode()))
         val ctx = ViewerContext.Search(SearchQuery("눈사람", filter), MediaRef(7, MediaKind.IMAGE))
         assertEquals(ctx, ViewerContext.decode(ctx.encode()))

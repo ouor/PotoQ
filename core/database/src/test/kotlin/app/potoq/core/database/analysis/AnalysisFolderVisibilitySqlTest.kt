@@ -1,6 +1,7 @@
 package app.potoq.core.database.analysis
 
 import app.potoq.core.database.CategoryCodes
+import app.potoq.core.database.exportedSchemaSql
 import app.potoq.core.database.index.COVERAGE_SQL
 import app.potoq.core.database.media.AlbumScope
 import app.potoq.core.database.media.MediaFilterSql
@@ -8,11 +9,11 @@ import app.potoq.core.database.user.AlbumOrigins
 import app.potoq.core.database.user.AlbumTypes
 import app.potoq.core.model.Category
 import app.potoq.core.model.MediaFilter
+import app.potoq.core.model.MediaSurface
 import com.google.common.truth.Truth.assertThat
 import org.junit.After
 import org.junit.Before
 import org.junit.Test
-import java.io.File
 import java.sql.Connection
 import java.sql.DriverManager
 
@@ -29,7 +30,7 @@ class AnalysisFolderVisibilitySqlTest {
     @Before fun setUp() {
         db = DriverManager.getConnection("jdbc:sqlite::memory:")
         db.createStatement().use { st ->
-            schemaSql().forEach(st::execute)
+            exportedSchemaSql().forEach(st::execute)
             st.execute("PRAGMA foreign_keys = ON")
         }
         listOf(1L to 1L, 2L to 1L, 3L to 2L, 4L to 2L, 5L to 2L).forEach { (id, bucket) ->
@@ -76,7 +77,7 @@ class AnalysisFolderVisibilitySqlTest {
 
     /** (b) 찾기 범위(말로 찾기 허용 집합·글자 찾기 FTS·조건만 찾기)가 제외 폴더를 숨기고, 다시 켜면 그대로 돌아온다. 사진 탭은 그대로. */
     @Test fun searchScopeHidesExcludedAndRestores() {
-        val search = MediaFilterSql.where(MediaFilter(), null, analysisView = true)
+        val search = MediaFilterSql.where(MediaFilter(MediaSurface.SEARCH), null)
         assertThat(search.tables).contains("folder_attr") // 체크를 바꾸면 열린 찾기 결과가 다시 계산된다
         val fts = { w: app.potoq.core.database.media.SqlWhere ->
             ids(
@@ -88,8 +89,8 @@ class AnalysisFolderVisibilitySqlTest {
         assertThat(ids("SELECT m.id AS id FROM media m WHERE ${search.clause}")).containsExactly(1L, 2L)
         assertThat(fts(search)).containsExactly(2L, 1L).inOrder()
         // 0.9.3: 사진 탭도 숨긴다. 폴더 앨범 안에서는 보인다.
-        assertThat(ids("SELECT m.id AS id FROM media m WHERE ${MediaFilterSql.where(MediaFilter(), null).clause}")).containsExactly(1L, 2L)
-        assertThat(ids("SELECT m.id AS id FROM media m WHERE ${MediaFilterSql.where(MediaFilter(includeArchived = true), app.potoq.core.database.media.AlbumScope.Folder(2)).clause}", listOf(2L))).isNotEmpty()
+        assertThat(ids("SELECT m.id AS id FROM media m WHERE ${MediaFilterSql.where(MediaFilter(MediaSurface.PHOTOS_TAB), null).clause}")).containsExactly(1L, 2L)
+        assertThat(ids("SELECT m.id AS id FROM media m WHERE ${MediaFilterSql.where(MediaFilter(MediaSurface.ALBUM), app.potoq.core.database.media.AlbumScope.Folder(2)).clause}", listOf(2L))).isNotEmpty()
         assertThat(coverage()).isEqualTo(2 to 2)
 
         setExcluded(2, false)
@@ -100,7 +101,7 @@ class AnalysisFolderVisibilitySqlTest {
 
     /** 분류 앨범: 분석 결과(4)는 숨기고, 사용자가 직접 넣은 것(5)은 그대로. 보호 판정은 숨김과 무관. */
     @Test fun categoryAlbumHidesAnalysisMembershipOnly() {
-        val w = MediaFilterSql.where(MediaFilter(includeArchived = true), AlbumScope.OfCategory(Category.RECEIPT_DOCUMENT))
+        val w = MediaFilterSql.where(MediaFilter(MediaSurface.ALBUM), AlbumScope.OfCategory(Category.RECEIPT_DOCUMENT))
         assertThat(w.tables).contains("folder_attr")
         setExcluded(2, true)
         assertThat(ids("SELECT m.id AS id FROM media m WHERE ${w.clause}", w.args)).containsExactly(2L, 5L)
@@ -112,11 +113,11 @@ class AnalysisFolderVisibilitySqlTest {
 
     /** 검색 저장 앨범: 자동 항목 3 은 숨기고, 직접 넣은 4 는 그대로. 물질화 행은 지우지 않으므로 다시 켜면 바로. */
     @Test fun smartAlbumHidesExcludedAutoItems() {
-        val w = MediaFilterSql.where(MediaFilter(includeArchived = true), AlbumScope.Items(10, hideExcludedAuto = true))
+        val w = MediaFilterSql.where(MediaFilter(MediaSurface.ALBUM), AlbumScope.Items(10, hideExcludedAuto = true))
         assertThat(w.tables).contains("folder_attr")
         setExcluded(2, true)
         assertThat(ids("SELECT m.id AS id FROM media m WHERE ${w.clause}", w.args)).containsExactly(1L, 4L)
-        val plain = MediaFilterSql.where(MediaFilter(includeArchived = true), AlbumScope.Items(10))
+        val plain = MediaFilterSql.where(MediaFilter(MediaSurface.ALBUM), AlbumScope.Items(10))
         assertThat(ids("SELECT m.id AS id FROM media m WHERE ${plain.clause}", plain.args)).containsExactly(1L, 3L, 4L)
         setExcluded(2, false)
         assertThat(ids("SELECT m.id AS id FROM media m WHERE ${w.clause}", w.args)).containsExactly(1L, 3L, 4L)
@@ -170,28 +171,4 @@ class AnalysisFolderVisibilitySqlTest {
     /** Room 의 `:이름` 인자를 값으로 바꾼다(이 시험의 SQL 에는 다른 `:` 가 없다). */
     private fun bind(sql: String, values: Map<String, Any>): String =
         Regex(":(\\w+)").replace(sql) { m -> values.getValue(m.groupValues[1]).toString() }
-
-    /** 내보낸 스키마의 CREATE 문(테이블·색인)과 setupQueries. */
-    private fun schemaSql(): List<String> {
-        val json = File("schemas/app.potoq.core.database.PotoqDatabase/2.json").readText()
-        val token = Regex(""""(tableName|createSql)"\s*:\s*"((?:[^"\\]|\\.)*)"""")
-        var table = ""
-        val out = ArrayList<String>()
-        for (m in token.findAll(json)) {
-            val v = unescape(m.groupValues[2])
-            if (m.groupValues[1] == "tableName") table = v else out += v.replace("\${TABLE_NAME}", table)
-        }
-        return out
-    }
-
-    private fun unescape(s: String): String =
-        Regex("""\\(u[0-9a-fA-F]{4}|.)""").replace(s) { m ->
-            val e = m.groupValues[1]
-            when {
-                e.length == 5 -> e.substring(1).toInt(16).toChar().toString()
-                e == "n" -> "\n"
-                e == "t" -> "\t"
-                else -> e
-            }
-        }
 }

@@ -213,14 +213,27 @@ class FakeWorld(
     @Volatile private var memberCache = java.util.concurrent.ConcurrentHashMap<Long, Set<Long>>()
 
     private fun computeAlbumMembers(s: State, a: FakeAlbum): Set<Long> = when (a.type) {
-        AlbumType.CATEGORY -> s.visible.filter { a.category in categoriesOf(s, it) }.map { it.id }.toSet()
+        AlbumType.CATEGORY -> a.category?.let { c -> s.visible.filter { inCategory(s, it, c, analyzedOnly = true) }.map { it.id }.toSet() }.orEmpty()
         AlbumType.PLACE -> (s.visible.filter { it.place == a.place }.map { it.id } + a.members).toSet() - a.excluded
-        // 실제 matchingIds 와 같다: 검색 첫 화면 결과(조건·접근 범위·관련도 0.3 접기 반영, "그 밖의 결과" 제외) - 뺀 사진.
-        AlbumType.SMART -> a.query?.takeUnless { it.isEmpty }
-            ?.let { q -> searchScores(s, q, semanticDone = true).filter { onFirstScreen(q, it.second.score) }.mapTo(HashSet()) { it.first.id } - a.excluded }
-            .orEmpty()
+        // 실제와 같다: 자동 항목 = 검색 첫 화면 결과(조건·접근 범위·관련도 0.3 접기 반영, "그 밖의 결과" 제외) - 뺀 사진.
+        // 검색은 분석 제외 폴더 사진을 숨기므로 실제의 "자동 항목 중 제외 폴더 숨김"(hideExcludedAuto)과 같다. 직접 넣은 항목([FakeAlbum.members])은 그대로.
+        AlbumType.SMART -> (
+            a.query?.takeUnless { it.isEmpty }
+                ?.let { q -> searchScores(s, q, semanticDone = true).filter { onFirstScreen(q, it.second.score) }.mapTo(HashSet()) { it.first.id } - a.excluded }
+                .orEmpty() + a.members
+            )
         else -> a.members.toSet()
     }
+
+    fun isAnalysisExcluded(s: State, m: FakeMedia): Boolean = m.bucketId in s.analysisExcludedFolders
+
+    /**
+     * 분류 소속(MediaFilterSql.categoryOf 와 같다): 사용자 넣기가 있거나, 분석 결과가 그 분류이고 빼기가 없다.
+     * [analyzedOnly] = 분석 결과 쪽은 분석 제외 폴더 사진을 빼고 본다(분류 앨범).
+     */
+    fun inCategory(s: State, m: FakeMedia, c: Category, analyzedOnly: Boolean = false): Boolean =
+        c in s.categoryOverride[m.id].orEmpty() ||
+            (m.category == c && !(analyzedOnly && isAnalysisExcluded(s, m)) && c !in s.categoryExcluded[m.id].orEmpty())
 
     fun accessible(s: State, m: FakeMedia): Boolean = when (scenarios.current.access) {
         AccessScenario.NONE -> false
@@ -241,11 +254,10 @@ class FakeWorld(
             SentFilter.NOT_SENT -> if (isSent(s, m.id)) return false
         }
         if (f.photosOnly && (item.source == MediaSource.SCREENSHOT || Category.RECEIPT_DOCUMENT in categoriesOf(s, m))) return false
-        val album = f.album
-        if (!f.includeArchived && album != AlbumId.Basic(BasicAlbum.ARCHIVE) && isArchived(s, m)) return false
-        // 사진 탭: 분석할 폴더에서 뺀 폴더도 숨긴다(0.9.3, MediaFilterSql 과 같다).
-        if (!f.includeArchived && album == null && m.bucketId in s.analysisExcludedFolders) return false
-        return when (album) {
+        // 보여 주는 곳 규칙(MediaFilterSql.where 와 같다, FilterRuleContract 가 대조한다).
+        if (f.surface.hidesArchived && isArchived(s, m)) return false
+        if (f.surface.hidesAnalysisExcluded && isAnalysisExcluded(s, m)) return false
+        return when (val album = f.album) {
             null -> true
             is AlbumId.Folder -> m.bucketId == album.bucketId
             is AlbumId.Stored -> s.albums[album.id]?.let { m.id in albumMembers(s, it) } ?: false

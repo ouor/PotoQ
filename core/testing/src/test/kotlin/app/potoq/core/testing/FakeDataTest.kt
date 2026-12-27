@@ -3,6 +3,7 @@ package app.potoq.core.testing
 import app.potoq.core.model.ActionResult
 import app.potoq.core.model.CleanupKind
 import app.potoq.core.model.MediaFilter
+import app.potoq.core.model.MediaSurface
 import app.potoq.core.model.ModelState
 import app.potoq.core.model.SearchPhase
 import app.potoq.core.model.SearchQuery
@@ -27,7 +28,7 @@ class FakeDataTest {
     @Test
     fun mediumLibraryHasEveryKindOfData() = runTest {
         val f = FakeDomain(FakeScenario(library = LibrarySize.MEDIUM))
-        val layout = f.library.layout(MediaFilter.ALL).first()
+        val layout = f.library.layout(MediaFilter(MediaSurface.PHOTOS_TAB)).first()
         assertTrue(layout.mediaCount > 1500)
         assertTrue("several months", layout.months.size >= 6)
 
@@ -61,9 +62,9 @@ class FakeDataTest {
     @Test
     fun accessNoneEmptiesLibrary() = runTest {
         val f = FakeDomain(FakeScenario(library = LibrarySize.SMALL, access = AccessScenario.NONE))
-        assertTrue(f.library.layout(MediaFilter.ALL).first().isEmpty)
+        assertTrue(f.library.layout(MediaFilter(MediaSurface.PHOTOS_TAB)).first().isEmpty)
         f.scenarios.update { it.copy(access = AccessScenario.PARTIAL) }
-        assertEquals(24, f.library.layout(MediaFilter.ALL).first().mediaCount)
+        assertEquals(24, f.library.layout(MediaFilter(MediaSurface.PHOTOS_TAB)).first().mediaCount)
     }
 
     @Test

@@ -14,6 +14,7 @@ import app.potoq.core.model.BasicAlbum
 import app.potoq.core.model.Category
 import app.potoq.core.model.FailReason
 import app.potoq.core.model.MediaFilter
+import app.potoq.core.model.MediaSurface
 import app.potoq.core.model.MediaItem
 import app.potoq.core.model.MediaRef
 import app.potoq.core.model.PdfFile
@@ -46,7 +47,7 @@ import javax.inject.Singleton
 class FakeAlbumRepository @Inject constructor(private val world: FakeWorld) : AlbumRepository {
 
     private fun summary(s: FakeWorld.State, id: AlbumId): AlbumSummary? {
-        val items = world.filtered(s, MediaFilter(album = id, includeArchived = true))
+        val items = world.filtered(s, MediaFilter(MediaSurface.ALBUM, album = id))
         return when (id) {
             is AlbumId.Basic -> AlbumSummary(id, AlbumType.BASIC, null, items.size, items.firstOrNull()?.item?.ref, basic = id.kind)
             is AlbumId.Folder -> {
@@ -63,7 +64,7 @@ class FakeAlbumRepository @Inject constructor(private val world: FakeWorld) : Al
 
     /** 폴더 전부를 한 번 훑어 묶는다(폴더마다 전체를 훑지 않음). 순서는 사진 순서 그대로(첫 장 = 대표). */
     private fun folderSummaries(s: FakeWorld.State): List<AlbumSummary> {
-        val all = MediaFilter(includeArchived = true)
+        val all = MediaFilter(MediaSurface.ALBUM)
         return s.media.filter { world.matches(s, it, all) }.groupBy { it.bucketId }.map { (bucket, items) ->
             AlbumSummary(AlbumId.Folder(bucket), AlbumType.FOLDER, items.first().bucketName, items.size, items.first().item.ref,
                 bucket in s.protectedFolders, bucket in s.archivedFolders)
@@ -88,7 +89,7 @@ class FakeAlbumRepository @Inject constructor(private val world: FakeWorld) : Al
 
     override fun album(id: AlbumId): Flow<AlbumSummary?> = world.both.map { (s, _) -> summary(s, id) }.distinctUntilChanged().flowOn(Dispatchers.Default)
 
-    private fun inAlbum(id: AlbumId, filter: MediaFilter) = filter.copy(album = id, includeArchived = true)
+    private fun inAlbum(id: AlbumId, filter: MediaFilter) = filter.copy(album = id, surface = MediaSurface.ALBUM)
 
     override fun layout(id: AlbumId, filter: MediaFilter): Flow<TimelineLayout> =
         world.both.map { (s, _) -> world.timelineOf(s, inAlbum(id, filter)).first }.distinctUntilChanged().flowOn(Dispatchers.Default)
@@ -100,7 +101,7 @@ class FakeAlbumRepository @Inject constructor(private val world: FakeWorld) : Al
         world.filtered(world.current, inAlbum(id, filter)).map { it.item.ref }
 
     override fun appChips(id: AlbumId): Flow<List<AppChip>> = world.both.map { (s, _) ->
-        world.filtered(s, inAlbum(id, MediaFilter())).mapNotNull { it.screenshotApp }.groupingBy { it }.eachCount()
+        world.filtered(s, inAlbum(id, MediaFilter(MediaSurface.ALBUM))).mapNotNull { it.screenshotApp }.groupingBy { it }.eachCount()
             .map { (app, n) -> AppChip(app, n) }.sortedByDescending { it.count }
     }.distinctUntilChanged()
 

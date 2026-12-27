@@ -8,6 +8,7 @@ import app.potoq.core.database.PotoqDatabase
 import app.potoq.core.database.PotoqDatabases
 import app.potoq.core.database.media.AlbumScope
 import app.potoq.core.model.MediaFilter
+import app.potoq.core.model.MediaSurface
 import app.potoq.core.model.TimelineRow
 import com.google.common.truth.Truth.assertThat
 import kotlinx.coroutines.Dispatchers
@@ -54,12 +55,12 @@ class TimelineScaleTest {
     @Test
     fun layoutPagesAndJumps(): Unit = runBlocking {
         val q = TimelineQueries(db.mediaDao())
-        val filter = MediaFilter.ALL
+        val filter = MediaFilter(MediaSurface.PHOTOS_TAB)
         val layout = timed("layout ALL") { runBlocking { q.layout(filter, null) } }
         log("layout: media=${layout.mediaCount} days=${layout.dayCount} total=${layout.totalItems}")
         assertThat(layout.mediaCount).isEqualTo(40_000)
 
-        timed("layout photosOnly") { runBlocking { q.layout(MediaFilter(photosOnly = true), null) } }
+        timed("layout photosOnly") { runBlocking { q.layout(MediaFilter(MediaSurface.PHOTOS_TAB, photosOnly = true), null) } }
         timed("layout folder") { runBlocking { q.layout(filter, AlbumScope.Folder(1)) } }
 
         val source = { TimelinePagingSource(q, filter) { null } }

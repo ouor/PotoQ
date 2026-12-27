@@ -1,10 +1,15 @@
 package app.potoq.core.database.media
 
 import app.potoq.core.database.CategoryCodes
+import app.potoq.core.database.user.AlbumEntity
 import app.potoq.core.database.user.AlbumOrigins
+import app.potoq.core.database.user.AlbumTypes
+import app.potoq.core.model.AlbumId
+import app.potoq.core.model.BasicAlbum
 import app.potoq.core.model.Category
 import app.potoq.core.model.KindChip
 import app.potoq.core.model.MediaFilter
+import app.potoq.core.model.MediaSurface
 import app.potoq.core.model.MediaSource
 import app.potoq.core.model.SentFilter
 
@@ -35,6 +40,31 @@ sealed interface AlbumScope {
 
     /** 없는 앨범: 결과 없음. */
     data object Nothing : AlbumScope
+
+    companion object {
+        /**
+         * [AlbumId] → 범위. [stored] = [id] 가 저장된 앨범이면 그 행(없으면 null), [recentSinceEpochSec] = 최근 추가 하한.
+         * 리포지토리(`AlbumScopes`)와 필터 규칙 계약 시험이 같이 쓴다.
+         */
+        fun of(id: AlbumId?, stored: AlbumEntity?, recentSinceEpochSec: Long): AlbumScope? = when (id) {
+            null -> null
+            is AlbumId.Folder -> Folder(id.bucketId)
+            is AlbumId.Basic -> when (id.kind) {
+                BasicAlbum.FAVORITES -> Favorites
+                BasicAlbum.VIDEOS -> Videos
+                BasicAlbum.RECENT -> RecentlyAdded(recentSinceEpochSec)
+                BasicAlbum.ARCHIVE -> Archive
+            }
+            is AlbumId.Stored -> when {
+                stored == null -> Nothing
+                stored.type == AlbumTypes.CATEGORY ->
+                    stored.queryJson?.toIntOrNull()?.let(CategoryCodes::toCategory)?.let { OfCategory(it) } ?: Nothing
+                // 검색 저장 앨범: 자동 항목 중 분석 제외 폴더 사진은 숨긴다(0.9.2).
+                stored.type == AlbumTypes.SMART -> Items(stored.id, hideExcludedAuto = true)
+                else -> Items(stored.id)
+            }
+        }
+    }
 }
 
 /**
@@ -67,7 +97,8 @@ object MediaFilterSql {
     /**
      * 분석할 폴더(0.9.2 "숨기고 지우지 않는다"): 분석 제외 폴더(`folder_attr.analysis_excluded`)가 아닌 사진.
      * 분석 결과를 읽는 곳(찾기·비슷한 사진·정리·분류·검색 저장 앨범)과 분석 큐·진행률이 모두 이 한 조각을 쓴다.
-     * 결과는 지우지 않으므로 다시 켜면 바로 다시 보인다. 사진 탭·폴더·내 앨범·뷰어는 이 조건을 쓰지 않는다.
+     * 결과는 지우지 않으므로 다시 켜면 바로 다시 보인다. 목록에서는 [MediaSurface.hidesAnalysisExcluded] 인 곳(사진 탭·찾기)이 쓰고,
+     * 앨범 안(폴더·내 앨범·기본 앨범)과 그 뷰어는 쓰지 않는다(분류·검색 저장 앨범은 범위가 따로 더한다).
      */
     const val ANALYZED_FOLDER =
         "NOT EXISTS(SELECT 1 FROM folder_attr fa WHERE fa.bucket_id = m.bucket_id AND fa.analysis_excluded = 1)"
@@ -100,14 +131,19 @@ object MediaFilterSql {
     }
 
     /**
-     * @param analysisView 분석 결과 화면(찾기·검색 저장 앨범 계산): 분석 제외 폴더 사진을 뺀다([ANALYZED_FOLDER]).
+     * 목록 조건 = 보이는 행 + 보여 주는 곳 규칙([MediaFilter.surface]) + 조건 칩 + 앨범 범위([scope]).
+     * 보관·분석 제외 폴더 숨김은 [MediaSurface] 의 두 값만 본다(범위 유무로 추측하지 않는다).
      */
-    fun where(filter: MediaFilter, scope: AlbumScope?, analysisView: Boolean = false): SqlWhere {
+    fun where(filter: MediaFilter, scope: AlbumScope?): SqlWhere {
         val parts = ArrayList<String>()
         val args = ArrayList<Any>()
         val tables = HashSet<String>(VISIBLE_TABLES)
         parts += VISIBLE
-        if (analysisView) {
+        if (filter.surface.hidesArchived) {
+            parts += "NOT $ARCHIVED"
+            tables += ARCHIVED_TABLES
+        }
+        if (filter.surface.hidesAnalysisExcluded) {
             parts += ANALYZED_FOLDER
             tables += ANALYZED_FOLDER_TABLES
         }
@@ -144,16 +180,6 @@ object MediaFilterSql {
             parts += "m.source != ${SourceCodes.SCREENSHOT} AND NOT ${category(Category.RECEIPT_DOCUMENT)}"
             tables += CATEGORY_TABLES
         }
-        if (!filter.includeArchived && scope != AlbumScope.Archive) {
-            parts += "NOT $ARCHIVED"
-            tables += ARCHIVED_TABLES
-            // 사진 탭(앨범 범위 없음, 보관 숨김): 분석할 폴더에서 뺀 폴더도 숨긴다(0.9.3). 폴더 앨범 안에서는 보인다(보관과 같다).
-            if (scope == null) {
-                parts += ANALYZED_FOLDER
-                tables += ANALYZED_FOLDER_TABLES
-            }
-        }
-
         when (scope) {
             null -> Unit
             is AlbumScope.Items -> {

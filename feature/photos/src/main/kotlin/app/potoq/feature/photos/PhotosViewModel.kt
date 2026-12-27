@@ -14,6 +14,7 @@ import app.potoq.core.domain.SettingsRepository
 import app.potoq.core.domain.usecase.SelectAllInDayUseCase
 import app.potoq.core.model.AccessLevel
 import app.potoq.core.model.MediaFilter
+import app.potoq.core.model.MediaSurface
 import app.potoq.core.model.MediaRef
 import app.potoq.core.model.TimelineLayout
 import app.potoq.core.model.TimelineRow
@@ -58,7 +59,7 @@ class PhotosViewModel @Inject constructor(
     val step: StateFlow<GridStep> = settings.settings().map { GridStep.from(it.gridColumns, it.monthlyGrid) }.distinctUntilChanged()
         .stateIn(viewModelScope, SharingStarted.Eagerly, GridStep.DEFAULT)
 
-    private val filter: Flow<MediaFilter> = photosOnly.map { MediaFilter(photosOnly = it) }
+    private val filter: Flow<MediaFilter> = photosOnly.map { MediaFilter(MediaSurface.PHOTOS_TAB, photosOnly = it) }
 
     val layout: StateFlow<TimelineLayout?> = filter.flatMapLatest { library.layout(it) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
@@ -121,7 +122,7 @@ class PhotosViewModel @Inject constructor(
     }
 
     fun toggleDay(dayKey: Int) = viewModelScope.launch {
-        val f = MediaFilter(photosOnly = photosOnly.value)
+        val f = MediaFilter(MediaSurface.PHOTOS_TAB, photosOnly = photosOnly.value)
         val current = _selection.value
         val next = selectAllInDay(f, dayKey, current.refs)
         val removed = current.refs - next
@@ -132,7 +133,7 @@ class PhotosViewModel @Inject constructor(
 
     fun selectAll() = viewModelScope.launch {
         val layout = layout.value ?: return@launch
-        val f = MediaFilter(photosOnly = photosOnly.value)
+        val f = MediaFilter(MediaSurface.PHOTOS_TAB, photosOnly = photosOnly.value)
         var sel = _selection.value
         layout.days.forEach { day -> sel = sel.plusRefs(day, library.refsInDay(f, day)) }
         _selection.value = sel

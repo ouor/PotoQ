@@ -22,7 +22,7 @@ class FakeSavedSearchTest {
         val library = f.world.current.visible.size
         listOf(
             SearchQuery(text = "눈사람"),
-            SearchQuery(text = "눈사람", filter = MediaFilter.ALL.copy(kinds = setOf(KindChip.VIDEO))),
+            SearchQuery(text = "눈사람", filter = SearchQuery.DEFAULT_FILTER.copy(kinds = setOf(KindChip.VIDEO))),
         ).forEach { q ->
             val r = f.search.search(q).first { it.phase == SearchPhase.COMPLETE }
             val id = f.search.saveAsAlbum(q, "saved")

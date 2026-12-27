@@ -22,6 +22,7 @@ import app.potoq.core.ml.api.TextEmbedder
 import app.potoq.core.ml.runtime.OrtNativeException
 import app.potoq.core.model.MatchKind
 import app.potoq.core.model.MediaItem
+import app.potoq.core.model.MediaSurface
 import app.potoq.core.model.SearchQuery
 import app.potoq.core.model.SearchSort
 import java.time.Instant
@@ -32,9 +33,9 @@ import javax.inject.Singleton
 /**
  * 검색 계산(ARCHITECTURE 2.5 검색 흐름). [RealSearchRepository] 와 자동 앨범 갱신([SmartAlbumRefresher])이 같이 쓴다.
  * 모든 조회는 보이는 사진(MediaFilterSql.VISIBLE)만 본다 — 휴지통 사진 벡터는 지우지 않고 여기서 거른다.
- * 0.9.2: 분석 제외 폴더 사진도 같은 방식으로 거른다([hideExcluded], MediaFilterSql.ANALYZED_FOLDER). 허용 집합을 SQL 에서 줄여
+ * 0.9.2: 분석 제외 폴더 사진도 같은 방식으로 거른다(조건의 [MediaSurface.SEARCH], MediaFilterSql.ANALYZED_FOLDER). 허용 집합을 SQL 에서 줄여
  * 의미 검색은 순위를 매기기 전에(벡터 비트셋) 빠지므로 상위 K 는 보이는 사진으로 찬다.
- * 검색 저장 앨범 물질화만 [hideExcluded] = false 로 계산하고, 앨범을 읽을 때 숨긴다(다시 켜면 바로 보이게).
+ * 검색 저장 앨범 물질화만 [hideExcluded] = false([MediaSurface.LIBRARY])로 계산하고, 앨범을 읽을 때 숨긴다(다시 켜면 바로 보이게).
  */
 @Singleton
 class SearchCore @Inject constructor(
@@ -59,7 +60,8 @@ class SearchCore @Inject constructor(
         return queries.keys(rawQuery("SELECT m.id AS media_id, m.day_key, m.sort_key FROM media m WHERE ${w.clause}", w.args))
     }
 
-    private fun where(q: SearchQuery, hideExcluded: Boolean = true) = MediaFilterSql.where(effectiveFilter(q), null, analysisView = hideExcluded)
+    private fun where(q: SearchQuery, hideExcluded: Boolean = true) =
+        MediaFilterSql.where(effectiveFilter(q).copy(surface = if (hideExcluded) MediaSurface.SEARCH else MediaSurface.LIBRARY), null)
 
     /** 이 질의의 결과가 읽는 테이블: 조건([app.potoq.core.database.media.SqlWhere.tables], 분석할 폴더 포함) + 결과 행 + 메모 + 색인. */
     fun watchedTables(q: SearchQuery): Set<String> =

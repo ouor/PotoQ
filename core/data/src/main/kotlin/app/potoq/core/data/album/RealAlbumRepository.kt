@@ -34,6 +34,7 @@ import app.potoq.core.model.AppChip
 import app.potoq.core.model.BasicAlbum
 import app.potoq.core.model.Category
 import app.potoq.core.model.MediaFilter
+import app.potoq.core.model.MediaSurface
 import app.potoq.core.model.MediaItem
 import app.potoq.core.model.MediaRef
 import app.potoq.core.model.SearchQuery
@@ -69,12 +70,13 @@ class RealAlbumRepository @Inject constructor(
 
     private val queries = TimelineQueries(mediaDao)
 
-    private fun inAlbum(id: AlbumId, filter: MediaFilter) = filter.copy(album = id, includeArchived = true)
+    /** 앨범 안 목록: 앨범 화면이 넘긴 조건 칩 + 이 앨범 + [MediaSurface.ALBUM]. */
+    private fun inAlbum(id: AlbumId, filter: MediaFilter) = filter.copy(album = id, surface = MediaSurface.ALBUM)
 
     private suspend fun summary(id: AlbumId): AlbumSummary? {
         val scope = scopes.of(id)
         if (scope == AlbumScope.Nothing) return null
-        val filter = MediaFilter(album = id, includeArchived = true)
+        val filter = MediaFilter(MediaSurface.ALBUM, album = id)
         val count = queries.count(filter, scope)
         val cover = if (count > 0) queries.page(filter, scope, 0, 1).firstOrNull()?.let { refOf(it.id, it.mediaType) } else null
         return when (id) {
@@ -145,7 +147,7 @@ class RealAlbumRepository @Inject constructor(
     }
 
     override fun appChips(id: AlbumId): Flow<List<AppChip>> = db.libraryChanges().map {
-        val w = MediaFilterSql.where(MediaFilter(album = id, includeArchived = true), scopes.of(id))
+        val w = MediaFilterSql.where(MediaFilter(MediaSurface.ALBUM, album = id), scopes.of(id))
         mediaDao.appCounts(
             rawQuery(
                 "SELECT m.screenshot_app AS app, COUNT(*) AS count FROM media m WHERE ${w.clause} AND m.screenshot_app IS NOT NULL " +

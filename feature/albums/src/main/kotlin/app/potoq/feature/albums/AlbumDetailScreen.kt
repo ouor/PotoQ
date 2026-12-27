@@ -165,7 +165,7 @@ fun AlbumDetailScreen(albumArg: String, nav: AlbumDetailNav, viewModel: AlbumDet
                 },
             )
         }
-        val narrowed = query.isNotBlank() || filter != MediaFilter()
+        val narrowed = query.isNotBlank() || filter != AlbumNoConditions
         if (!selectionMode && a != null && (a.count > 0 || narrowed)) {
             AlbumSearchHeader(
                 query = query,

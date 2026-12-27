@@ -96,6 +96,6 @@ internal fun describe(query: SearchQuery, search: SearchRepository, albumName: (
 }
 
 /** 검색 기본 조건(보관 사진 포함). 이것과 다르면 "조건이 켜져 있다". */
-internal val DefaultFilter = MediaFilter(includeArchived = true)
+internal val DefaultFilter = SearchQuery.DEFAULT_FILTER
 
 internal fun MediaFilter.hasConditions(): Boolean = this != DefaultFilter

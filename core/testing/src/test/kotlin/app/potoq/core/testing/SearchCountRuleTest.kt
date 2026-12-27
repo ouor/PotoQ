@@ -3,6 +3,7 @@ package app.potoq.core.testing
 import app.potoq.core.model.AlbumId
 import app.potoq.core.model.KindChip
 import app.potoq.core.model.MediaFilter
+import app.potoq.core.model.MediaSurface
 import app.potoq.core.model.SearchPhase
 import app.potoq.core.model.SearchQuery
 import app.potoq.core.model.SearchSort
@@ -25,7 +26,7 @@ class SearchCountRuleTest {
         "등산", "생일 케이크", "자동차", "회계원리 필기", "우유 영수증", "카톡 대화", "쿠팡 주문", "스크린샷", "snowman", "없는말xyz",
     ).mapIndexed { i, t ->
         when (i % 5) {
-            3 -> SearchQuery(text = t, filter = MediaFilter(includeArchived = true, kinds = setOf(KindChip.PHOTO)))
+            3 -> SearchQuery(text = t, filter = SearchQuery.DEFAULT_FILTER.copy(kinds = setOf(KindChip.PHOTO)))
             4 -> SearchQuery(text = t, sort = SearchSort.DATE)
             else -> SearchQuery(text = t)
         }
@@ -45,7 +46,7 @@ class SearchCountRuleTest {
 
             val id = f.search.saveAsAlbum(q, "saved $i")
             val tile = f.albums.albums().first().smartAlbums.single { it.id == AlbumId.Stored(id) }
-            val inside = f.albums.refs(AlbumId.Stored(id), MediaFilter.ALL)
+            val inside = f.albums.refs(AlbumId.Stored(id), MediaFilter(MediaSurface.ALBUM))
             m.that(tile.count).isEqualTo(r.count)
             m.that(inside.size).isEqualTo(r.count)
             m.that(inside.map { it.id }.toSet()).isEqualTo(shown.toSet())

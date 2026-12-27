@@ -24,6 +24,7 @@ import app.potoq.core.model.AlbumId
 import app.potoq.core.model.AlbumSummary
 import app.potoq.core.model.AlbumType
 import app.potoq.core.model.MediaFilter
+import app.potoq.core.model.MediaSurface
 import app.potoq.core.model.MediaRef
 import app.potoq.core.model.TimelineLayout
 import app.potoq.core.model.TimelineRow
@@ -67,7 +68,7 @@ class AlbumDetailViewModel @Inject constructor(
     private val id = MutableStateFlow<AlbumId?>(null)
 
     /** 조건 칩(기간·보냄·출처). 앨범 자체는 [id] 로 따로 준다. */
-    private val _filter = MutableStateFlow(MediaFilter())
+    private val _filter = MutableStateFlow(AlbumNoConditions)
     val filter: StateFlow<MediaFilter> = _filter
     private val _period = MutableStateFlow<AlbumPeriod?>(null)
     val period: StateFlow<AlbumPeriod?> = _period
@@ -87,7 +88,7 @@ class AlbumDetailViewModel @Inject constructor(
     @OptIn(FlowPreview::class)
     val results: StateFlow<SearchResult?> = combine(id.filterNotNull(), _query.debounce(250), _filter) { a, q, f -> Triple(a, q.trim(), f) }
         .flatMapLatest { (a, q, f) ->
-            if (q.isEmpty()) flowOf(null) else search.search(SearchQuery(text = q, filter = f.copy(album = a, includeArchived = true)))
+            if (q.isEmpty()) flowOf(null) else search.search(SearchQuery(text = q, filter = f.copy(album = a, surface = MediaSurface.SEARCH)))
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
@@ -169,7 +170,7 @@ class AlbumDetailViewModel @Inject constructor(
     /** 날짜 머리글 원: 그날 앨범 사진이 다 골라져 있으면 풀고, 아니면 전부 고른다(L-04). */
     fun toggleDay(dayKey: Int) = viewModelScope.launch {
         val albumId = id.value ?: return@launch
-        val refs = library.refsInDay(_filter.value.copy(album = albumId, includeArchived = true), dayKey)
+        val refs = library.refsInDay(_filter.value.copy(album = albumId, surface = MediaSurface.ALBUM), dayKey)
         val current = _selection.value
         setSelection(if (refs.isNotEmpty() && refs.all { it in current }) current.minus(refs) else current.plusRefs(dayKey, refs))
     }
@@ -249,3 +250,6 @@ enum class AlbumPeriod {
         return app.potoq.core.model.DateRange(start.atStartOfDay(zone).toInstant().toEpochMilli(), end.atStartOfDay(zone).toInstant().toEpochMilli())
     }
 }
+
+/** 앨범 안 조건 칩을 하나도 고르지 않은 상태(앨범 안 규칙: [MediaSurface.ALBUM]). */
+internal val AlbumNoConditions = MediaFilter(MediaSurface.ALBUM)

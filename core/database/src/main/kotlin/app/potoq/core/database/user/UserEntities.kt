@@ -89,7 +89,8 @@ data class CategoryOverrideEntity(
 
 /**
  * 폴더(버킷) 단위 보호·보관(A-09, A-10), 분석 제외(v2, 0.9.0).
- * [analysisExcluded]: 그 폴더 사진은 분석하지 않고 결과도 지운다(큐·진행률·찾기·비슷한 사진·정리 묶음에서 빠짐). 사진 탭·앨범·뷰어에는 그대로 보인다.
+ * [analysisExcluded]: 그 폴더 사진은 분석하지 않는다. 결과는 지우지 않고 읽을 때 숨긴다(0.9.2: 큐·진행률·찾기·비슷한 사진·정리 묶음·분류 앨범).
+ * 목록에서는 `MediaSurface.hidesAnalysisExcluded` 인 곳(사진 탭 0.9.3, 찾기)에서 숨고, 폴더·내 앨범 등 앨범 안과 그 뷰어에서는 보인다.
  */
 @Entity(tableName = "folder_attr")
 data class FolderAttrEntity(
