@@ -73,6 +73,7 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
@@ -749,7 +750,8 @@ internal fun ZoomBadge(percent: Int?, modifier: Modifier = Modifier) {
 @androidx.annotation.OptIn(UnstableApi::class) // PlayerSurface(media3-ui-compose)
 private fun VideoPage(item: MediaItem, current: Boolean, onTap: () -> Unit) {
     VideoPlayerPage(item.ref, MediaImages.contentUri(item.ref), current, onTap) {
-        MediaThumbnail(item.ref, sizePx = MediaImages.LARGE, modifier = Modifier.fillMaxSize())
+        // 미리 보기도 재생 화면(FittedPlayerSurface)과 같이 원본 비율로 화면 안에 맞춘다: 재생 전·중·후 같은 틀.
+        MediaThumbnail(item.ref, sizePx = MediaImages.LARGE, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
     }
 }
 

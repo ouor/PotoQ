@@ -56,6 +56,8 @@ fun MediaThumbnail(
     contentDescription: String? = null,
     /** 불러오는 동안만 칠할 바탕. 다 불러오면 칠하지 않는다(사진 밑에 한 겹 더 칠하지 않게). */
     placeholder: Color? = null,
+    /** 그리드 칸은 Crop(기본). 뷰어의 동영상 미리 보기처럼 원본 비율로 보일 곳은 Fit. */
+    contentScale: ContentScale = ContentScale.Crop,
 ) {
     val context = LocalContext.current
     val request = remember(ref, sizePx) {
@@ -73,7 +75,7 @@ fun MediaThumbnail(
         AsyncImage(
             model = request,
             contentDescription = contentDescription,
-            contentScale = ContentScale.Crop,
+            contentScale = contentScale,
             // loaded 는 그리기 단계에서만 읽는다(불러오기가 끝나도 다시 컴포즈하지 않는다).
             modifier = (if (placeholder != null) modifier.drawBehind { if (!loaded) drawRect(placeholder) } else modifier).fillMaxSize(),
             onState = {
