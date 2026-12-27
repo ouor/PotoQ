@@ -135,6 +135,8 @@ object MediaFilterSql {
      * 보관·분석 제외 폴더 숨김은 [MediaSurface] 의 두 값만 본다(범위 유무로 추측하지 않는다).
      */
     fun where(filter: MediaFilter, scope: AlbumScope?): SqlWhere {
+        // 앨범을 고른 조건에 범위를 빠뜨리면 라이브러리 전체가 나온다(0.9.3 전 앨범 안 검색 버그). 범위는 AlbumScope.of 로 푼다.
+        require(filter.album == null || scope != null) { "filter.album=${filter.album} needs its AlbumScope" }
         val parts = ArrayList<String>()
         val args = ArrayList<Any>()
         val tables = HashSet<String>(VISIBLE_TABLES)

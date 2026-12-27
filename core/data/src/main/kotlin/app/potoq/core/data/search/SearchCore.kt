@@ -7,7 +7,9 @@ import app.potoq.core.database.index.IndexDao
 import app.potoq.core.database.index.IndexQueryDao
 import app.potoq.core.database.index.KeyRow
 import app.potoq.core.database.media.MediaDao
+import app.potoq.core.data.library.AlbumScopes
 import app.potoq.core.database.media.MediaFilterSql
+import app.potoq.core.database.media.SqlWhere
 import app.potoq.core.database.media.rawQuery
 import app.potoq.core.index.query.QueryParser
 import app.potoq.core.index.rank.Candidate
@@ -36,6 +38,7 @@ import javax.inject.Singleton
  * 0.9.2: 분석 제외 폴더 사진도 같은 방식으로 거른다(조건의 [MediaSurface.SEARCH], MediaFilterSql.ANALYZED_FOLDER). 허용 집합을 SQL 에서 줄여
  * 의미 검색은 순위를 매기기 전에(벡터 비트셋) 빠지므로 상위 K 는 보이는 사진으로 찬다.
  * 검색 저장 앨범 물질화만 [hideExcluded] = false([MediaSurface.LIBRARY])로 계산하고, 앨범을 읽을 때 숨긴다(다시 켜면 바로 보이게).
+ * 조건에 앨범([app.potoq.core.model.MediaFilter.album], 앨범 안 검색)이 있으면 목록과 같은 범위([AlbumScopes])로 좁힌다.
  */
 @Singleton
 class SearchCore @Inject constructor(
@@ -46,6 +49,7 @@ class SearchCore @Inject constructor(
     private val embedder: TextEmbedder,
     private val model: ModelStatus,
     private val clock: Clock,
+    private val scopes: AlbumScopes,
 ) {
     val config = RankingConfig.DEFAULT
     private val ranker = SearchRanker(config)
@@ -60,12 +64,15 @@ class SearchCore @Inject constructor(
         return queries.keys(rawQuery("SELECT m.id AS media_id, m.day_key, m.sort_key FROM media m WHERE ${w.clause}", w.args))
     }
 
-    private fun where(q: SearchQuery, hideExcluded: Boolean = true) =
-        MediaFilterSql.where(effectiveFilter(q).copy(surface = if (hideExcluded) MediaSurface.SEARCH else MediaSurface.LIBRARY), null)
+    private suspend fun where(q: SearchQuery, hideExcluded: Boolean = true): SqlWhere {
+        val f = effectiveFilter(q).copy(surface = if (hideExcluded) MediaSurface.SEARCH else MediaSurface.LIBRARY)
+        return MediaFilterSql.where(f, scopes.of(f.album))
+    }
 
-    /** 이 질의의 결과가 읽는 테이블: 조건([app.potoq.core.database.media.SqlWhere.tables], 분석할 폴더 포함) + 결과 행 + 메모 + 색인. */
-    fun watchedTables(q: SearchQuery): Set<String> =
-        where(q).tables + MediaFilterSql.ROW_TABLES + "media_flag" + setOf("vector_slot", "ocr_text", "search_fts")
+    /** 이 질의의 결과가 읽는 테이블: 조건([SqlWhere.tables], 분석할 폴더·앨범 범위 포함) + 결과 행 + 메모 + 색인. */
+    suspend fun watchedTables(q: SearchQuery): Set<String> =
+        where(q).tables + MediaFilterSql.ROW_TABLES + "media_flag" + setOf("vector_slot", "ocr_text", "search_fts") +
+            (if (q.filter.album != null) setOf("album", "album_item") else emptySet())
 
     /**
      * 글자 근거: OCR, 메모, 파일명(리뷰 M3·M4, ARCHITECTURE 2.5·12.2-7).

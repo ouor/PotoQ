@@ -75,7 +75,7 @@ object FilterRuleLibrary {
 
 /**
  * 필터 규칙 계약: 보여 주는 곳([MediaSurface])별 보관·분석 제외 폴더 숨김, 앨범 범위(폴더·내 앨범·보관함·분류·검색 저장 앨범),
- * 사진만, 종류 칩. 실제와 가짜가 같은 기대값을 만족해야 한다(규칙을 두 군데 적은 것을 여기서 묶는다).
+ * 사진만, 종류 칩, 앨범 안 검색(실제 검색 SearchCore 는 같은 MediaFilterSql.where + AlbumScope 를, 가짜 검색은 같은 matches 를 쓴다). 실제와 가짜가 같은 기대값을 만족해야 한다(규칙을 두 군데 적은 것을 여기서 묶는다).
  */
 abstract class FilterRuleContract {
 
@@ -121,6 +121,13 @@ abstract class FilterRuleContract {
             c("찾기 영수증 칩", f(MediaSurface.SEARCH).copy(kinds = setOf(KindChip.RECEIPT_DOCUMENT)), 3),
             c("찾기 동영상 칩: 제외 폴더 동영상 숨김", f(MediaSurface.SEARCH).copy(kinds = setOf(KindChip.VIDEO))),
             c("라이브러리 전부", f(MediaSurface.LIBRARY), 1, 2, 3, 4, 5, 6, 7, 8, 9),
+            // 앨범 안 검색(SEARCH + 앨범): 앨범 범위로 좁히고, 찾기 규칙(제외 폴더 숨김)을 그대로 따른다.
+            c("앨범 안 검색: 폴더", f(MediaSurface.SEARCH, AlbumId.Folder(1)), 1, 2, 3, 8),
+            c("앨범 안 검색: 제외 폴더는 비어 있다", f(MediaSurface.SEARCH, AlbumId.Folder(FilterRuleLibrary.EXCLUDED_BUCKET))),
+            c("앨범 안 검색: 내 앨범", f(MediaSurface.SEARCH, stored(11)), 7, 8),
+            c("앨범 안 검색: 분류 앨범", f(MediaSurface.SEARCH, stored(12)), 3),
+            c("앨범 안 검색: 검색 저장 앨범", f(MediaSurface.SEARCH, stored(10)), 1, 3, 7, 8),
+            c("앨범 안 검색: 보관함", f(MediaSurface.SEARCH, AlbumId.Basic(BasicAlbum.ARCHIVE)), 2, 7, 8),
         )
     }
 }

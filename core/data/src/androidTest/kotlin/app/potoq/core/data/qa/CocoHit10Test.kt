@@ -136,7 +136,7 @@ class CocoHit10Test {
             insertRows(db, ids)
             val index = VectorIndex(dir, db.indexDao(), NativeVectorKernel)
             for (id in ids) index.put(id, listOf(vecs.getValue(id)), ComputeBackend.NPU)
-            val core = SearchCore(db.mediaDao(), db.indexDao(), db.indexQueryDao(), index, rt, rt, Clock.SYSTEM)
+            val core = SearchCore(db.mediaDao(), db.indexDao(), db.indexQueryDao(), index, rt, rt, Clock.SYSTEM, app.potoq.core.data.library.AlbumScopes(db.albumDao(), Clock.SYSTEM))
 
             // 3) 질의
             val root = JSONObject(File(coco, "queries.json").readText())

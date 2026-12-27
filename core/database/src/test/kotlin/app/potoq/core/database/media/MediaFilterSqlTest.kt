@@ -49,6 +49,11 @@ class MediaFilterSqlTest {
             .contains(MediaFilterSql.ANALYZED_FOLDER)
     }
 
+    /** 앨범을 고른 조건에 범위를 빠뜨리면(앨범 안 검색이 라이브러리 전체를 보던 버그) 바로 실패한다. */
+    @Test(expected = IllegalArgumentException::class) fun albumWithoutScopeFails() {
+        MediaFilterSql.where(MediaFilter(MediaSurface.SEARCH, album = app.potoq.core.model.AlbumId.Folder(1)), null)
+    }
+
     @Test fun defaultPhotosTabDoesNotWatchAnalysisTables() {
         val w = MediaFilterSql.where(MediaFilter(MediaSurface.PHOTOS_TAB), null)
         assertThat(w.tables).doesNotContain("media_features")

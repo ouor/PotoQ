@@ -28,6 +28,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.first
@@ -62,7 +63,7 @@ class RealSearchRepository @Inject constructor(
             return flow { emit(empty(query, queries.coverageNow().let { AnalysisCoverage(it.analyzed, it.total) })) }
         }
         // 조건이 읽는 테이블(SqlWhere.tables) + 결과 행 + 메모 + 색인. 사용자 변경은 바로, 색인은 많아야 3초마다 다시 계산한다.
-        return db.indexAwareChanges(core.watchedTables(query))
+        return flow { emitAll(db.indexAwareChanges(core.watchedTables(query))) }
             .conflate()
             .let { changes ->
                 flow {

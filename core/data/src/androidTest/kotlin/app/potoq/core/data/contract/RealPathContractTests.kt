@@ -83,7 +83,7 @@ private class PathEnv {
         override val backends: StateFlow<Map<String, ComputeBackend>> = MutableStateFlow(emptyMap())
         override suspend fun warmUp() = Unit
     }
-    private val core = SearchCore(db.mediaDao(), db.indexDao(), db.indexQueryDao(), vectors, runtime, installed, Clock.SYSTEM)
+    private val core = SearchCore(db.mediaDao(), db.indexDao(), db.indexQueryDao(), vectors, runtime, installed, Clock.SYSTEM, app.potoq.core.data.library.AlbumScopes(db.albumDao(), Clock.SYSTEM))
 
     /** 휴지통 요청을 받아 적기만 한다. */
     val trashCalls = ArrayList<List<MediaRef>>()

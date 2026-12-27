@@ -75,7 +75,7 @@ private class IndexEnv {
     }
     val runtime = ModelRuntime(context, noModel)
     val vectors = VectorIndex(dir, db.indexDao(), KotlinVectorKernel)
-    val core = SearchCore(db.mediaDao(), db.indexDao(), db.indexQueryDao(), vectors, runtime, runtime, Clock.SYSTEM)
+    val core = SearchCore(db.mediaDao(), db.indexDao(), db.indexQueryDao(), vectors, runtime, runtime, Clock.SYSTEM, app.potoq.core.data.library.AlbumScopes(db.albumDao(), Clock.SYSTEM))
     val search = RealSearchRepository(
         db, core, db.indexQueryDao(), db.searchHistoryDao(), db.albumDao(),
         AutoAlbumWriter(db, db.albumDao(), db.mediaDao(), Clock.SYSTEM), Clock.SYSTEM,
