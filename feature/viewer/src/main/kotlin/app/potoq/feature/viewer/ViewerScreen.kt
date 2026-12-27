@@ -61,7 +61,6 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -73,7 +72,6 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
@@ -81,15 +79,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
-import androidx.lifecycle.compose.LifecycleEventEffect
-import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.media3.common.Player
-import androidx.media3.common.util.UnstableApi
-import androidx.media3.ui.compose.PlayerSurface
-import androidx.media3.ui.compose.SURFACE_TYPE_SURFACE_VIEW
-import androidx.media3.ui.compose.SURFACE_TYPE_TEXTURE_VIEW
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.paging.compose.collectAsLazyPagingItems
 import androidx.paging.compose.itemKey
 import app.potoq.core.designsystem.PotoqTheme
@@ -112,7 +102,6 @@ import app.potoq.core.model.ModelState
 import app.potoq.core.model.MediaKind
 import app.potoq.core.model.ForeignImage
 import app.potoq.core.model.MediaRef
-import app.potoq.core.model.MotionVideo
 import app.potoq.core.model.OcrBlocks
 import app.potoq.core.model.ViewerContext
 import app.potoq.core.ui.album.AlbumPickerSheet
@@ -213,6 +202,8 @@ private fun ViewerContent(nav: ViewerNav, viewModel: ViewerViewModel, tapped: Me
     // 넘겨서 멈춘 사진: 닫을 때 그 사진 칸으로 줄어든다(컨테이너 변형의 짝). 목록 준비 전에는 누른 사진.
     var settledRef by remember { mutableStateOf(tapped) }
     val containerTransform = LocalContainerTransform.current
+    // 뷰어가 닫히기 시작했는지: 동영상은 플레이어를 놓고 미리 보기로 줄어든다.
+    val exiting = viewerExiting()
 
     val launcher = rememberPlatformRequestLauncher { }
     // 시스템 확인·휴지통 되돌리기 스낵바·실패 문구.
@@ -264,7 +255,7 @@ private fun ViewerContent(nav: ViewerNav, viewModel: ViewerViewModel, tapped: Me
         if (foreign != null) {
             // 다른 앱이 연 파일(L-13): 그 한 장만. 동영상이면 플레이어.
             if (foreign.mime?.startsWith("video/") == true) {
-                VideoPlayerPage(foreign.uri, Uri.parse(foreign.uri), current = true, onTap = { chromeVisible = !chromeVisible }) {}
+                ForeignVideoPage(foreign.uri, exiting, onTap = { chromeVisible = !chromeVisible })
             } else {
                 ForeignPhoto(foreign, onTap = { chromeVisible = !chromeVisible })
             }
@@ -284,7 +275,12 @@ private fun ViewerContent(nav: ViewerNav, viewModel: ViewerViewModel, tapped: Me
                         }
                     }
             }
-            LaunchedEffect(pager.settledPage) { zoomPercent = null }
+            // 페이지가 바뀌면 확대 표지·확대 깃발·움직이는 사진을 새 페이지 기준으로(옆 페이지는 맞춤으로 돌아가 있다).
+            LaunchedEffect(pager.settledPage) {
+                zoomPercent = null
+                zoomed = false
+                playingMotion = null
+            }
             LaunchedEffect(pager) { snapshotFlow { pager.settledPage + 1 to pager.pageCount }.collect { position = it } }
             LaunchedEffect(pager, pages) {
                 snapshotFlow { pager.isScrollInProgress to pages.itemSnapshotList.getOrNull(pager.currentPage)?.ref }
@@ -317,25 +313,35 @@ private fun ViewerContent(nav: ViewerNav, viewModel: ViewerViewModel, tapped: Me
                     page.kind == MediaKind.VIDEO -> VideoPage(
                         item = page,
                         current = pager.settledPage == index,
+                        exiting = exiting,
                         onTap = { chromeVisible = !chromeVisible },
                     )
-                    else -> ZoomablePhoto(
-                        MediaImages.contentUri(page.ref),
-                        placeholderKey = MediaImages.thumbnailKey(page.ref),
-                        onTap = { chromeVisible = !chromeVisible },
-                        onZoomedChange = { if (pager.settledPage == index) zoomed = it },
-                        current = pager.currentPage == index,
-                        originalLongPx = maxOf(page.width, page.height).takeIf { it > 0 },
-                        onZoomPercent = { if (pager.settledPage == index) zoomPercent = it },
-                        brokenName = { viewModel.displayName(page.ref) },
-                        openElsewhere = { context.openElsewhere(MediaImages.contentUri(page.ref), page.mime) },
-                    )
+                    else -> Box(Modifier.fillMaxSize()) {
+                        val settled = pager.settledPage == index
+                        val m = motion
+                        // 움직이는 사진은 이 페이지 안에서 사진 위에 겹친다(페이저 안이라 좌우 넘기기를 막지 않는다).
+                        val motionHere = m != null && settled && playingMotion == page.ref && item?.ref == page.ref
+                        ZoomablePhoto(
+                            MediaImages.contentUri(page.ref),
+                            placeholderKey = MediaImages.thumbnailKey(page.ref),
+                            onTap = { chromeVisible = !chromeVisible },
+                            onZoomedChange = { if (pager.settledPage == index) zoomed = it },
+                            current = pager.currentPage == index,
+                            // 멈춘 페이지가 아니거나 움직이는 사진을 틀면 맞춤으로(옆 페이지가 확대된 채 남지 않게).
+                            fit = !settled || motionHere,
+                            originalLongPx = maxOf(page.width, page.height).takeIf { it > 0 },
+                            onZoomPercent = { if (pager.settledPage == index) zoomPercent = it },
+                            brokenName = { viewModel.displayName(page.ref) },
+                            openElsewhere = { context.openElsewhere(MediaImages.contentUri(page.ref), page.mime) },
+                        )
+                        if (motionHere && m != null) MotionOverlay(page.ref, m, onEnd = { playingMotion = null })
+                    }
                 }
             }
         } else if (tapped != null) {
             // 목록 준비 전: 누른 사진 한 장. 같은 요청(메모리 캐시 키)이라 페이저로 바뀌어도 다시 불러오지 않는다.
             if (tapped.kind == MediaKind.VIDEO) {
-                MediaThumbnail(tapped, sizePx = MediaImages.LARGE, modifier = Modifier.fillMaxSize())
+                TappedVideoPlaceholder(tapped)
                 LaunchedEffect(Unit) { withFrameNanos { }; ViewerOpenTrace.end() }
             } else {
                 ZoomablePhoto(
@@ -352,11 +358,6 @@ private fun ViewerContent(nav: ViewerNav, viewModel: ViewerViewModel, tapped: Me
 
         ZoomBadge(zoomPercent, Modifier.align(Alignment.TopCenter))
 
-        val m = motion
-        val motionRef = playingMotion
-        if (m != null && motionRef != null && motionRef == item?.ref) {
-            MotionOverlay(motionRef, m, onEnd = { playingMotion = null })
-        }
 
         val current = item
         AnimatedVisibility(chromeVisible || showInfo, enter = fadeIn(), exit = fadeOut(), modifier = Modifier.align(Alignment.TopCenter)) {
@@ -551,6 +552,8 @@ private fun ZoomablePhoto(
     onTap: () -> Unit,
     onZoomedChange: (Boolean) -> Unit = {},
     current: Boolean = true,
+    /** true 면 확대를 바로 맞춤으로 되돌린다(멈춘 페이지가 아닐 때·움직이는 사진을 틀 때). */
+    fit: Boolean = false,
     /** 원본 긴 변(px). 모르면 null: % 표지 없음. */
     originalLongPx: Int? = null,
     /** 확대 비율(%) 알림. 확대 안 했거나 모르면 null. */
@@ -566,6 +569,7 @@ private fun ZoomablePhoto(
     LaunchedEffect(zoomState) {
         snapshotFlow { (zoomState.zoomFraction ?: 0f) > 0.01f }.collect { currentOnZoomedChange(it) }
     }
+    LaunchedEffect(zoomState, fit) { if (fit) zoomState.resetZoom(androidx.compose.animation.core.snap()) }
     // 열 수 없는 파일(권한 회수·읽기 오류·깨진 파일): 검은 화면 대신 깨진 사진 표지(M12). 앱은 죽지 않는다(2.6).
     var failed by remember(uri) { mutableStateOf(false) }
     val request = remember(uri, placeholderKey) {
@@ -741,172 +745,6 @@ internal fun ZoomBadge(percent: Int?, modifier: Modifier = Modifier) {
                 .clip(CircleShape)
                 .background(Color.Black.copy(alpha = 0.6f))
                 .padding(horizontal = 12.dp, vertical = 6.dp),
-        )
-    }
-}
-
-/** 동영상: 이 페이지가 화면에 있을 때만 플레이어를 만든다. 처음엔 썸네일 + 재생 버튼. */
-@Composable
-@androidx.annotation.OptIn(UnstableApi::class) // PlayerSurface(media3-ui-compose)
-private fun VideoPage(item: MediaItem, current: Boolean, onTap: () -> Unit) {
-    VideoPlayerPage(item.ref, MediaImages.contentUri(item.ref), current, onTap) {
-        // 미리 보기도 재생 화면(FittedPlayerSurface)과 같이 원본 비율로 화면 안에 맞춘다: 재생 전·중·후 같은 틀.
-        MediaThumbnail(item.ref, sizePx = MediaImages.LARGE, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
-    }
-}
-
-/** 동영상 한 페이지. [poster] = 재생 전·재생 실패 때 그림(다른 앱이 연 동영상은 없음). */
-@Composable
-@androidx.annotation.OptIn(UnstableApi::class)
-private fun VideoPlayerPage(key: Any, uri: Uri, current: Boolean, onTap: () -> Unit, poster: @Composable () -> Unit) {
-    val context = LocalContext.current
-    if (current) LaunchedEffect(Unit) { withFrameNanos { }; ViewerOpenTrace.end() } // 동영상은 첫 화면(썸네일)까지
-    var started by remember(key) { mutableStateOf(false) }
-    if (!current) started = false
-    Box(Modifier.fillMaxSize().clickable(onClick = onTap), contentAlignment = Alignment.Center) {
-        if (started) {
-            val player = remember(key) {
-                localPlayer(context, uri).apply {
-                    repeatMode = Player.REPEAT_MODE_OFF
-                    prepare()
-                    playWhenReady = true
-                }
-            }
-            var playing by remember(player) { mutableStateOf(true) }
-            var failed by remember(player) { mutableStateOf(false) }
-            DisposableEffect(player) {
-                val listener = object : Player.Listener {
-                    override fun onIsPlayingChanged(isPlaying: Boolean) {
-                        playing = isPlaying
-                    }
-
-                    override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
-                        failed = true
-                    }
-                }
-                player.addListener(listener)
-                onDispose {
-                    player.removeListener(listener)
-                    player.release()
-                }
-            }
-            // 홈·화면 끄기·다른 앱: 멈춘다(돌아와도 자동으로 이어 틀지 않는다).
-            LifecycleEventEffect(Lifecycle.Event.ON_STOP) { player.pause() }
-            if (failed) {
-                // 재생할 수 없는 파일: 검은 화면 대신 썸네일 + 깨진 표시.
-                poster()
-                Icon(PotoqIcons.BrokenImage, null, tint = Color.White, modifier = Modifier.size(56.dp))
-            } else {
-                FittedPlayerSurface(player, SURFACE_TYPE_SURFACE_VIEW)
-                PlayButton(playing) { if (player.isPlaying) player.pause() else player.play() }
-            }
-        } else {
-            poster()
-            PlayButton(false) { started = true }
-        }
-    }
-}
-
-/**
- * 움직이는 사진: 사진 위에서 동영상 구간을 한 번 재생하고 사라진다(끝나면 사진으로). 누르면 멈춤.
- *
- * TextureView 로 그린다(0.9.2). SurfaceView 는 앱 창 *아래* 별도 층에 그려지고 창에 구멍을 뚫어야 보이는데, 이 겹은 사진 겹 위에
- * 따로 놓여 있어서 구멍이 사진(telephoto 타일·페이저 층)을 뚫지 못하면 소리만 나고 화면은 사진 그대로였다.
- * TextureView 는 보통 뷰처럼 Compose 순서대로 사진 위에 합성된다. 첫 프레임이 그려질 때까지는 비어(투명) 사진이 그대로 보이고,
- * 그 뒤 뷰어 배경 위에 원본 비율로 맞춰 보인다.
- */
-@Composable
-@androidx.annotation.OptIn(UnstableApi::class)
-private fun MotionOverlay(ref: MediaRef, motion: MotionVideo, onEnd: () -> Unit) {
-    val context = LocalContext.current
-    val player = remember(ref, motion) {
-        localPlayer(context, MediaImages.contentUri(ref), motion.offset to motion.length).apply {
-            prepare()
-            playWhenReady = true
-        }
-    }
-    var firstFrame by remember(player) { mutableStateOf(false) }
-    val currentOnEnd by rememberUpdatedState(onEnd)
-    DisposableEffect(player) {
-        val listener = object : Player.Listener {
-            override fun onPlaybackStateChanged(state: Int) {
-                if (state == Player.STATE_ENDED) currentOnEnd()
-            }
-
-            override fun onRenderedFirstFrame() {
-                firstFrame = true
-                PotoqLog.d("Viewer") { "motion first frame ${player.videoSize.width}x${player.videoSize.height}" }
-            }
-
-            override fun onTracksChanged(tracks: androidx.media3.common.Tracks) {
-                // 진단(디버그 logcat): 동영상 트랙이 골라졌는지. 소리만 나면 여기서 video=none.
-                val video = tracks.groups.firstOrNull { it.type == androidx.media3.common.C.TRACK_TYPE_VIDEO && it.isSelected }
-                    ?.let { g -> (0 until g.length).firstOrNull { g.isTrackSelected(it) }?.let { g.getTrackFormat(it) } }
-                PotoqLog.d("Viewer") { "motion tracks video=${video?.sampleMimeType ?: "none"} ${video?.width}x${video?.height} groups=${tracks.groups.size}" }
-            }
-
-            override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
-                PotoqLog.d("Viewer") { "motion error ${error.errorCodeName}" }
-                currentOnEnd()
-            }
-        }
-        player.addListener(listener)
-        onDispose {
-            player.removeListener(listener)
-            player.release()
-        }
-    }
-    LifecycleEventEffect(Lifecycle.Event.ON_STOP) { onEnd() }
-    Box(
-        Modifier
-            .fillMaxSize()
-            // 첫 프레임 전: 배경 없음 + 빈 TextureView(투명) → 사진이 그대로 보인다. 그 뒤 뷰어 배경 위 동영상.
-            .background(if (firstFrame) PotoqTheme.colors.viewerBackground else Color.Transparent)
-            .clickable(onClick = onEnd),
-    ) {
-        FittedPlayerSurface(player, SURFACE_TYPE_TEXTURE_VIEW)
-    }
-}
-
-/**
- * 동영상 면을 원본 비율 그대로 화면 안에 맞춘다(0.9.2: 전엔 화면 가득 늘어났다). 남는 곳은 뒤 배경이 보인다.
- * 비율은 media3 [androidx.media3.common.VideoSize](폭·높이·픽셀 비율, 회전)로, 바뀌면 다시 잰다. 화면 회전은 레이아웃이 다시 맞춘다.
- */
-@Composable
-@androidx.annotation.OptIn(UnstableApi::class)
-private fun FittedPlayerSurface(player: Player, surfaceType: Int) {
-    var size by remember(player) { mutableStateOf(player.videoSize) }
-    DisposableEffect(player) {
-        val listener = object : Player.Listener {
-            override fun onVideoSizeChanged(videoSize: androidx.media3.common.VideoSize) {
-                size = videoSize
-            }
-        }
-        player.addListener(listener)
-        onDispose { player.removeListener(listener) }
-    }
-    @Suppress("DEPRECATION") // unappliedRotationDegrees: API 21+ 에서는 늘 0 이지만 남아 있으면 반영한다.
-    val aspect = VideoFit.aspect(size.width, size.height, size.pixelWidthHeightRatio, size.unappliedRotationDegrees)
-    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-        PlayerSurface(
-            player = player,
-            modifier = if (aspect != null) Modifier.aspectRatio(aspect) else Modifier.fillMaxSize(),
-            surfaceType = surfaceType,
-        )
-    }
-}
-
-@Composable
-private fun PlayButton(playing: Boolean, onClick: () -> Unit) {
-    IconButton(
-        onClick = onClick,
-        modifier = Modifier.size(72.dp).clip(CircleShape).background(PotoqTheme.colors.photoBadge),
-    ) {
-        Icon(
-            if (playing) PotoqIcons.Pause else PotoqIcons.Play,
-            stringResource(if (playing) R.string.v_pause else R.string.v_play),
-            tint = Color.White,
-            modifier = Modifier.size(40.dp),
         )
     }
 }

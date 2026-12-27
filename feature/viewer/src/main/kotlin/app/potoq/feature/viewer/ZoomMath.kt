@@ -49,24 +49,3 @@ internal object ZoomSteps {
     /** 최대 확대(맞춤 대비)가 적어도 이만큼은 되어야 한다: 마지막 단계에 조금 여유. */
     fun requiredMaxZoom(cover: Float): Float = levels(cover).last() * 1.05f
 }
-
-/** 동영상 화면 비율(0.9.2). 원본 비율을 지키고 화면 안에 맞춘다(위아래 또는 좌우 여백). */
-internal object VideoFit {
-    /**
-     * 표시 비율(폭/높이). media3 [androidx.media3.common.VideoSize] 의 폭·높이·픽셀 비율을 받는다.
-     * 회전: API 21+ 에서 디코더가 회전을 적용하고 폭·높이를 이미 돌려서 알려 준다(unappliedRotationDegrees 는 0).
-     * 그래도 90·270 이 남아 있으면 폭·높이를 바꿔 계산한다. 모르면 null.
-     */
-    fun aspect(width: Int, height: Int, pixelWidthHeightRatio: Float = 1f, unappliedRotationDegrees: Int = 0): Float? {
-        if (width <= 0 || height <= 0) return null
-        val par = if (pixelWidthHeightRatio > 0f && pixelWidthHeightRatio.isFinite()) pixelWidthHeightRatio else 1f
-        val a = width * par / height
-        return if (Math.floorMod(unappliedRotationDegrees, 180) == 90) 1f / a else a
-    }
-
-    /** [aspect] 비율을 지키며 [boxW]×[boxH] 안에 들어가는 가장 큰 크기. */
-    fun fit(aspect: Float, boxW: Float, boxH: Float): Pair<Float, Float> {
-        if (!(aspect > 0f) || boxW <= 0f || boxH <= 0f) return boxW to boxH
-        return if (boxW / boxH > aspect) (boxH * aspect) to boxH else boxW to (boxW / aspect)
-    }
-}
